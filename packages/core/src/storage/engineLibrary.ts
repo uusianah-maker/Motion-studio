@@ -250,31 +250,184 @@ export async function readShotThumbs(cfg: EngineConfig, batch: string, ids: unkn
   return out;
 }
 
-// ------------------------------------------------------------------ shot exclusions (app side)
+// ------------------------------------------------------------------ shot exclusions + claim tags (app side)
 
+/**
+ * Claims a shot can SHOW (Des 2026, footage follows the VO). Same ids as the engine's
+ * `pipeline/batch/klaim.py` KLAIM_IDS; the web app keeps a mirror list with Indonesian labels.
+ */
+export const KLAIM_IDS = ['anti_kusut', 'adem', 'melar', 'jatuh_flowy', 'tebal_tidak_nerawang', 'high_waist', 'saku', 'warna', 'ukuran', 'styling', 'cta', 'harga'] as const;
+export type KlaimId = (typeof KLAIM_IDS)[number];
+const KLAIM_RE = /^[a-z_]{1,40}$/;
+const KLAIM_SET: ReadonlySet<string> = new Set(KLAIM_IDS);
+export const isKlaimId = (x: unknown): x is KlaimId => typeof x === 'string' && KLAIM_RE.test(x) && KLAIM_SET.has(x);
+/** At most this many shots carry an owner tag per batch (same cap as the engine's MAKS_KOREKSI). */
+export const MAX_TAGGED = MAX_SHOTS;
+
+/**
+ * The owner's claim tags for one shot. `klaim: []` is a real answer ("this shot demonstrates
+ * nothing") and REPLACES the engine's spoken-word guess; a shot with no entry keeps the guess.
+ */
+export interface ShotTag {
+  klaim: KlaimId[];
+  sumber: 'owner';
+  updated_at: number;
+}
+/** What the engine gets in job.json (contract: `koreksi_shot`). */
+export type KoreksiShot = Record<string, { klaim: KlaimId[]; sumber: 'owner' }>;
+
+interface ShotStore {
+  shots: string[];
+  tag: Record<string, ShotTag>;
+}
+
+/**
+ * `<ws>/.motionstudio/engine-batch/<batch>.json`:
+ *  - `shot-kecuali/1`: `{shots}` (excluded ids);
+ *  - `shot-kecuali/2`: `{shots, tag: {<shot id>: {klaim, sumber:'owner', updated_at}}}`.
+ * Both are read; every write is v2 and keeps the other half of the file.
+ */
 const exclFile = (ws: Workspace, batch: string) => {
   if (!isBatchName(batch)) bad('nama batch tidak valid');
   return path.join(ws.root, LAYOUT.meta, 'engine-batch', `${batch}.json`);
 };
 
-export async function readShotExclusions(ws: Workspace, batch: string): Promise<string[]> {
+const cleanKlaim = (v: unknown): KlaimId[] | null => (Array.isArray(v) ? [...new Set(v.filter(isKlaimId))].sort() : null);
+
+async function readStore(ws: Workspace, batch: string): Promise<ShotStore> {
+  const file = exclFile(ws, batch);
+  let d: { shots?: unknown; tag?: unknown };
   try {
-    const d = JSON.parse(await fsp.readFile(exclFile(ws, batch), 'utf8')) as { shots?: unknown };
-    return Array.isArray(d.shots) ? d.shots.filter(isShotId).slice(0, MAX_EXCLUDED) : [];
-  } catch (e) {
-    if (e instanceof StorageError) throw e;
-    return [];
+    d = JSON.parse(await fsp.readFile(file, 'utf8')) as typeof d;
+  } catch {
+    return { shots: [], tag: {} };
   }
+  const shots = Array.isArray(d?.shots) ? d.shots.filter(isShotId).slice(0, MAX_EXCLUDED) : [];
+  const tag: Record<string, ShotTag> = {};
+  if (d?.tag && typeof d.tag === 'object' && !Array.isArray(d.tag)) {
+    let n = 0;
+    for (const [id, t] of Object.entries(d.tag as Record<string, unknown>)) {
+      if (n >= MAX_TAGGED) break;
+      const o = t as { klaim?: unknown; updated_at?: unknown } | null;
+      const klaim = isShotId(id) && o && typeof o === 'object' ? cleanKlaim(o.klaim) : null;
+      if (!klaim) continue; // a broken entry is dropped, never guessed
+      tag[id] = { klaim, sumber: 'owner', updated_at: typeof o!.updated_at === 'number' && Number.isFinite(o!.updated_at) ? o!.updated_at : 0 };
+      n++;
+    }
+  }
+  return { shots, tag };
+}
+
+// One writer at a time per file: exclusions and tags share it (read-modify-write).
+const writing = new Map<string, Promise<unknown>>();
+async function updateStore<T>(ws: Workspace, batch: string, fn: (s: ShotStore) => T | Promise<T>): Promise<T> {
+  const file = exclFile(ws, batch);
+  const prev = writing.get(file) ?? Promise.resolve();
+  const run = prev.catch(() => undefined).then(async () => {
+    const s = await readStore(ws, batch);
+    const out = await fn(s);
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    await writeJsonAtomic(file, { schema: 'shot-kecuali/2', batch, shots: s.shots, tag: s.tag, updated_at: ws.clock.now() });
+    return out;
+  });
+  writing.set(file, run);
+  try {
+    return await run;
+  } finally {
+    if (writing.get(file) === run) writing.delete(file);
+  }
+}
+
+export async function readShotExclusions(ws: Workspace, batch: string): Promise<string[]> {
+  return (await readStore(ws, batch)).shots;
 }
 
 /** Replace the batch's excluded shots (ids are not checked against shots.json: a re-run may renumber). */
 export async function setShotExclusions(ws: Workspace, input: { batch: string; shots: unknown; actor: 'user' }): Promise<string[]> {
-  const file = exclFile(ws, input.batch);
+  exclFile(ws, input.batch);
   if (!Array.isArray(input.shots) || !input.shots.every(isShotId)) bad('shots harus daftar id shot');
   const shots = [...new Set(input.shots as string[])].sort();
   if (shots.length > MAX_EXCLUDED) bad(`Maksimal ${MAX_EXCLUDED} shot dikecualikan per batch`);
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  await writeJsonAtomic(file, { schema: 'shot-kecuali/1', batch: input.batch, shots, updated_at: ws.clock.now() });
+  await updateStore(ws, input.batch, (s) => {
+    s.shots = shots;
+  });
   await audit(ws, { op: 'engine.shot_exclude', actor: input.actor, outcome: 'ok', batch: input.batch, shots: shots.length });
   return shots;
+}
+
+/** The owner's claim tags of a batch (`{}` when none). */
+export async function readShotTags(ws: Workspace, batch: string): Promise<Record<string, ShotTag>> {
+  return (await readStore(ws, batch)).tag;
+}
+
+/** job.json `koreksi_shot` from the stored tags (null when the batch has none). */
+export async function shotTagsForJob(ws: Workspace, batch: string): Promise<KoreksiShot | null> {
+  const tag = await readShotTags(ws, batch);
+  const ids = Object.keys(tag).sort();
+  if (!ids.length) return null;
+  return Object.fromEntries(ids.map((id) => [id, { klaim: tag[id]!.klaim, sumber: 'owner' as const }]));
+}
+
+const klaimList = (v: unknown, what: string): KlaimId[] => {
+  if (!Array.isArray(v) || v.length > KLAIM_IDS.length * 2 || !v.every((x) => typeof x === 'string' && KLAIM_RE.test(x))) bad(`${what} harus daftar id klaim`);
+  const unknown = (v as string[]).filter((x) => !KLAIM_SET.has(x));
+  if (unknown.length) bad(`${what}: klaim tidak dikenal ${unknown.slice(0, 5).join(', ')}`);
+  return [...new Set(v as KlaimId[])].sort();
+};
+
+/**
+ * Change the owner's claim tags of a batch. Two shapes (one or both):
+ *  - `set: {<shot id>: [klaim…] | null}`: the exact tags of each shot (`[]` = shows nothing;
+ *    `null` = drop the owner tag, back to the engine's own guess);
+ *  - `shots: [ids]` with `tambah` and/or `hapus`: add / remove claims on many shots at once
+ *    (starting from the shot's owner tag, or none).
+ * Returns the batch's full tag map. Ids are not checked against shots.json (a re-run may renumber).
+ */
+export async function setShotTags(
+  ws: Workspace,
+  input: { batch: string; set?: unknown; shots?: unknown; tambah?: unknown; hapus?: unknown; actor: 'user' },
+): Promise<Record<string, ShotTag>> {
+  exclFile(ws, input.batch);
+  const set: [string, KlaimId[] | null][] = [];
+  if (input.set !== undefined) {
+    if (!input.set || typeof input.set !== 'object' || Array.isArray(input.set)) bad('set harus objek {id shot: [klaim] | null}');
+    const entries = Object.entries(input.set as Record<string, unknown>);
+    if (entries.length > MAX_TAGGED) bad(`Maksimal ${MAX_TAGGED} shot sekali ubah`);
+    for (const [id, v] of entries) {
+      if (!isShotId(id)) bad('set: id shot tidak valid');
+      set.push([id, v === null ? null : klaimList(v, `set.${id}`)]);
+    }
+  }
+  let bulk: { ids: string[]; tambah: KlaimId[]; hapus: KlaimId[] } | null = null;
+  if (input.shots !== undefined || input.tambah !== undefined || input.hapus !== undefined) {
+    if (!Array.isArray(input.shots) || !input.shots.length || input.shots.length > MAX_TAGGED || !input.shots.every(isShotId)) bad(`shots harus daftar 1–${MAX_TAGGED} id shot`);
+    const tambah = input.tambah === undefined ? [] : klaimList(input.tambah, 'tambah');
+    const hapus = input.hapus === undefined ? [] : klaimList(input.hapus, 'hapus');
+    if (!tambah.length && !hapus.length) bad('tambah atau hapus wajib diisi');
+    bulk = { ids: [...new Set(input.shots as string[])], tambah, hapus };
+  }
+  if (!set.length && !bulk) bad('Tidak ada tag yang diubah');
+  let changed = 0;
+  const tag = await updateStore(ws, input.batch, (s) => {
+    const now = ws.clock.now();
+    const next = { ...s.tag };
+    for (const [id, klaim] of set) {
+      if (klaim === null) delete next[id];
+      else next[id] = { klaim, sumber: 'owner', updated_at: now };
+      changed++;
+    }
+    if (bulk)
+      for (const id of bulk.ids) {
+        const cur = new Set<KlaimId>(next[id]?.klaim ?? []);
+        for (const k of bulk.tambah) cur.add(k);
+        for (const k of bulk.hapus) cur.delete(k);
+        next[id] = { klaim: [...cur].sort(), sumber: 'owner', updated_at: now };
+        changed++;
+      }
+    if (Object.keys(next).length > MAX_TAGGED) bad(`Maksimal ${MAX_TAGGED} shot bertag per batch`);
+    s.tag = next;
+    return next;
+  });
+  await audit(ws, { op: 'engine.shot_tag', actor: input.actor, outcome: 'ok', batch: input.batch, shots: changed, tagged: Object.keys(tag).length });
+  return tag;
 }

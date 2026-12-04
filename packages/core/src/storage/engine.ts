@@ -13,6 +13,7 @@
  * Exit codes: 0 done · 2 refused (reason in rencana.json) · 1 technical failure (may retry).
  * While the engine runs, a lease pins the source versions so Auto Trash never moves them.
  */
+import type { KoreksiShot } from './engineLibrary.js';
 import { katalogUntukMesin } from './katalog.js';
 import { execFile, spawn } from 'node:child_process';
 import fsp from 'node:fs/promises';
@@ -131,7 +132,7 @@ export interface EngineJobInput {
    */
   abaikan_cek_ucapan?: true;
   /** Batch Remix extras (contract §3 + v0.3.1), passed through after validation. */
-  batch?: { batch: string; jumlah: number; tujuan: string; seed?: number; izinkan_musik_tanpa_lisensi?: boolean; akun_sendiri?: string[]; hak_pakai_jelas?: boolean; shot_tiktok?: boolean; vo_batch?: string; buang_otomatis?: string[]; batas_durasi?: [number, number] | null; kecualikan_shot?: string[] };
+  batch?: { batch: string; jumlah: number; tujuan: string; seed?: number; izinkan_musik_tanpa_lisensi?: boolean; akun_sendiri?: string[]; hak_pakai_jelas?: boolean; shot_tiktok?: boolean; vo_batch?: string; buang_otomatis?: string[]; batas_durasi?: [number, number] | null; kecualikan_shot?: string[]; koreksi_shot?: KoreksiShot };
   /**
    * Pisah Audio + Shot Library (audit yuki, fitur 1): the uploaded videos are copied to
    * `<job>/masuk/<id>.<ext>`; the engine copies them on to `konten/1-upload/<batch>` itself.
@@ -1283,6 +1284,10 @@ export interface BatchLine {
   dari: number;
   sampai: number;
   shot: string[];
+  /** Des 2026 (engine E2): claims the sentence names (shared ids), when the engine reports them. */
+  klaim?: string[];
+  /** true = a shot under it shows the claim; false = no demo shot yet; null = the sentence names no claim. */
+  cocok?: boolean | null;
 }
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 
@@ -1307,7 +1312,11 @@ export async function readEngineBatchView(ws: Workspace, projectId: string, jobI
         const sampai = num(k?.sampai);
         if (typeof k?.teks !== 'string' || dari === null || sampai === null) continue;
         // Shot ids, or `footage＠in` (fullwidth @) for a fallback cut without a shot id (contract §9).
-        kalimat.push({ teks: k.teks.slice(0, 300), dari, sampai, shot: Array.isArray(k.shot) ? (k.shot as unknown[]).filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_.#:@＠-]{1,80}$/.test(x)).slice(0, 20) : [] });
+        const line: BatchLine = { teks: k.teks.slice(0, 300), dari, sampai, shot: Array.isArray(k.shot) ? (k.shot as unknown[]).filter((x): x is string => typeof x === 'string' && /^[A-Za-z0-9_.#:@＠-]{1,80}$/.test(x)).slice(0, 20) : [] };
+        // Des 2026: the engine's claim report per sentence (ids only; anything else is dropped).
+        if (Array.isArray(k.klaim)) line.klaim = [...new Set((k.klaim as unknown[]).filter((x): x is string => typeof x === 'string' && /^[a-z_]{1,40}$/.test(x)))].slice(0, 12);
+        if (typeof k.cocok === 'boolean' || k.cocok === null) line.cocok = k.cocok as boolean | null;
+        kalimat.push(line);
       }
     } else if (typeof r.id === 'string' && /^varian-\d{3}$/.test(r.id)) {
       const ops = await readJson<{ ops?: unknown }>(path.join(jdir, 'out', r.id, 'ops.json')).catch(() => null);

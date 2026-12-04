@@ -8,6 +8,13 @@ import { type PenutupOption, PenutupPicker, type PenutupValue } from './PenutupP
 import { canContinueRefused, pollDelay, readyJobShown } from '../lib';
 import { ErrorNotice } from '../ui';
 import { AudioPilihanSelect } from './PresetGaya';
+import { CAPTION_POS } from '../../../../packages/core/dist/storage/textStyle.js';
+
+/** Posisi kiri-kanan caption: dari rencana mesin bila dikirim (posisi_caption_x), selain itu bawaan bersama 0,47. */
+const captionX = (r: EngineRencana): number => {
+  const x = (r as EngineRencana & { posisi_caption_x?: unknown }).posisi_caption_x;
+  return typeof x === 'number' && Number.isFinite(x) ? x : CAPTION_POS.x;
+};
 
 /**
  * U4 Generate Otomatis: one talking-head video + brief → the engine plans the edit (cuts, hook,
@@ -154,7 +161,11 @@ export function PlanCard({ rencana, qc, plan, diff, busy, onApprove, onReject }:
           ))}
         </ul>
       ) : null}
-      {typeof rencana.posisi_caption === 'number' && <div className="small">Posisi caption: {Math.round(rencana.posisi_caption * 100)}% dari atas</div>}
+      {typeof rencana.posisi_caption === 'number' && (
+        <div className="small">
+          Posisi caption: {Math.round(rencana.posisi_caption * 100)}% dari atas, {Math.round(captionX(rencana) * 100)}% dari kiri (titik tengah tulisan)
+        </div>
+      )}
       {qc && qc.butir.length > 0 && (
         <ul className="qcList small" aria-label="Cek rencana mesin">
           {qc.butir.map((b, i) => (

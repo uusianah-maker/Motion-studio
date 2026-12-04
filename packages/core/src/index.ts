@@ -33,10 +33,11 @@ export type { RestoreResult } from './storage/restore.js';
 export { type CycleResult, GcScheduler } from './storage/scheduler.js';
 export { recoverOnStartup, type RecoveryReport } from './storage/recovery.js';
 export { StorageService, describeOps } from './storage/service.js';
-export { type ClipEffect, RAMP_MS, validateEffect, zoomAt } from './storage/effects.js';
+export { type ClipEffect, RAMP_MS, ZOOM_THROUGH_MS, ZOOM_Y_BAWAAN, ZT_PEAK, validateEffect, zoomAt, zoomThroughStart } from './storage/effects.js';
 export { type BlurRegion, type Crop, fillCrop, validateBlur, validateCrop } from './storage/framing.js';
-export { type Keyframe, keyframeAt } from './storage/keyframes.js';
-export { type Adjust, type ClipExtras, LOOKS, LOOK_IDS, type LookId, TRANSITIONS, type Transition, effectiveLook } from './storage/clipLook.js';
+export { type Keyframe, keyframeAt, supersampleOf } from './storage/keyframes.js';
+export { type Adjust, COLOUR_TRANSITIONS, type ClipExtras, JOIN_FADE_MS, type JoinClip, LOOKS, LOOK_IDS, type LookId, MIN_TRANSITION_HALF, TRANSITIONS, type Transition, effectiveLook, sourceContinues, sourceHandleMs, transitionHalf, transitionUsesSource } from './storage/clipLook.js';
+export { type TransitionSpan, transitionSpans } from './storage/segments.js';
 export { FREEZE_MS, MAX_REVERSE_MS, type MotionFields, type Rotation, SPEED_RANGE, type VDenoise, atempoChain, orientFilters, sliceIn, sourceAt, sourceLength } from './storage/clipMotion.js';
 export { EQ_PRESETS, EQ_PRESET_IDS, type Eq, type EqPresetId, audioFxFilters, eqPresetOf, previewAudioFx, validateEq } from './storage/clipAudio.js';
 export { PLAN_MODES, type PendingPlan, pendingPlan } from './storage/rencanaTertunda.js';
@@ -135,6 +136,7 @@ export {
 export { EXPORT_FORMAT, MAX_PROJECT_NAME, type ProjectExport, assertEditable, cleanName } from './storage/projectAdmin.js';
 export { COLOR_WORDS, type PresetId, TEXT_PRESETS, TONES, type TextPreset, presetById } from './storage/textPresets.js';
 export {
+  CAPTION_POS,
   DEFAULT_STYLES,
   type TextAlign,
   type TextKind,

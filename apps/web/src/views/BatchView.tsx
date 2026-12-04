@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { pantauDanUnduh } from '../autoUnduh';
 import { fiturOf } from '../fitur';
+import { prefetchProject } from '../api';
 import type { Api, BatchDecision, BatchRowStatus, BatchTable, BrandKit, EngineJob, JobVo, ProjectSummary, RenderJob, Role, ShotLibrary } from '../api';
 import { readyJobShown } from '../lib';
 import { ErrorNotice, useSessionState } from '../ui';
@@ -27,6 +28,24 @@ const BUANG = [
 
 export function BatchView({ api, role = 'owner', projects, onOpenProject, onProjectsChanged, active = true }: { api: Api; role?: Role; projects: ProjectSummary[]; onOpenProject: (id: string) => void; onProjectsChanged: () => void; active?: boolean }) {
   const [installed, setInstalled] = useState<boolean | null>(null);
+  // Des 2026 (lag "Buka di Edit"): the project starts loading on hover / focus of the button, and the
+  // click shows at once that it is opening.
+  const [membuka, setMembuka] = useState<string | null>(null);
+  useEffect(() => {
+    if (!membuka) return;
+    const t = setTimeout(() => setMembuka(null), 1500);
+    return () => clearTimeout(t);
+  }, [membuka]);
+  const bukaProps = (id: string) => ({
+    onPointerEnter: () => prefetchProject(api, id),
+    onFocus: () => prefetchProject(api, id),
+    'aria-busy': membuka === id,
+    onClick: () => {
+      setMembuka(id);
+      prefetchProject(api, id);
+      onOpenProject(id);
+    },
+  });
   const [brands, setBrands] = useState<BrandKit[]>([]);
   const [brandId, setBrandId] = useState('');
   // The form and the job shown survive switching menus (this tab only).
@@ -556,8 +575,8 @@ Proyek batch ini (dan semua job di dalamnya) pindah ke Sampah — masih bisa dik
                           </div>
                         )}
                         {saved[v.id]?.project_id && (
-                          <button className="btn small" aria-label={`Buka di Edit ${v.id}`} onClick={() => onOpenProject(saved[v.id]!.project_id!)}>
-                            ✎ Buka di Edit
+                          <button className="btn small" aria-label={`Buka di Edit ${v.id}`} {...bukaProps(saved[v.id]!.project_id!)}>
+                            {membuka === saved[v.id]!.project_id ? 'Membuka…' : '✎ Buka di Edit'}
                           </button>
                         )}
                       </td>
@@ -604,7 +623,7 @@ Proyek batch ini (dan semua job di dalamnya) pindah ke Sampah — masih bisa dik
               <button className="btn" disabled={busy || !approvedCount || changed.length > 0 || role === 'reviewer'} onClick={() => void renderApproved()}>
                 ▶ Render {approvedCount} varian terpilih
               </button>
-              <button className="linkBtn small" onClick={() => onOpenProject(current.project_id)}>
+              <button className="linkBtn small" {...bukaProps(current.project_id)}>
                 buka proyek batch
               </button>
             </div>

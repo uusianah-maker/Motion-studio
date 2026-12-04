@@ -53,9 +53,17 @@ export const contrastText = (hex: string): string => {
 
 export type TextKind = 'text' | 'subtitle';
 
+/**
+ * Des 2026 (keputusan owner "posisi font default"): default place of EVERY caption / subtitle — the
+ * centre of the text block at 47 % of the width and 75 % of the height. Same numbers as the engine
+ * (pipeline/ops.py CAPTION_X / CAPTION_Y). A clip's own x/y and a brand preset still win; the hook
+ * / title text default (y 0.2) is not a caption and stays.
+ */
+export const CAPTION_POS = { x: 0.47, y: 0.75 } as const;
+
 export const DEFAULT_STYLES: Record<TextKind, TextStyle> = {
   text: { x: 0.5, y: 0.2, size: 6.2, width: 0.84, color: '#ffffff', bg: null, bg_opacity: 0.6, bold: true, outline: true, align: 'center', font: 'default', bg_blur: 0, anim: 'none', anim_ms: 120, highlight: null },
-  subtitle: { x: 0.5, y: 0.78, size: 4.5, width: 0.76, color: '#ffffff', bg: '#000000', bg_opacity: 0.62, bold: true, outline: false, align: 'center', font: 'default', bg_blur: 0, anim: 'none', anim_ms: 120, highlight: null },
+  subtitle: { ...CAPTION_POS, size: 4.5, width: 0.76, color: '#ffffff', bg: '#000000', bg_opacity: 0.62, bold: true, outline: false, align: 'center', font: 'default', bg_blur: 0, anim: 'none', anim_ms: 120, highlight: null },
 };
 
 export const STYLE_LIMITS = { size: [2, 20], width: [0.2, 1] } as const;

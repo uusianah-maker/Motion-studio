@@ -24,7 +24,6 @@ import {
   listOutputs,
   historyCounts,
   listProjectIds,
-  loadRegistry,
   readKamusBelajar,
   libraryFor,
   readProject,
@@ -43,8 +42,17 @@ import {
   stabilReady,
   isProjectFitur,
   resolveFitur,
+  guessFitur,
+  listEngineJobs,
   type ProjectFitur,
 } from './core.js';
+// Open lag (Des): read-only registry cache, one-listing proxy check and clip media refs. Not (yet)
+// re-exported by the core index, so imported from the same built modules the index re-exports
+// (same module instances, so the caches are shared).
+import { loadRegistryRO } from '../../../packages/core/dist/storage/registry.js';
+import { proxyReadySet } from '../../../packages/core/dist/storage/proxy.js';
+import { clipRefs } from '../../../packages/core/dist/storage/project.js';
+import { manifestRel } from '../../../packages/core/dist/storage/workspace.js';
 import { downloadDrive, driveFileId, driveFolderId, listDriveFolder } from './driveLink.js';
 import { ApiError } from './errors.js';
 import { readJsonBody } from './http.js';
@@ -57,6 +65,8 @@ import { type StreamSigner, createStreamSigner, mimeFor, sendBytes } from './str
 // ------------------------------------------------------------------ input helpers
 
 export const bad = (message: string) => new ApiError(400, 'BAD_REQUEST', message);
+/** Same shape the route params accept (app.ts PARAM_RE). */
+const PROJECT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 export function str(body: Record<string, unknown>, key: string, opts: { optional?: boolean; max?: number } = {}): string | undefined {
   const v = body[key];
@@ -132,17 +142,37 @@ function versionView(v: VersionRecord) {
 
 /** A version that may be played right now: active, intact, inside a media area. */
 async function playable(ws: Workspace, versionId: string): Promise<VersionRecord> {
-  const v = (await loadRegistry(ws)).versions[versionId];
+  const v = (await loadRegistryRO(ws)).versions[versionId];
   if (!v) throw new ApiError(404, 'NOT_FOUND', 'Versi media tidak ditemukan');
   if (v.lifecycle !== 'active') throw new ApiError(409, 'CONFLICT', 'Media ada di Trash / sudah dihapus');
   if (v.integrity !== 'ok') throw new ApiError(409, 'INTEGRITY', 'Media berubah/hilang; perlu verifikasi');
   return v;
 }
 
-function mediaList(reg: Registry, filter: (scope: MediaScope) => boolean) {
-  const versions = Object.values(reg.versions);
-  return Object.values(reg.media)
-    .filter((m) => filter(m.scope))
+type MediaItem = {
+  media_id: string;
+  display_name: string;
+  scope: MediaScope;
+  created_at: number;
+  current_version_id: string;
+  versions: ReturnType<typeof versionView>[];
+};
+
+/**
+ * Every media row of one (frozen, cached) registry object, newest first. Built once per registry
+ * content: the versions are grouped per media in one pass (was a scan of all versions per media).
+ */
+const mediaRowsCache = new WeakMap<Registry, MediaItem[]>();
+function mediaRows(reg: Registry): MediaItem[] {
+  const hit = mediaRowsCache.get(reg);
+  if (hit) return hit;
+  const byMedia = new Map<string, VersionRecord[]>();
+  for (const v of Object.values(reg.versions)) {
+    const list = byMedia.get(v.media_id);
+    if (list) list.push(v);
+    else byMedia.set(v.media_id, [v]);
+  }
+  const rows = Object.values(reg.media)
     .sort((a, b) => b.created_at - a.created_at)
     .map((m) => ({
       media_id: m.media_id,
@@ -150,8 +180,123 @@ function mediaList(reg: Registry, filter: (scope: MediaScope) => boolean) {
       scope: m.scope,
       created_at: m.created_at,
       current_version_id: m.current_version_id,
-      versions: versions.filter((v) => v.media_id === m.media_id).sort((a, b) => a.imported_at - b.imported_at).map(versionView),
+      versions: [...(byMedia.get(m.media_id) ?? [])].sort((a, b) => a.imported_at - b.imported_at).map(versionView),
     }));
+  if (Object.isFrozen(reg)) mediaRowsCache.set(reg, rows);
+  return rows;
+}
+
+function mediaList(reg: Registry, filter: (m: MediaItem) => boolean) {
+  return mediaRows(reg).filter(filter);
+}
+
+// ------------------------------------------------------------------ project summaries (open lag, Des)
+
+/** What the project list and the "rencana tertunda" check need from a manifest (never the manifest). */
+export interface ProjectLite {
+  project_id: string;
+  name: string;
+  status: ProjectManifest['status'];
+  revision: number;
+  created_at: number;
+  updated_at: number;
+  variant: { master_id: string; number: number; approved_revision: number | null } | null;
+  brand_id: string | null;
+  fitur: ProjectFitur | null;
+  dihapus: boolean;
+  /** No clip on any track. */
+  empty: boolean;
+}
+
+/**
+ * Per manifest file: its stat key and the summary read from it (null = invalid manifest).
+ * GET /api/projects read and validated all ~150 manifests (12 MB with undo snapshots) on every
+ * call, and rencana-tertunda did the same again: a click on "Buka di Edit" waited behind it.
+ * Now an unchanged manifest costs one stat. Every manifest write (this server, the engine, a
+ * restore) replaces the file by rename, so its key (mtime, ctime, size, inode) changes.
+ */
+const liteCache = new Map<string, { key: string; lite: ProjectLite | null }>();
+/** Tests: how many manifests were actually read for a summary. */
+export const projectLiteStats = { reads: 0 };
+
+const liteOf = (m: ProjectManifest): ProjectLite => ({
+  project_id: m.project_id,
+  name: m.name,
+  status: m.status,
+  revision: m.revision,
+  created_at: m.created_at,
+  updated_at: m.updated_at,
+  variant: m.variant ? { master_id: m.variant.master_id, number: m.variant.number, approved_revision: m.variant.approved_revision } : null,
+  brand_id: m.brand_id ?? null,
+  fitur: m.fitur ?? null,
+  dihapus: !!m.dihapus,
+  empty: !m.timeline.tracks.some((t) => t.clips.length > 0),
+});
+
+/** Summary of one project, cached by the manifest's stat. Null = unreadable / invalid manifest. */
+export async function projectLite(ws: Workspace, projectId: string): Promise<ProjectLite | null> {
+  let file: string;
+  try {
+    file = path.join(ws.root, ...manifestRel(projectId).split('/'));
+  } catch {
+    return null;
+  }
+  const st = await fsp.stat(file).catch(() => null);
+  if (!st) {
+    liteCache.delete(file);
+    return null;
+  }
+  const key = `${st.mtimeMs}|${st.ctimeMs}|${st.size}|${st.ino}`;
+  const hit = liteCache.get(file);
+  if (hit?.key === key) return hit.lite;
+  projectLiteStats.reads++;
+  // readProject keeps every safety check (path inside the workspace, no links, id matches folder).
+  const lite = await readProject(ws, projectId).then(liteOf, () => null);
+  // If the file changed while it was read, the next call sees a new key and reads it again.
+  liteCache.set(file, { key, lite });
+  return lite;
+}
+
+/** Same rule as `resolveFitur`, on summaries: masters first, then variants follow their master. */
+async function fiturOfLites(ws: Workspace, list: ProjectLite[]): Promise<Map<string, ProjectFitur>> {
+  const out = new Map<string, ProjectFitur>();
+  const one = async (l: ProjectLite, master: ProjectFitur | null): Promise<ProjectFitur> => {
+    if (l.fitur) return l.fitur;
+    if (master) return master;
+    const byName = guessFitur({ name: l.name });
+    if (byName !== 'editor') return byName;
+    // Old projects without a stored feature: the engine jobs, then the engine origin mark.
+    const modes = (await listEngineJobs(ws, l.project_id).catch(() => [])).map((j) => j.mode);
+    const byMode = guessFitur({ name: l.name }, { modes });
+    if (byMode !== 'editor') return byMode;
+    return guessFitur({ name: l.name }, { modes, origin: (await engineOrigin(ws, l.project_id))?.kind ?? null });
+  };
+  for (const l of list) if (!l.variant) out.set(l.project_id, await one(l, null));
+  for (const l of list) if (l.variant) out.set(l.project_id, await one(l, out.get(l.variant.master_id) ?? null));
+  return out;
+}
+
+const liteState = (l: ProjectLite) => (!l.variant || l.variant.approved_revision === null ? 'draft' : l.variant.approved_revision === l.revision ? 'approved' : 'changed');
+
+/** Exactly the shape of `projectSummary`, from a cached summary. */
+const liteSummary = (l: ProjectLite, fitur: ProjectFitur) => ({
+  project_id: l.project_id,
+  name: l.name,
+  status: l.status,
+  revision: l.revision,
+  created_at: l.created_at,
+  updated_at: l.updated_at,
+  ...(l.variant ? { variant: { master_id: l.variant.master_id, number: l.variant.number, state: liteState(l) } } : {}),
+  ...(l.brand_id ? { brand_id: l.brand_id } : {}),
+  fitur,
+});
+
+/** Media rows `?used_by=<project_id>` keeps: the project's own uploads + every media its clips use. */
+async function usedByFilter(ws: Workspace, projectId: string): Promise<(m: MediaItem) => boolean> {
+  const p = await readProject(ws, projectId);
+  const used = new Set<string>();
+  for (const t of p.timeline.tracks) for (const c of t.clips) for (const r of clipRefs(c)) used.add(r.media_id);
+  return (m) => used.has(m.media_id) || (m.scope.kind === 'project' && m.scope.project_id === projectId);
 }
 
 /** Project for the editor: timeline + undo/redo counts; stored history timelines stay on the server. */
@@ -333,13 +478,15 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       method: 'GET',
       path: '/api/projects',
       handle: async ({ ws }) => {
-        const read: (ProjectManifest | { project_id: string; error: string })[] = [];
-        for (const id of await listProjectIds(ws)) read.push(await readProject(ws, id).catch(() => ({ project_id: id, error: 'PROJECT_INVALID' })));
+        // Open lag (Des): summaries come from a cache keyed by each manifest's stat (unchanged
+        // manifests are not read again), all stats at once instead of one file after another.
+        const ids = await listProjectIds(ws);
+        const read = await Promise.all(ids.map(async (id) => (await projectLite(ws, id)) ?? { project_id: id, error: 'PROJECT_INVALID' as const }));
         // Projects deleted to Trash leave the list (they are listed at /api/trash/projects).
         const shown = read.filter((m) => 'error' in m || !m.dihapus);
-        const ok = shown.filter((m): m is ProjectManifest => !('error' in m));
-        const sums = new Map((await summariesOf(ws, ok)).map((s) => [s.project_id, s]));
-        return { projects: shown.map((m) => sums.get(m.project_id) ?? m) };
+        const ok = shown.filter((m): m is ProjectLite => !('error' in m));
+        const fitur = await fiturOfLites(ws, ok);
+        return { projects: shown.map((m) => ('error' in m ? m : liteSummary(m, fitur.get(m.project_id) ?? 'editor'))) };
       },
     },
     {
@@ -611,21 +758,39 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       handle: async ({ ws, url }) => {
         const scope = url.searchParams.get('scope');
         const pid = url.searchParams.get('project_id');
-        const filter = (s: MediaScope) =>
-          !scope || scope === 'all' ? true : scope === 'shared' ? s.kind === 'shared' : s.kind === 'project' && (!pid || s.project_id === pid);
         if (scope && !['all', 'shared', 'project'].includes(scope)) throw bad('scope tidak dikenal');
-        const list = mediaList(await loadRegistry(ws), filter);
-        // R14: is the light preview copy of the current version ready (or being made)?
-        const withProxy = await Promise.all(
-          list.map(async (m) => {
-            const ready = await proxyReady(ws, m.current_version_id);
-            // A codec the browser cannot play (HEVC from DJI/iPhone) is still previewable once its
-            // light copy (h264) exists: the stream link already serves that copy.
-            const versions = ready ? m.versions.map((v) => (v.version_id === m.current_version_id && v.probe ? { ...v, preview: true } : v)) : m.versions;
-            return { ...m, versions, proxy: ready ? ('siap' as const) : proxies.busy(ws, m.current_version_id) ? ('proses' as const) : null };
-          }),
-        );
+        const inScope = (s: MediaScope) =>
+          !scope || scope === 'all' ? true : scope === 'shared' ? s.kind === 'shared' : s.kind === 'project' && (!pid || s.project_id === pid);
+        // Open lag (Des): `used_by=<project_id>` = only what this project's editor needs (its clips'
+        // media + its own uploads) instead of the whole workspace (~450 KB). Combines with scope.
+        const usedBy = url.searchParams.get('used_by');
+        if (usedBy !== null && !PROJECT_ID_RE.test(usedBy)) throw bad('used_by harus ID proyek');
+        const used = usedBy ? await usedByFilter(ws, usedBy) : null;
+        const list = mediaList(await loadRegistryRO(ws), (m) => inScope(m.scope) && (!used || used(m)));
+        // R14: is the light preview copy of the current version ready (or being made)? One folder
+        // listing instead of one stat per media.
+        const ready = await proxyReadySet(ws);
+        const withProxy = list.map((m) => {
+          const siap = ready.has(m.current_version_id);
+          // A codec the browser cannot play (HEVC from DJI/iPhone) is still previewable once its
+          // light copy (h264) exists: the stream link already serves that copy.
+          const versions = siap ? m.versions.map((v) => (v.version_id === m.current_version_id && v.probe ? { ...v, preview: true } : v)) : m.versions;
+          return { ...m, versions, proxy: siap ? ('siap' as const) : proxies.busy(ws, m.current_version_id) ? ('proses' as const) : null };
+        });
         return { media: withProxy };
+      },
+    },
+    {
+      // Open lag (Des): cheap proxy poll for the editor — only the versions asked, no registry read.
+      // `?version_ids=a,b,c` (max 200) → { proxy: { a: 'siap' | 'proses' | null, … } }.
+      method: 'GET',
+      path: '/api/media/proxy-status',
+      handle: async ({ ws, url }) => {
+        const raw = url.searchParams.get('version_ids') ?? '';
+        const ids = [...new Set(raw.split(',').map((x) => x.trim()).filter(Boolean))];
+        if (!ids.length || ids.length > 200 || !ids.every((x) => PROJECT_ID_RE.test(x))) throw bad('version_ids wajib daftar ID (1–200), dipisah koma');
+        const ready = await proxyReadySet(ws);
+        return { proxy: Object.fromEntries(ids.map((id) => [id, ready.has(id) ? 'siap' : proxies.busy(ws, id) ? 'proses' : null])) };
       },
     },
     {
@@ -928,7 +1093,7 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       method: 'GET',
       path: '/api/trash',
       handle: async ({ ws }) => {
-        const reg = await loadRegistry(ws);
+        const reg = await loadRegistryRO(ws);
         const items = Object.values(reg.versions)
           .filter((v) => v.lifecycle === 'trashed' && v.trash)
           .sort((a, b) => b.trash!.trashed_at - a.trash!.trashed_at)

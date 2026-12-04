@@ -169,8 +169,9 @@ describe('shared math: preview = render', () => {
       tracks: [
         { track_id: 'v', kind: 'video', clips: [
           { clip_id: 'a', start_ms: 0, end_ms: 1000, media: V, fit: 'blur' },
-          { clip_id: 'b', start_ms: 1000, end_ms: 2000, media: V2, fit: 'isi', look: 'none', transition: { type: 'dissolve', ms: 400 } },
-          { clip_id: 'c', start_ms: 2000, end_ms: 3000, media: V, fit: 'warna', fit_color: '#112233', transition: { type: 'flash', ms: 2000 } },
+          // Des 2026: transitions need real spare footage before the incoming clip (in_ms) — else hard cut.
+          { clip_id: 'b', start_ms: 1000, end_ms: 2000, in_ms: 1000, media: V2, fit: 'isi', look: 'none', transition: { type: 'dissolve', ms: 400 } },
+          { clip_id: 'c', start_ms: 2000, end_ms: 3000, in_ms: 3000, media: V, fit: 'warna', fit_color: '#112233', transition: { type: 'flash', ms: 2000 } },
         ] },
         { track_id: 'm', kind: 'music', duck: 0.3, clips: [{ clip_id: 'm', start_ms: 0, end_ms: 3000, media: V2, fade_out_ms: 500 }] },
       ],
@@ -337,8 +338,9 @@ describe.skipIf(!hasFfmpeg)('render nyata FFmpeg (kecil)', () => {
     const blue = await gen('blue.mp4', ['-f', 'lavfi', '-i', 'color=c=blue:s=180x320:r=30:d=3', '-f', 'lavfi', '-i', 'sine=d=3', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac']);
     const out = await render('trans', [
       { op: 'add_clip', track_kind: 'video', media: red, start_ms: 0, duration_ms: 1000, in_ms: 1000 },
-      { op: 'add_clip', track_kind: 'video', media: blue, start_ms: 1000, duration_ms: 1000, transition: { type: 'dissolve', ms: 600 } },
-      { op: 'add_clip', track_kind: 'video', media: red, start_ms: 2000, duration_ms: 1000, transition: { type: 'flash', ms: 400 } },
+      // Des 2026: spare footage before each incoming clip (in_ms), else the transition is a hard cut.
+      { op: 'add_clip', track_kind: 'video', media: blue, start_ms: 1000, duration_ms: 1000, in_ms: 1000, transition: { type: 'dissolve', ms: 600 } },
+      { op: 'add_clip', track_kind: 'video', media: red, start_ms: 2000, duration_ms: 1000, in_ms: 1000, transition: { type: 'flash', ms: 400 } },
     ]);
     expect(dur(out)).toBeGreaterThan(2.95);
     expect(dur(out)).toBeLessThan(3.1);

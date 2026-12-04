@@ -839,6 +839,7 @@ export function createDemoApi(): Api {
     engineShots: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     engineThumbs: async () => ({}),
     engineSetExcluded: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
+    engineSetShotTags: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     outputUrl: async () => ({ url: sampleUrl('hook') ?? fail(404, 'NOT_FOUND', 'Video contoh tidak termuat'), expires_at: now() + 600_000 }),
   };
   return api;

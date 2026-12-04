@@ -112,6 +112,8 @@ function KfRow({ k, index, len, onChange, onDelete }: { k: Keyframe; index: numb
           <option value="out">Berhenti pelan</option>
           <option value="in">Mulai pelan</option>
           <option value="linear">Rata</option>
+          <option value="kurva">Mengalir (lintasan)</option>
+          <option value="mulus">Mulus (mulai &amp; berhenti lembut)</option>
         </select>
       </label>
       <button className="tiny" aria-label={`Hapus keyframe ${index + 1}`} onClick={onDelete}>

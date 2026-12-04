@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Api, BatchRow, BrandKit, EngineBatchInfo, LibraryShot, PisahResult, Role, ShotLibrary } from '../api';
+import type { Api, BatchLine, BatchRow, BrandKit, EngineBatchInfo, LibraryShot, PisahResult, Role, ShotLibrary, ShotTag } from '../api';
 import { readyJobShown, shotWord } from '../lib';
 import { ErrorNotice } from '../ui';
 import { EngineProgress, useEngineJob } from './GenerateView';
@@ -11,6 +11,59 @@ import { EngineProgress, useEngineJob } from './GenerateView';
  */
 const today = () => new Date().toISOString().slice(0, 10);
 const sec = (n: number) => `${n.toFixed(1).replace('.', ',')}`;
+
+// ------------------------------------------------------------------ claim tags (Des 2026)
+
+/**
+ * Claims a shot can SHOW, with the words the team uses. Same ids, same order as the engine's
+ * `klaim.py` KLAIM_IDS and core `engineLibrary.ts` KLAIM_IDS (a test keeps the three equal).
+ */
+export const KLAIM: readonly { id: string; label: string }[] = [
+  { id: 'anti_kusut', label: 'anti kusut' },
+  { id: 'adem', label: 'adem' },
+  { id: 'melar', label: 'melar' },
+  { id: 'jatuh_flowy', label: 'jatuh/flowy' },
+  { id: 'tebal_tidak_nerawang', label: 'tebal tidak nerawang' },
+  { id: 'high_waist', label: 'high waist' },
+  { id: 'saku', label: 'saku' },
+  { id: 'warna', label: 'warna' },
+  { id: 'ukuran', label: 'ukuran' },
+  { id: 'styling', label: 'styling' },
+  { id: 'cta', label: 'ajakan beli' },
+  { id: 'harga', label: 'harga' },
+];
+const KLAIM_LABEL = new Map(KLAIM.map((k) => [k.id, k.label]));
+export const klaimLabel = (id: string) => KLAIM_LABEL.get(id) ?? id.replace(/_/g, ' ');
+
+/** Tag filter: all, tagged by the owner, not tagged yet, or shots tagged with one claim (`k:<id>`). */
+export type TagFilter = '' | 'bertag' | 'tanpa' | `k:${string}`;
+export function matchesTagFilter(tag: ShotTag | undefined, f: TagFilter): boolean {
+  if (!f) return true;
+  if (f === 'bertag') return !!tag;
+  if (f === 'tanpa') return !tag;
+  return !!tag && tag.klaim.includes(f.slice(2));
+}
+
+/** Tag coverage of a library: shots the owner has looked at, and those with at least one claim. */
+export function tagCoverage(ids: string[], tags: Record<string, ShotTag>): { total: number; ditandai: number; berklaim: number } {
+  let ditandai = 0;
+  let berklaim = 0;
+  for (const id of ids) {
+    const t = tags[id];
+    if (!t) continue;
+    ditandai++;
+    if (t.klaim.length) berklaim++;
+  }
+  return { total: ids.length, ditandai, berklaim };
+}
+
+/** The badge of one VO sentence in the batch table: does a shot under it show what it says? */
+export function lineMatch(l: Pick<BatchLine, 'klaim' | 'cocok'>): { text: string; kind: 'ok' | 'warn' } | null {
+  const klaim = (l.klaim ?? []).filter((k) => k !== 'cta' && k !== 'harga');
+  if (!klaim.length || (l.cocok !== true && l.cocok !== false)) return null;
+  const what = klaim.map(klaimLabel).join(', ');
+  return l.cocok ? { text: `cocok: ${what}`, kind: 'ok' } : { text: `belum ada shot demo: ${what}`, kind: 'warn' };
+}
 
 // ------------------------------------------------------------------ thumbnails
 
@@ -249,6 +302,17 @@ export function LineBreakdown({ api, batch, row, library }: { api: Api; batch: s
               {sec(l.dari)}–{sec(l.sampai)} dtk
             </span>{' '}
             <span className="lineText">{l.teks}</span>
+            {(() => {
+              const m = lineMatch(l);
+              return m ? (
+                <>
+                  {' '}
+                  <span className={`badge ${m.kind}`} title={m.kind === 'warn' ? 'Tandai shot yang memperlihatkan klaim ini di Shot Library, atau ganti gambarnya di editor' : 'Shot di bawah kalimat ini memperlihatkan klaimnya'}>
+                    {m.text}
+                  </span>
+                </>
+              ) : null;
+            })()}
             {l.shot.length > 0 && (
               <div className="row wrap" style={{ gap: 6, marginTop: 4 }}>
                 {l.shot.map((id) => {
@@ -265,6 +329,60 @@ export function LineBreakdown({ api, batch, row, library }: { api: Api; batch: s
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ claim chips per shot
+
+/**
+ * The owner's claim tags of one shot: click a chip to remove it, pick a claim to add it, "bukan
+ * demo" = shows nothing, "otomatis" = drop the owner's tag (the engine guesses from speech again).
+ */
+function ShotTagChips({ id, tag, canTag, busy, picked, onPick, onSet }: { id: string; tag: ShotTag | undefined; canTag: boolean; busy: boolean; picked: boolean; onPick: () => void; onSet: (klaim: string[] | null) => void }) {
+  const klaim = tag?.klaim ?? [];
+  const free = KLAIM.filter((k) => !klaim.includes(k.id));
+  return (
+    <div className="row wrap" style={{ gap: 4, alignItems: 'center' }} aria-label={`Tag klaim ${id}`}>
+      {canTag && (
+        <label className="inline small" title="Pilih untuk diberi tag sekaligus">
+          <input type="checkbox" aria-label={`Pilih ${id}`} checked={picked} onChange={onPick} /> pilih
+        </label>
+      )}
+      {klaim.map((k) =>
+        canTag ? (
+          <button key={k} className="chip on" disabled={busy} title="Klik untuk menghapus klaim ini" aria-label={`Hapus klaim ${klaimLabel(k)} dari ${id}`} onClick={() => onSet(klaim.filter((x) => x !== k))}>
+            {klaimLabel(k)} ✕
+          </button>
+        ) : (
+          <span key={k} className="badge ok">
+            {klaimLabel(k)}
+          </span>
+        ),
+      )}
+      {tag && !klaim.length && <span className="badge">bukan demo</span>}
+      {canTag && (
+        <>
+          <select aria-label={`Tambah klaim ${id}`} value="" disabled={busy || !free.length} onChange={(e) => e.target.value && onSet([...klaim, e.target.value])}>
+            <option value="">＋ klaim…</option>
+            {free.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+          {!tag && (
+            <button className="btn small" disabled={busy} title="Gambar ini tidak memperlihatkan klaim apa pun (tebakan mesin dari ucapan diabaikan)" onClick={() => onSet([])}>
+              ∅ Bukan demo
+            </button>
+          )}
+          {tag && (
+            <button className="btn small" disabled={busy} title="Hapus tanda owner: mesin menebak lagi dari ucapan" onClick={() => onSet(null)}>
+              ↺ Otomatis
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -289,11 +407,19 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
   const [footage, setFootage] = useState('');
   const [label, setLabel] = useState('');
   const [show, setShow] = useState<'semua' | 'dipakai' | 'dikecualikan'>('semua');
+  const [tags, setTags] = useState<Record<string, ShotTag>>({});
+  const [tagFilter, setTagFilter] = useState<TagFilter>('');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkKlaim, setBulkKlaim] = useState(KLAIM[0]!.id);
+  const [tagBusy, setTagBusy] = useState(false);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState<string | null>(null);
+  const batchRef = useRef('');
   const readOnly = role === 'reviewer';
+  // Claim tags steer every Batch Remix of the batch: the owner's (the server checks this too).
+  const canTag = role === 'owner';
 
   useEffect(() => {
     void api.engineInfo().then((r) => setInstalled(r.installed), setError);
@@ -304,16 +430,20 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
   }, [withLib]);
   useEffect(() => {
     setLib(null);
+    setTags({});
+    setPicked(new Set());
     setFootage('');
     setLabel('');
     setPage(0);
     setNote(null);
+    batchRef.current = batch;
     if (!batch) return;
     let stale = false; // a slower answer for the previous batch must never show (or be saved) here
     void api.engineShots(batch).then(
       (r) => {
         if (stale) return;
         setLib(r.library);
+        setTags(r.tag ?? {});
         setSaved(r.kecualikan);
         setDraft(new Set(r.kecualikan));
       },
@@ -328,10 +458,15 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
   const shown = useMemo(
     () =>
       (lib?.shots ?? []).filter(
-        (s) => (!footage || s.footage === footage) && (!label || s.label[label] === true) && (show === 'semua' || (show === 'dikecualikan') === draft.has(s.id)),
+        (s) =>
+          (!footage || s.footage === footage) &&
+          (!label || s.label[label] === true) &&
+          (show === 'semua' || (show === 'dikecualikan') === draft.has(s.id)) &&
+          matchesTagFilter(tags[s.id], tagFilter),
       ),
-    [lib, footage, label, show, draft],
+    [lib, footage, label, show, draft, tags, tagFilter],
   );
+  const coverage = useMemo(() => tagCoverage((lib?.shots ?? []).map((s) => s.id), tags), [lib, tags]);
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   // Audit 14 Nov: fewer shots after a filter / exclusion never leaves an empty "Halaman 3/2".
   useEffect(() => {
@@ -350,6 +485,36 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
       else n.add(id);
       return n;
     });
+  /** Save claim tags at once (not part of the exclusion draft): the server returns the full map. */
+  const saveTags = async (change: Parameters<Api['engineSetShotTags']>[1], done?: string) => {
+    if (!lib || lib.batch !== batch || !canTag) return;
+    const forBatch = lib.batch;
+    setTagBusy(true);
+    setError(null);
+    try {
+      const r = await api.engineSetShotTags(forBatch, change);
+      if (forBatch !== batchRef.current) return;
+      setTags(r);
+      if (done) setNote(done);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setTagBusy(false);
+    }
+  };
+  const setShotKlaim = (id: string, klaim: string[] | null) => void saveTags({ set: { [id]: klaim } });
+  const togglePick = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const bulk = (mode: 'tambah' | 'hapus') => {
+    const ids = [...picked];
+    if (!ids.length) return;
+    void saveTags({ shots: ids, [mode]: [bulkKlaim] }, `${ids.length} shot: klaim “${klaimLabel(bulkKlaim)}” ${mode === 'tambah' ? 'ditambahkan' : 'dihapus'}. Berlaku untuk batch yang disusun berikutnya.`);
+  };
   const save = async () => {
     if (!lib || lib.batch !== batch) return;
     setBusy(true);
@@ -424,6 +589,19 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
                   <option value="dikecualikan">Dikecualikan</option>
                 </select>
               </label>
+              <label>
+                Tag klaim
+                <select aria-label="Filter tag klaim" value={tagFilter} onChange={(e) => (setTagFilter(e.target.value as TagFilter), setPage(0))}>
+                  <option value="">Semua</option>
+                  <option value="bertag">Sudah ditandai</option>
+                  <option value="tanpa">Belum ditandai</option>
+                  {KLAIM.map((k) => (
+                    <option key={k.id} value={`k:${k.id}`}>
+                      Memperlihatkan: {k.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </section>
         )}
@@ -434,6 +612,9 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
                 {shown.length} dari {lib.shots.length} shot
               </b>
               <span className="muted small">· {draft.size} dikecualikan</span>
+              <span className="muted small" aria-label="Cakupan tag klaim" title="Shot yang sudah ditandai owner (klaim apa yang diperlihatkan gambarnya). Shot lain memakai tebakan mesin dari ucapan.">
+                · tag klaim: {coverage.ditandai} dari {coverage.total} shot ditandai ({coverage.berklaim} memperlihatkan klaim)
+              </span>
               <div className="spacer" />
               {!readOnly && (
                 <button className="btn primary" disabled={busy || !changed} onClick={() => void save()}>
@@ -444,6 +625,32 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
             {note && (
               <div className="notice small" role="status">
                 {note}
+              </div>
+            )}
+            {canTag && (
+              <div className="row wrap" style={{ gap: 6, alignItems: 'center' }} aria-label="Tandai klaim banyak shot">
+                <span className="small">
+                  <b>{picked.size}</b> shot dipilih
+                </span>
+                <button className="btn small" onClick={() => setPicked((p) => new Set([...p, ...pageShots.map((s) => s.id)]))}>
+                  Pilih semua di halaman ini
+                </button>
+                <button className="btn small" disabled={!picked.size} onClick={() => setPicked(new Set())}>
+                  Batal pilih
+                </button>
+                <select aria-label="Klaim untuk shot dipilih" value={bulkKlaim} onChange={(e) => setBulkKlaim(e.target.value)}>
+                  {KLAIM.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+                <button className="btn small primary" disabled={!picked.size || tagBusy} onClick={() => bulk('tambah')}>
+                  ＋ Beri tag
+                </button>
+                <button className="btn small" disabled={!picked.size || tagBusy} onClick={() => bulk('hapus')}>
+                  − Hapus tag
+                </button>
               </div>
             )}
             <div className="shotGrid">
@@ -467,6 +674,15 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
                         </span>
                       ))}
                     </div>
+                    <ShotTagChips
+                      id={s.id}
+                      tag={tags[s.id]}
+                      canTag={canTag}
+                      busy={tagBusy}
+                      picked={picked.has(s.id)}
+                      onPick={() => togglePick(s.id)}
+                      onSet={(k) => setShotKlaim(s.id, k)}
+                    />
                     {/* Raw OCR text ("PTIlcIous VOGUI") means nothing to an editor: only that there is text. */}
                     {(s.ucapan || s.teks.length > 0) && <div className="muted small shotText">{s.ucapan ? `“${s.ucapan}”` : 'ada teks di gambar'}</div>}
                     {!readOnly && (

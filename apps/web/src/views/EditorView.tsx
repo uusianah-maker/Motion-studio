@@ -4,8 +4,8 @@ import { SfxPicker } from './SfxPicker';
 import { VideoAiDialog, jobLabel, useVideoAi } from './VideoAi';
 import { DepanPanel } from './DepanPanel';
 import { ReviewPanel } from './ReviewPanel';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { type Api, ApiError, type Clip, type EditOp, type Media, type Project, type Role, type Track } from '../api';
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type Api, ApiError, type Clip, type EditOp, type Media, type Project, type Role, type Track, cachedMedia, proxyStatus, takePrefetchedMedia, takePrefetchedProject } from '../api';
 import { type CanvasRatio, DEFAULT_CLIP_MS, type DragMode, TIMELINE_ZOOM, clampScroll, dragSpan, ellipsize, formatBytes, formatDate, formatDuration, rulerTicks, snap, visibleDuration, zoomAround, keepSelection } from '../lib';
 import { ClipThumbs, ClipWave, useMediaVisuals } from './TimelineVisuals';
 import { ErrorNotice } from '../ui';
@@ -15,7 +15,8 @@ import { PenutupDialog, type PenutupOption } from './PenutupPicker';
 import { kitInput } from './OverlayPicker';
 import { fontOfRef } from '../../../../packages/core/dist/storage/textStyle.js';
 import { type Overlay, contentEnd } from '../../../../packages/core/dist/storage/overlay.js';
-import { waitingForProxy } from '../proxyWait';
+import { mergeMediaRows, proxyChanged, proxyVersionsToWatch } from '../bukaCepat';
+import { ZOOM_Y_BAWAAN } from '../../../../packages/core/dist/storage/effects.js';
 import { fitMove, fitTrim, gapAt } from '../dragFit';
 import type { TextStyle } from '../../../../packages/core/dist/storage/textStyle.js';
 import { InspectorPanel } from './InspectorPanel';
@@ -84,6 +85,45 @@ function ClipVisual({ api, clip, kind, inMs, lenMs }: { api: Api; clip: Clip; ki
   if (color && v.peaks) return <ClipWave v={v} inMs={inMs} lenMs={lenMs} color={color} />;
   return null;
 }
+
+/** Des 2026: the editor's media list, memoised (re-renders only when the list or the lock changes, not on playhead ticks). */
+const MediaRows = memo(function MediaRows({ usable, disabled, onAdd, onStt }: { usable: readonly Media[]; disabled: boolean; onAdd: (m: Media, kind: 'video' | 'audio' | 'music' | 'sfx') => void; onStt: (m: Media) => void }) {
+  return (
+    <>
+      {usable.map((m) => {
+        const cur = m.versions.find((v) => v.version_id === m.current_version_id);
+        return (
+          <div className="mediaRow" key={m.media_id}>
+            <span title={m.display_name}>
+              {m.display_name}
+              <small className="muted" style={{ display: 'block' }}>
+                {m.scope.kind === 'shared' ? 'Bersama' : 'Proyek ini'} · {cur ? formatBytes(cur.size) : '–'}
+                {cur?.probe ? ` · ${formatDuration(cur.probe.duration_ms)}` : cur?.probe === null ? ' · bukan video/audio' : ''}
+              </small>
+            </span>
+            <span className="mediaAdd">
+              <button className="btn small" disabled={disabled || cur?.probe === null} onClick={() => onAdd(m, 'video')} aria-label={`Tambah ${m.display_name} ke linimasa`}>
+                ＋ Video
+              </button>
+              <button className="btn small" disabled={disabled || cur?.probe === null || (!!cur?.probe && !cur.probe.audio_codec)} onClick={() => onAdd(m, 'audio')} aria-label={`Tambah audio ${m.display_name}`}>
+                ＋ Audio
+              </button>
+              <button className="btn small" disabled={disabled || cur?.probe === null || (!!cur?.probe && !cur.probe.audio_codec)} onClick={() => onAdd(m, 'sfx')} aria-label={`Tambah SFX ${m.display_name}`} title="Tambah sebagai efek suara (track SFX, bisa bersamaan dengan musik)">
+                ＋ SFX
+              </button>
+              <button className="btn small" disabled={disabled || cur?.probe === null || (!!cur?.probe && !cur.probe.audio_codec)} onClick={() => onAdd(m, 'music')} aria-label={`Tambah musik ${m.display_name}`} title="Tambah sebagai musik latar (track Musik, di bawah suara)">
+                ＋ Musik
+              </button>
+              <button className="btn small" disabled={disabled || !cur?.probe?.audio_codec} onClick={() => onStt(m)} aria-label={`Transkrip ${m.display_name}`} title="Transkrip & subtitle dari suara media ini">
+                CC
+              </button>
+            </span>
+          </div>
+        );
+      })}
+    </>
+  );
+});
 
 /**
  * Keyboard shortcuts stay off only while the user is really typing text. R32: a checkbox, slider,
@@ -189,12 +229,35 @@ export function EditorView({
   // Audit 14 Nov: an answer for a project left meanwhile (slow tunnel) never lands on the one open now.
   const openId = useRef(projectId);
   openId.current = projectId;
+  // Des 2026 (lag Batch → "Buka di Edit"): the timeline no longer waits for the whole-workspace media
+  // list. The project comes first (a prefetch from Batch when there is one); the media its clips use
+  // (`used_by`, small) and a recent cached list fill in the preview; the whole list (library panel)
+  // follows in the background.
   const load = useCallback(async () => {
     if (!projectId) return;
-    const [p, m] = await Promise.all([api.project(projectId), api.media({ scope: 'all' })]);
-    if (openId.current !== projectId) return;
+    const id = projectId;
+    const cached = cachedMedia(api);
+    if (cached) setMedia((cur) => (cur.length ? cur : cached));
+    let full = false;
+    const used = (takePrefetchedMedia(api, id) ?? api.media({ scope: 'all', used_by: id })).then(
+      (rows) => {
+        if (!full && openId.current === id) setMedia((cur) => mergeMediaRows(cur, rows));
+        return true;
+      },
+      () => false,
+    );
+    void api.media({ scope: 'all' }).then(
+      (m) => {
+        full = true;
+        if (openId.current === id) setMedia(m);
+      },
+      // Only an error when the project's own media could not be read either.
+      (e: unknown) => void used.then((ok) => !ok && openId.current === id && setError(e)),
+    );
+    const pre = takePrefetchedProject(api, id);
+    const p = await (pre ? pre.catch(() => api.project(id)) : api.project(id));
+    if (openId.current !== id) return;
     setProject(p);
-    setMedia(m);
     onSavedRef.current?.(p);
   }, [api, projectId]);
 
@@ -211,16 +274,28 @@ export function EditorView({
     load().catch(setError);
   }, [load]);
 
-  // A video the browser cannot play (HEVC) shows once its light copy is made in the background:
-  // re-read the media list every 4 s while one is still being made, so no page reload is needed.
-  const proxyPending = waitingForProxy(media);
+  // A video the browser cannot play (HEVC) shows once its light copy is made in the background.
+  // Des 2026: only the media THIS project's clips use are watched, with the small proxy-status call
+  // every 4 s; the project's media rows are re-read only when a state changed (no more 450 KB polls).
+  const usedMediaKey = [...new Set((project?.timeline.tracks ?? []).flatMap((tr) => tr.clips.flatMap((c) => (c.media ? [c.media.media_id] : []))))].sort().join(',');
+  const watch = useMemo(() => proxyVersionsToWatch(media, new Set(usedMediaKey.split(',').filter(Boolean))), [media, usedMediaKey]);
+  const watchKey = watch.join(',');
+  const mediaRef = useRef(media);
+  mediaRef.current = media;
   useEffect(() => {
-    if (!projectId || !proxyPending) return;
+    if (!projectId || !watchKey) return;
+    const ids = watchKey.split(',');
+    const reread = () => api.media({ scope: 'all', used_by: projectId }).then((rows) => openId.current === projectId && setMedia((cur) => mergeMediaRows(cur, rows)), () => undefined);
     const t = setInterval(() => {
-      api.media({ scope: 'all' }).then((m) => openId.current === projectId && setMedia(m), () => undefined);
+      proxyStatus(api, ids).then(
+        (st) => {
+          if (openId.current === projectId && proxyChanged(mediaRef.current, st)) void reread();
+        },
+        () => void reread(), // older server without proxy-status: read the project's rows
+      );
     }, 4000);
     return () => clearInterval(t);
-  }, [api, projectId, proxyPending]);
+  }, [api, projectId, watchKey]);
 
   /** Run one server change; on a stale revision reload and tell the user instead of guessing. */
   // Latest project / busy for edits chained right after another one (R5: flush a pending style
@@ -657,6 +732,16 @@ export function EditorView({
     if (sel && sel.text !== undefined && textDraft.trim() && textDraft !== sel.text) void edit([{ op: 'set_text', clip_id: sel.clip_id, text: textDraft }]);
   };
 
+  // Des 2026: the media list (hundreds of rows × 5 buttons) is filtered once per media change and drawn
+  // by a memoised component, so playhead ticks while playing no longer re-render it.
+  const usable = useMemo(
+    () => media.filter((m) => (m.scope.kind === 'shared' || m.scope.project_id === projectId) && m.versions.some((v) => v.version_id === m.current_version_id && v.lifecycle === 'active' && v.integrity === 'ok')),
+    [media, projectId],
+  );
+  const addRef = useRef(addToTimeline);
+  addRef.current = addToTimeline;
+  const onAddMedia = useCallback((m: Media, kind: 'video' | 'audio' | 'music' | 'sfx') => addRef.current(m, kind), []);
+
   if (!projectId) {
     return (
       <div className="body">
@@ -667,7 +752,6 @@ export function EditorView({
   }
 
   const names = new Map(media.map((m) => [m.media_id, m.display_name]));
-  const usable = media.filter((m) => (m.scope.kind === 'shared' || m.scope.project_id === projectId) && m.versions.some((v) => v.version_id === m.current_version_id && v.lifecycle === 'active' && v.integrity === 'ok'));
   const clipName = (c: Clip) => (c.media ? names.get(c.media.media_id) ?? c.media.media_id : c.effect ? (c.effect.type === 'zoom' ? `Zoom ${c.effect.scale.toFixed(1)}×` : 'Zoom-through') : c.text ?? 'Klip');
 
   return (
@@ -804,6 +888,11 @@ export function EditorView({
             </div>
           </div>
         )}
+        {!project && !error && (
+          <div className="editorMemuat muted" role="status" aria-live="polite">
+            Memuat proyek…
+          </div>
+        )}
         {project && (
           <Preview
             api={api}
@@ -936,37 +1025,7 @@ export function EditorView({
           {usable.length === 0 ? (
             <div className="muted" style={{ lineHeight: 1.6 }}>Belum ada media. Import lewat menu <b>Media</b>.</div>
           ) : (
-            usable.map((m) => {
-              const cur = m.versions.find((v) => v.version_id === m.current_version_id);
-              return (
-                <div className="mediaRow" key={m.media_id}>
-                  <span title={m.display_name}>
-                    {m.display_name}
-                    <small className="muted" style={{ display: 'block' }}>
-                      {m.scope.kind === 'shared' ? 'Bersama' : 'Proyek ini'} · {cur ? formatBytes(cur.size) : '–'}
-                      {cur?.probe ? ` · ${formatDuration(cur.probe.duration_ms)}` : cur?.probe === null ? ' · bukan video/audio' : ''}
-                    </small>
-                  </span>
-                  <span className="mediaAdd">
-                    <button className="btn small" disabled={locked || !project || cur?.probe === null} onClick={() => addToTimeline(m, 'video')} aria-label={`Tambah ${m.display_name} ke linimasa`}>
-                      ＋ Video
-                    </button>
-                    <button className="btn small" disabled={locked || !project || cur?.probe === null || (!!cur?.probe && !cur.probe.audio_codec)} onClick={() => addToTimeline(m, 'audio')} aria-label={`Tambah audio ${m.display_name}`}>
-                      ＋ Audio
-                    </button>
-                    <button className="btn small" disabled={locked || !project || cur?.probe === null || (!!cur?.probe && !cur.probe.audio_codec)} onClick={() => addToTimeline(m, 'sfx')} aria-label={`Tambah SFX ${m.display_name}`} title="Tambah sebagai efek suara (track SFX, bisa bersamaan dengan musik)">
-                      ＋ SFX
-                    </button>
-                    <button className="btn small" disabled={locked || !project || cur?.probe === null || (!!cur?.probe && !cur.probe.audio_codec)} onClick={() => addToTimeline(m, 'music')} aria-label={`Tambah musik ${m.display_name}`} title="Tambah sebagai musik latar (track Musik, di bawah suara)">
-                      ＋ Musik
-                    </button>
-                    <button className="btn small" disabled={locked || !project || !cur?.probe?.audio_codec} onClick={() => setSttMedia(m)} aria-label={`Transkrip ${m.display_name}`} title="Transkrip & subtitle dari suara media ini">
-                      CC
-                    </button>
-                  </span>
-                </div>
-              );
-            })
+            <MediaRows usable={usable} disabled={locked || !project} onAdd={onAddMedia} onStt={setSttMedia} />
           )}
           {usable.some((m) => versionOf(m.current_version_id)?.probe === undefined) && (
             <p className="muted" style={{ fontSize: 11, lineHeight: 1.6, margin: 0 }}>
@@ -1028,7 +1087,7 @@ export function EditorView({
               const taken = tracks.find((x) => x.kind === 'effects')?.clips ?? [];
               let start = Math.round(playhead / 100) * 100;
               for (const c of [...taken].sort((a, b) => a.start_ms - b.start_ms)) if (c.start_ms < start + 1500 && start < c.end_ms) start = c.end_ms;
-              void edit([{ op: 'add_clip', track_kind: 'effects', start_ms: start, duration_ms: 1500, effect: { type: 'zoom', scale: 1.2, mode: 'smooth', x: 0.5, y: 0.5 } }]);
+              void edit([{ op: 'add_clip', track_kind: 'effects', start_ms: start, duration_ms: 1500, effect: { type: 'zoom', scale: 1.2, mode: 'smooth', x: 0.5, y: ZOOM_Y_BAWAAN } }]);
             }}
           >
             ＋ Zoom

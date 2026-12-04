@@ -968,6 +968,23 @@ export interface BatchLine {
   dari: number;
   sampai: number;
   shot: string[];
+  /** Des 2026: claims the sentence names (engine report), when present. */
+  klaim?: string[];
+  /** true = a shot under it shows the claim; false = no demo shot yet; null = names no claim. */
+  cocok?: boolean | null;
+}
+/** Des 2026: the owner's claim tags of one shot (`klaim: []` = shows nothing, replaces the engine's guess). */
+export interface ShotTag {
+  klaim: string[];
+  sumber: 'owner';
+  updated_at: number;
+}
+/** Change owner tags: exact tags per shot (`null` = back to automatic), and/or add/remove on many shots. */
+export interface ShotTagChange {
+  set?: Record<string, string[] | null>;
+  shots?: string[];
+  tambah?: string[];
+  hapus?: string[];
 }
 /** Engine plan summary (KONTRAK-ENGINE §5.1); every field optional — the engine writes it. */
 export interface EngineRencana {
@@ -1037,6 +1054,11 @@ export interface MediaVisuals {
   thumbs: { interval_ms: number; count: number; frame_w: number; frame_h: number; jpeg: string } | null;
 }
 
+/** Des 2026: how long a prefetched project / media answer may be used by the editor. */
+export const PREFETCH_TTL_MS = 10_000;
+/** Des 2026: how old the cached whole-workspace media list may be to draw a re-opened editor first. */
+export const MEDIA_CACHE_MS = 30_000;
+
 export function createApi(token: string | null, base = '') {
   const authHeaders = (): Record<string, string> => ({ 'x-motion-request': '1', ...(token ? { authorization: `Bearer ${token}` } : {}) });
   async function call<T>(method: string, path: string, init: { json?: unknown; body?: Blob | File; headers?: Record<string, string> } = {}): Promise<T> {
@@ -1057,12 +1079,38 @@ export function createApi(token: string | null, base = '') {
     return data;
   }
 
-  return {
+  // Des 2026 (lag Batch → "Buka di Edit"): one in-flight request per media query (the editor, a
+  // prefetch and a panel asking at once share it), the last whole-workspace list kept briefly so a
+  // re-opened editor draws at once (then refreshes), and a short-lived project prefetch.
+  const mediaInFlight = new Map<string, Promise<Media[]>>();
+  let mediaAll: { at: number; list: Media[] } | null = null;
+  const prefetched = new Map<string, { at: number; p: Promise<unknown> }>();
+  const fetchMedia = (query: string): Promise<Media[]> => {
+    const hit = mediaInFlight.get(query);
+    if (hit) return hit;
+    const p = call<{ media: Media[] }>('GET', `/api/media?${query}`)
+      .then((r) => {
+        if (query === 'scope=all') mediaAll = { at: Date.now(), list: r.media };
+        return r.media;
+      })
+      .finally(() => mediaInFlight.delete(query));
+    mediaInFlight.set(query, p);
+    return p;
+  };
+  const projectOne = (id: string) => call<{ project: Project }>('GET', `/api/projects/${encodeURIComponent(id)}`).then((r) => r.project);
+  const takePrefetched = <T,>(key: string): Promise<T> | null => {
+    const e = prefetched.get(key);
+    if (!e) return null;
+    prefetched.delete(key);
+    return Date.now() - e.at <= PREFETCH_TTL_MS ? (e.p as Promise<T>) : null;
+  };
+
+  const out = {
     session: () => call<Session>('GET', '/api/session'),
     logout: () => call<{ ok: true }>('POST', '/api/auth/logout', { json: {} }),
     projects: () => call<{ projects: ProjectSummary[] }>('GET', '/api/projects').then((r) => r.projects),
     createProject: (name: string, fitur?: ProjectFitur) => call<{ project: ProjectSummary }>('POST', '/api/projects', { json: fitur ? { name, fitur } : { name } }).then((r) => r.project),
-    project: (id: string) => call<{ project: Project }>('GET', `/api/projects/${encodeURIComponent(id)}`).then((r) => r.project),
+    project: projectOne,
     brand: () => call<{ brand: BrandKit }>('GET', '/api/brand').then((r) => r.brand),
     saveBrand: (expected_revision: number, kit: BrandKitInput) => call<{ brand: BrandKit }>('POST', '/api/brand', { json: { expected_revision, kit } }).then((r) => r.brand),
     // U1: brands
@@ -1096,11 +1144,13 @@ export function createApi(token: string | null, base = '') {
       call<{ project: Project }>('POST', `/api/projects/${encodeURIComponent(id)}/edit`, { json: { expected_revision, ops } }).then((r) => r.project),
     stepHistory: (id: string, expected_revision: number, direction: 'undo' | 'redo') =>
       call<{ project: Project }>('POST', `/api/projects/${encodeURIComponent(id)}/${direction}`, { json: { expected_revision } }).then((r) => r.project),
-    media: (q: { scope?: 'all' | 'shared' | 'project'; project_id?: string } = {}) => {
+    /** `used_by` (Des 2026): only the media that project's clips use + its own uploads (small, fast). */
+    media: (q: { scope?: 'all' | 'shared' | 'project'; project_id?: string; used_by?: string } = {}) => {
       const p = new URLSearchParams();
       if (q.scope) p.set('scope', q.scope);
       if (q.project_id) p.set('project_id', q.project_id);
-      return call<{ media: Media[] }>('GET', `/api/media?${p}`).then((r) => r.media);
+      if (q.used_by) p.set('used_by', q.used_by);
+      return fetchMedia(p.toString());
     },
     /** Upload with progress (XHR: fetch has no upload progress). Bytes go raw; the server hashes them. */
     /** R18 §17.4: the example presets ("Isi contoh preset Aysilla"). */
@@ -1329,15 +1379,66 @@ export function createApi(token: string | null, base = '') {
     enginePisah: (id: string, body: EnginePisahStart) => call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs`, { json: body }).then((r) => r.job),
     enginePisahResult: (id: string, jobId: string) => call<{ pisah: PisahResult }>('GET', `/api/projects/${encodeURIComponent(id)}/engine/jobs/${encodeURIComponent(jobId)}/pisah`).then((r) => r.pisah),
     engineBatches: () => call<{ tersedia: boolean; batches: EngineBatchInfo[]; alasan: string | null }>('GET', '/api/engine/batches'),
-    engineShots: (batch: string) => call<{ library: ShotLibrary; kecualikan: string[] }>('GET', `/api/engine/batches/${encodeURIComponent(batch)}/shots`),
+    /** `tag` is absent from servers before Des 2026 (treated as no tags). */
+    engineShots: (batch: string) => call<{ library: ShotLibrary; kecualikan: string[]; tag?: Record<string, ShotTag> }>('GET', `/api/engine/batches/${encodeURIComponent(batch)}/shots`),
+    /** Owner only: claim tags per shot; returns the batch's full tag map. */
+    engineSetShotTags: (batch: string, change: ShotTagChange) => call<{ tag: Record<string, ShotTag> }>('POST', `/api/engine/batches/${encodeURIComponent(batch)}/tag`, { json: change }).then((r) => r.tag),
     engineThumbs: (batch: string, ids: string[]) => call<{ thumbs: Record<string, string> }>('GET', `/api/engine/batches/${encodeURIComponent(batch)}/thumbs?ids=${encodeURIComponent(ids.join(','))}`).then((r) => r.thumbs),
     engineSetExcluded: (batch: string, shots: string[]) => call<{ kecualikan: string[] }>('POST', `/api/engine/batches/${encodeURIComponent(batch)}/kecualikan`, { json: { shots } }).then((r) => r.kecualikan),
     outputUrl: (id: string, name: string, download = false) =>
       call<{ url: string; expires_at: number }>('GET', `/api/projects/${encodeURIComponent(id)}/output-url?${new URLSearchParams({ name, ...(download ? { download: '1' } : {}) })}`),
   };
+  // Des 2026: extras kept beside the client (not in the Api shape, so test / demo clients need nothing new).
+  const extra: ApiExtra = {
+    proxyStatus: (versionIds) =>
+      call<{ proxy: Record<string, ProxyState> }>('GET', `/api/media/proxy-status?${new URLSearchParams({ version_ids: versionIds.join(',') })}`).then((r) => r.proxy),
+    prefetchProject: (id) => {
+      const now = Date.now();
+      const old = prefetched.get(`project:${id}`);
+      if (old && now - old.at <= PREFETCH_TTL_MS) return;
+      const keep = (key: string, p: Promise<unknown>) => {
+        p.catch(() => undefined); // a failed prefetch is simply not used (the editor asks again)
+        prefetched.set(key, { at: now, p });
+      };
+      keep(`project:${id}`, projectOne(id));
+      keep(`media:${id}`, fetchMedia(new URLSearchParams({ scope: 'all', used_by: id }).toString()));
+      if (!mediaAll || now - mediaAll.at > MEDIA_CACHE_MS) fetchMedia('scope=all').catch(() => undefined);
+    },
+    takePrefetchedProject: (id) => takePrefetched<Project>(`project:${id}`),
+    takePrefetchedMedia: (id) => takePrefetched<Media[]>(`media:${id}`),
+    cachedMedia: () => (mediaAll && Date.now() - mediaAll.at <= MEDIA_CACHE_MS ? mediaAll.list : null),
+  };
+  extras.set(out, extra);
+  return out;
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+export type ProxyState = 'siap' | 'proses' | null;
+interface ApiExtra {
+  /** Light-copy state of some versions only (no media list). */
+  proxyStatus: (versionIds: readonly string[]) => Promise<Record<string, ProxyState>>;
+  prefetchProject: (id: string) => void;
+  takePrefetchedProject: (id: string) => Promise<Project> | null;
+  takePrefetchedMedia: (id: string) => Promise<Media[]> | null;
+  cachedMedia: () => Media[] | null;
+}
+const extras = new WeakMap<object, ApiExtra>();
+
+/** Des 2026: light-copy state of some versions (GET /api/media/proxy-status). Rejects on a client without it. */
+export const proxyStatus = (api: Api, versionIds: readonly string[]): Promise<Record<string, ProxyState>> =>
+  extras.get(api)?.proxyStatus(versionIds) ?? Promise.reject(new Error('proxy-status tidak tersedia'));
+/**
+ * Des 2026 (lag Batch → "Buka di Edit"): start loading a project and the media its clips use before the
+ * editor opens (e.g. on hover of the button). One request per id within PREFETCH_TTL_MS; the editor takes it once.
+ */
+export const prefetchProject = (api: Api, id: string): void => extras.get(api)?.prefetchProject(id);
+/** The prefetched project (fresh, taken once) or null. */
+export const takePrefetchedProject = (api: Api, id: string): Promise<Project> | null => extras.get(api)?.takePrefetchedProject(id) ?? null;
+/** The prefetched `used_by` media rows of a project (fresh, taken once) or null. */
+export const takePrefetchedMedia = (api: Api, id: string): Promise<Media[]> | null => extras.get(api)?.takePrefetchedMedia(id) ?? null;
+/** The last whole-workspace media list if it is at most MEDIA_CACHE_MS old (draw first, then refresh). */
+export const cachedMedia = (api: Api): Media[] | null => extras.get(api)?.cachedMedia() ?? null;
 
 /** One entry of a Google Drive folder shared by link. */
 export interface DriveEntry {

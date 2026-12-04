@@ -48,7 +48,9 @@ import {
 } from './core.js';
 import { ApiError } from './errors.js';
 import { readJsonBody } from './http.js';
-import { onlyKeys } from './routes.js';
+// Des 2026 (owner shot tags): not re-exported by the core index yet, so taken from the built module.
+import { readShotTags, setShotTags, shotTagsForJob } from '../../../packages/core/dist/storage/engineLibrary.js';
+import { onlyKeys, projectLite } from './routes.js';
 import type { ProxyQueue } from './proxy.js';
 import type { RiwayatSignal } from './riwayat.js';
 import { sendBytes } from './stream.js';
@@ -294,11 +296,16 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
       method: 'GET',
       path: '/api/engine/rencana-tertunda',
       handle: async () => {
+        // Open lag (Des): the engine jobs first (one folder listing); only a project with a ready
+        // job needs its summary, and that comes from the stat-keyed cache, not a manifest parse.
         const tertunda: { project_id: string; job_id: string; mode: EngineMode }[] = [];
         for (const id of await listProjectIds(ws)) {
-          const m = await readProject(ws, id).catch(() => null);
-          if (!m) continue;
-          const p = pendingPlan(m, await listEngineJobs(ws, id));
+          const jobs = await listEngineJobs(ws, id).catch(() => []);
+          if (!jobs.some((j) => j.state === 'siap' && j.finished_at)) continue;
+          const l = await projectLite(ws, id);
+          if (!l) continue;
+          const m = { updated_at: l.updated_at, status: l.status, ...(l.variant ? { variant: l.variant } : {}), timeline: { tracks: l.empty ? [] : [{ clips: [null] }] } };
+          const p = pendingPlan(m, jobs);
           if (p) tertunda.push({ project_id: id, job_id: p.job_id, mode: p.mode });
         }
         return { tertunda };
@@ -325,6 +332,9 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
         if (input.batch) {
           const kecuali = await readShotExclusions(ws, input.batch.batch);
           if (kecuali.length) input.batch.kecualikan_shot = kecuali;
+          // Des 2026: the owner's claim tags per shot (footage follows the VO) → job.json `koreksi_shot`.
+          const koreksi = await shotTagsForJob(ws, input.batch.batch);
+          if (koreksi) input.batch.koreksi_shot = koreksi;
         }
         const job = await enqueue(input.project_id, () => prepareEngineJob(ws, input));
         // Suara owner: the removals this job carries are delivered (the engine forgets them).
@@ -518,7 +528,7 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
       handle: async ({ params }) => {
         const cfg = needEngine();
         const batch = batchParam(params.batch);
-        return { library: await readShotLibrary(cfg, batch), kecualikan: await readShotExclusions(ws, batch) };
+        return { library: await readShotLibrary(cfg, batch), kecualikan: await readShotExclusions(ws, batch), tag: await readShotTags(ws, batch) };
       },
     },
     {
@@ -540,6 +550,20 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
         const body = await readJsonBody(req);
         onlyKeys(body, ['shots']);
         return { kecualikan: await setShotExclusions(ws, { batch: batchParam(params.batch), shots: body.shots, actor }) };
+      },
+    },
+    {
+      // Des 2026: the owner's claim tags per shot (which shots SHOW "anti kusut", "melar", …). Owner
+      // only: they steer every Batch Remix built from this batch. One shot (`set`) or many (`shots` +
+      // `tambah` / `hapus`). The engine gets them in job.json as `koreksi_shot`.
+      method: 'POST',
+      path: '/api/engine/batches/:batch/tag',
+      handle: async ({ req, params, actor, role }) => {
+        if (actor !== 'user' || role !== 'owner') throw new ApiError(403, 'FORBIDDEN', 'Hanya owner yang boleh menandai klaim shot');
+        const body = await readJsonBody(req);
+        onlyKeys(body, ['set', 'shots', 'tambah', 'hapus']);
+        const b = body as Record<string, unknown>;
+        return { tag: await setShotTags(ws, { batch: batchParam(params.batch), set: b.set, shots: b.shots, tambah: b.tambah, hapus: b.hapus, actor }) };
       },
     },
   ];

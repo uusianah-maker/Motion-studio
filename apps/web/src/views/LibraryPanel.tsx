@@ -4,6 +4,7 @@ import { fontOfRef } from '../../../../packages/core/dist/storage/textStyle.js';
 import { asetFontFamily, ensureAsetFont } from '../brand';
 import { LOOKS, LOOK_IDS, TRANSITIONS, TRANSITION_LABEL, type TransitionType } from '../../../../packages/core/dist/storage/clipLook.js';
 import { TEXT_PRESETS } from '../../../../packages/core/dist/storage/textPresets.js';
+import { ZOOM_Y_BAWAAN } from '../../../../packages/core/dist/storage/effects.js';
 import { voSubtitleOps } from '../../../../packages/core/dist/storage/voText.js';
 import type { Api, BrandAsset, BrandKit, BrandTextPreset, Clip, EditOp, Media, Project, Track } from '../api';
 import { useSoundPreview } from '../audioPreview';
@@ -75,10 +76,10 @@ export function FontSample({ api, versionId, text = 'Aa Bb 123 — Diskon!' }: {
 }
 const TRANS_MS = 500;
 const ZOOMS: { id: string; label: string; hint: string; effect: Extract<EditOp, { op: 'add_clip' }>['effect'] }[] = [
-  { id: 'zoom-halus', label: 'Zoom halus 1,2×', hint: 'Punch-in pelan (penekanan)', effect: { type: 'zoom', scale: 1.2, mode: 'smooth', x: 0.5, y: 0.5 } },
-  { id: 'zoom-kuat', label: 'Zoom kuat 1,5×', hint: 'Punch-in besar ke tengah', effect: { type: 'zoom', scale: 1.5, mode: 'smooth', x: 0.5, y: 0.5 } },
-  { id: 'zoom-cut', label: 'Zoom langsung 1,3×', hint: 'Lompat zoom (cut) tanpa gerak', effect: { type: 'zoom', scale: 1.3, mode: 'cut', x: 0.5, y: 0.5 } },
-  { id: 'zoom-through', label: 'Zoom-through', hint: 'Zoom tembus untuk ganti adegan', effect: { type: 'zoom_through', scale: 1.4, x: 0.5, y: 0.5 } },
+  { id: 'zoom-halus', label: 'Zoom halus 1,2×', hint: 'Punch-in pelan (penekanan)', effect: { type: 'zoom', scale: 1.2, mode: 'smooth', x: 0.5, y: ZOOM_Y_BAWAAN } },
+  { id: 'zoom-kuat', label: 'Zoom kuat 1,5×', hint: 'Punch-in besar, condong ke wajah (titik bisa digeser di panel kanan)', effect: { type: 'zoom', scale: 1.5, mode: 'smooth', x: 0.5, y: ZOOM_Y_BAWAAN } },
+  { id: 'zoom-cut', label: 'Zoom langsung 1,3×', hint: 'Lompat zoom (cut) tanpa gerak', effect: { type: 'zoom', scale: 1.3, mode: 'cut', x: 0.5, y: ZOOM_Y_BAWAAN } },
+  { id: 'zoom-through', label: 'Zoom-through', hint: 'Zoom tembus untuk ganti adegan', effect: { type: 'zoom_through', scale: 1.4, x: 0.5, y: ZOOM_Y_BAWAAN } },
 ];
 /** R38b: a pixel format with an alpha channel → the stinger is drawn as is; else Screen (black = see-through). */
 export const hasAlpha = (pixFmt: string | null | undefined) => !!pixFmt && /^(yuva|rgba|bgra|argb|abgr|gbrap|ya[81])/.test(pixFmt);

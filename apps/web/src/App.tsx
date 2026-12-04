@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api, Project, ProjectSummary, Role, VariantTag } from './api';
 import { AiView } from './views/AiView';
 import { BatchView } from './views/BatchView';
@@ -17,6 +17,7 @@ import { TeamView } from './views/TeamView';
 import { TrashView } from './views/TrashView';
 import { ErrorNotice, ProjectList, useMediaQuery } from './ui';
 import { Logo } from './Logo';
+import { TERTUNDA_MIN_MS, throttleTrailing } from './bukaCepat';
 
 export type View = 'buat' | 'generate' | 'batch' | 'shots' | 'transfer' | 'beatspot' | 'suara' | 'editor' | 'hasil' | 'media' | 'brand' | 'trash' | 'storage' | 'ai' | 'team';
 
@@ -126,9 +127,12 @@ export function App({ api, workspaceId, account = null, role = 'owner' }: { api:
   }, [view]);
   const keep = (id: View, node: ReactNode) => (visited.has(id) || view === id ? <div style={view === id ? undefined : { display: 'none' }} aria-hidden={view !== id}>{node}</div> : null);
 
-  const refreshTertunda = useCallback(() => {
-    void api.rencanaTertunda().then((r) => setTertunda(new Set(r.map((x) => x.project_id))), () => undefined);
-  }, [api]);
+  // Des 2026 (lag buka editor): one click used to read it twice (Edit opens + list reload); now at most
+  // once per TERTUNDA_MIN_MS, the last request in a burst still runs.
+  const refreshTertunda = useMemo(
+    () => throttleTrailing(() => void api.rencanaTertunda().then((r) => setTertunda(new Set(r.map((x) => x.project_id))), () => undefined), TERTUNDA_MIN_MS),
+    [api],
+  );
   // A job may finish while another page is open: the list label is re-read whenever Edit opens.
   useEffect(() => {
     if (view === 'editor') refreshTertunda();
@@ -157,11 +161,15 @@ export function App({ api, workspaceId, account = null, role = 'owner' }: { api:
     setView('editor');
   };
 
-  /** X05: a duplicated/imported project appears in the list and opens in the editor. */
+  /**
+   * X05: a duplicated/imported project appears in the list and opens in the editor.
+   * Des 2026 (lag Batch → "Buka di Edit"): the editor opens AT ONCE (it loads the project by id); the
+   * project list refreshes in the background instead of holding the click.
+   */
   const openNew = async (id: string) => {
-    await loadProjects();
     setSelected(id);
     setView('editor');
+    void loadProjects();
   };
   const importProject = async (file: File) => {
     if (file.size > 900 * 1024) throw new Error('File proyek terlalu besar (maks ±900 KB).');

@@ -16,7 +16,7 @@ import { ffmpegBin } from './ffmpeg.js';
 import { isSafeId } from './ids.js';
 import { MEDIA_AREAS } from './permissions.js';
 import { BROWSER_VIDEO_CODECS, probeFile } from './probe.js';
-import { loadRegistry } from './registry.js';
+import { loadRegistryRO } from './registry.js';
 import { LAYOUT, type Workspace } from './workspace.js';
 
 export const PROXY_SHORT_SIDE = 540;
@@ -33,7 +33,23 @@ export async function proxyReady(ws: Workspace, versionId: string): Promise<bool
   return !!st?.isFile() && st.size > 0;
 }
 
-export type ProxyResult = 'dibuat' | 'sudah_ada' | 'tidak_perlu';
+/**
+ * Version ids whose proxy exists, from ONE directory listing (the media list used to stat every
+ * media's proxy, ~600 calls per request). A proxy only appears by rename after FFmpeg succeeded
+ * (temp names end in `.tmp.mp4` and are skipped), so a listed `<version_id>.mp4` is a finished one.
+ */
+export async function proxyReadySet(ws: Workspace): Promise<Set<string>> {
+  const dir = path.join(ws.root, LAYOUT.meta, 'proxy');
+  const out = new Set<string>();
+  for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isFile() || !e.name.endsWith('.mp4') || e.name.endsWith('.tmp.mp4')) continue;
+    const id = e.name.slice(0, -4);
+    if (isSafeId(id)) out.add(id);
+  }
+  return out;
+}
+
+export type ProxyResult ='dibuat' | 'sudah_ada' | 'tidak_perlu';
 
 /** R25b: a pixel format the browser cannot decode (10/12-bit, 4:2:2 / 4:4:4 from cameras). */
 export const isHeavyPixFmt = (f: string | null | undefined): boolean => !!f && (/(p(10|12|16)|^p01[026])(le|be)?$/.test(f) || /^yuv4(22|44)/.test(f));
@@ -60,7 +76,7 @@ export function needsProxy(p: { video_codec: string | null; width: number | null
 
 /** Make the proxy of one active video version (idempotent). */
 export async function makeProxy(ws: Workspace, versionId: string, opts: { signal?: AbortSignal } = {}): Promise<ProxyResult> {
-  const reg = await loadRegistry(ws);
+  const reg = await loadRegistryRO(ws);
   const v = reg.versions[versionId];
   if (!v) throw new StorageError('NOT_FOUND', 'Versi media tidak ditemukan');
   if (v.lifecycle !== 'active') throw new StorageError('PRECONDITION', 'Media tidak aktif (di Trash)');
