@@ -166,7 +166,7 @@ try {
       text.includes('2 keputusan disimpan') && text.includes('varian-002') && /melebihi panjang video sumber/.test(text) && (await table.getByLabel('Varian rusak varian-002').isVisible()) && (await approveBroken.isDisabled()),
       text.replace(/\n/g, ' | '),
     );
-    check('U8-15 "Render N varian terpilih" menghitung 2 varian yang berhasil', await until(() => table.getByRole('button', { name: /Render 2 varian terpilih/ }).isVisible()));
+    check('U8-15 "Render N varian terpilih" menghitung 2 varian yang berhasil', await until(() => table.getByRole('button', { name: /Render 2 varian (terpilih|yang belum dirender)/ }).isVisible()));
     await page.screenshot({ path: path.join(EVID, 'batch-rusak.png') });
   }
 

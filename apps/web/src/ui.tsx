@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ProjectFitur, ProjectSummary } from './api';
+import { BRANDS_EVENT, type ProjectFitur, type ProjectSummary } from './api';
 import { FITUR_LABEL, fiturOf } from './fitur';
 import { INTEGRITY_LABEL, LIFECYCLE_LABEL, errorText, formatDate } from './lib';
 
@@ -19,6 +19,20 @@ export function useMediaQuery(query: string): boolean {
  * useState kept for this browser tab (sessionStorage): a form survives switching menus (audit
  * 14 Nov, sukma: "Susun batch" went back to defaults). Never fails: no storage = plain state.
  */
+/**
+ * Audit 4 Des: a number that goes up whenever a brand is saved, added, made default or deleted
+ * anywhere in the app. Put it in the deps of the effect that loads `api.brands()`.
+ */
+export function useBrandRev(): number {
+  const [rev, setRev] = useState(0);
+  useEffect(() => {
+    const on = () => setRev((r) => r + 1);
+    window.addEventListener(BRANDS_EVENT, on);
+    return () => window.removeEventListener(BRANDS_EVENT, on);
+  }, []);
+  return rev;
+}
+
 export function useSessionState<T>(key: string, init: T): [T, (v: T | ((prev: T) => T)) => void] {
   const [value, setValue] = useState<T>(() => {
     try {

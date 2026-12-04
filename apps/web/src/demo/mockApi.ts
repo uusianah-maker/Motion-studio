@@ -357,6 +357,7 @@ export function createDemoApi(): Api {
       return view(s);
     },
     renderVariants: async (id, opts) => {
+      if (opts.cek_saja) return { jobs: [], skipped: [], belum: [] }; // demo: nothing to check
       const jobs: RenderJob[] = [];
       const skipped: { project_id: string; reason: string }[] = [];
       for (const s of [...projects.values()].filter((x) => x.p.variant?.master_id === id)) {

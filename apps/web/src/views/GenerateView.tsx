@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { proyekFitur } from '../fitur';
-import type { Api, BrandKit, DiffItem, EditPlan, EngineBrief, EngineJob, EngineQc, EngineRencana, JobOverlay, JobVo, ProjectSummary, Role } from '../api';
+import { type Api, ApiError, type BrandKit, type DiffItem, type EditPlan, type EngineBrief, type EngineJob, type EngineQc, type EngineRencana, type JobOverlay, type JobVo, type ProjectSummary, type Role } from '../api';
 import { type Footage, FootageList } from './FootageList';
 import { JobOverlays } from './JobOverlays';
 import { SuaraPilihan } from './SuaraPilihan';
 import { type PenutupOption, PenutupPicker, type PenutupValue } from './PenutupPicker';
 import { canContinueRefused, pollDelay, readyJobShown } from '../lib';
-import { ErrorNotice } from '../ui';
+import { ErrorNotice, useBrandRev } from '../ui';
 import { AudioPilihanSelect } from './PresetGaya';
 
 /**
@@ -235,14 +235,42 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
 
   useEffect(() => {
     void api.engineInfo().then((r) => setInstalled(r.installed), setError);
+  }, [api]);
+  // Audit 4 Des: reload when a brand is saved / added / deleted anywhere; keep the chosen brand if it still exists.
+  const brandRev = useBrandRev();
+  useEffect(() => {
     void api.brands().then((r) => {
       setBrands(r.brands);
       setBrandsLoaded(true);
-      setBrandId((cur) => cur || r.default_id || r.brands[0]?.brand_id || '');
+      setBrandId((cur) => (cur && r.brands.some((b) => b.brand_id === cur) ? cur : r.default_id || r.brands[0]?.brand_id || ''));
       setDefaultBrand(r.default_id ?? null);
     }, setError);
-  }, [api]);
+  }, [api, brandRev]);
   const brand = brands.find((b) => b.brand_id === brandId) ?? null;
+  // Audit 4 Des: another brand = the old brand's product / variant / overlays must not ride along.
+  const prevBrand = useRef<BrandKit | null>(null);
+  const [brandNote, setBrandNote] = useState<string | null>(null);
+  useEffect(() => {
+    const old = prevBrand.current;
+    prevBrand.current = brand;
+    if (!old || !brand || old.brand_id === brand.brand_id) return;
+    let changed = false;
+    const baru = brand.produk.find((x) => x.nama === brief.produk);
+    // A product typed by hand is kept only when the new brand has no product list either.
+    if (brief.produk && !baru && (brand.produk.length > 0 || old.produk.some((x) => x.nama === brief.produk))) {
+      setBrief((b) => ({ ...b, produk: '', varian: '' }));
+      changed = true;
+    } else if (baru && brief.varian && baru.varian.length && !baru.varian.includes(brief.varian)) {
+      setBrief((b) => ({ ...b, varian: '' }));
+      changed = true;
+    }
+    const dariLama = new Set([...old.aset.map((a) => a.ref.version_id), ...(old.logo ? [old.logo.ref.version_id] : [])]);
+    if (overlays.some((o) => dariLama.has(o.ref.version_id))) {
+      setOverlays((os) => os.filter((o) => !dariLama.has(o.ref.version_id)));
+      changed = true;
+    }
+    setBrandNote(changed ? 'Produk dan overlay dikosongkan karena brand diganti.' : null);
+  }, [brand]);
   useEffect(() => {
     setPreset((p) => (brand?.presets.some((x) => x.id === p) ? p : (brand?.presets[0]?.id ?? 'standar')));
   }, [brand]);
@@ -274,7 +302,13 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
       (r) => {
         if (!stale && r.plan) setPlan({ plan: r.plan, diff: r.diff, rencana: r.rencana, qc: r.qc });
       },
-      (e) => !stale && setError(e),
+      (e) => {
+        if (stale) return;
+        // Audit 4 Des: "Lihat" on a job whose draft is already on the timeline -> clips overlap
+        // (EDIT_INVALID). Any other failure keeps its own message.
+        if (!(e instanceof ApiError && e.code === 'EDIT_INVALID')) return setError(e);
+        setError(new Error(`Rencana job ini tidak bisa dibuka karena proyeknya sudah berisi draf (biasanya draf job ini sudah pernah diterapkan), jadi cukup buka proyeknya di Edit. Untuk iklan baru, pilih "＋ Proyek baru" lalu jalankan mesin lagi. (rincian: ${e.message})`));
+      },
     );
     return () => {
       stale = true;
@@ -289,9 +323,18 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
     if (!brand.kode) return setError(new Error('Brand ini belum punya kode (Brand Kit → A). Isi dulu, baru jalankan mesin.'));
     setBusy(true);
     setError(null);
-    setPlan(null);
-    setApplied(null);
+    setBrandNote(null);
     try {
+      // Audit 4 Des: the engine only adds clips, so a project with a draft already makes them overlap.
+      if (target !== 'new') {
+        const cek = await api.project(target);
+        if (cek.timeline.tracks.some((t) => t.clips.length > 0) && !window.confirm('Proyek ini sudah berisi draf. Mesin hanya menambah klip, jadi hasilnya akan bertabrakan.\n\nLanjut tetap di proyek ini? (Batal = pilih Proyek baru)')) {
+          setTarget('new');
+          return;
+        }
+      }
+      setPlan(null);
+      setApplied(null);
       let projectId = target;
       if (target === 'new') {
         projectId = unstarted.current ?? (await api.createProject(name.trim() || `Generate ${brief.produk || brand.name} ${today()}`, 'iklan')).project_id;
@@ -375,6 +418,7 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
                   </option>
                 ))}
               </select>
+              {brandNote && <span className="muted small">{brandNote}</span>}
             </label>
             <label>
               Proyek

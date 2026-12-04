@@ -141,7 +141,17 @@ const words = (x: unknown): VoWord[] =>
  * The finished job's voice over. First call imports it (idempotent: `out/impor.json` remembers
  * what was imported), so the team can play it right away and every feature can pick it.
  */
-export async function readTtsResult(ws: Workspace, projectId: string, jobId: string): Promise<TtsView> {
+/** One import at a time per job (the server imports on finish while a page may read it too). */
+const ttsReading = new Map<string, Promise<TtsView>>();
+export function readTtsResult(ws: Workspace, projectId: string, jobId: string): Promise<TtsView> {
+  const key = `${ws.root}|${projectId}|${jobId}`;
+  const had = ttsReading.get(key);
+  if (had) return had;
+  const p = readTtsResultOnce(ws, projectId, jobId).finally(() => ttsReading.delete(key));
+  ttsReading.set(key, p);
+  return p;
+}
+async function readTtsResultOnce(ws: Workspace, projectId: string, jobId: string): Promise<TtsView> {
   const s = await readEngineStatus(ws, projectId, jobId);
   if (s.mode !== 'tts') bad('Job ini bukan Suara dari Teks');
   if (s.state !== 'siap') throw new StorageError('PRECONDITION', 'Suara belum siap');

@@ -22,6 +22,8 @@ import {
   findFont,
   getDashboard,
   listOutputs,
+  readAudit,
+  DEFAULT_RENDER,
   historyCounts,
   listProjectIds,
   loadRegistry,
@@ -419,14 +421,32 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       path: '/api/projects/:project_id/variants/render',
       handle: async ({ req, ws, params, svc, actor }) => {
         const body = await readJsonBody(req);
-        onlyKeys(body, ['short_side', 'accept_brand_warnings']);
+        onlyKeys(body, ['short_side', 'accept_brand_warnings', 'cek_saja']);
         const short = body.short_side;
         if (short !== undefined && short !== 720 && short !== 1080) throw bad('short_side wajib 720 atau 1080');
         if (body.accept_brand_warnings !== undefined && typeof body.accept_brand_warnings !== 'boolean') throw bad('accept_brand_warnings harus true/false');
+        // Audit 4 Des: cek_saja = only report what a click would do (nothing is started).
+        if (body.cek_saja !== undefined && typeof body.cek_saja !== 'boolean') throw bad('cek_saja harus true/false');
+        const cekSaja = body.cek_saja === true;
         const j = jobsFor(ws);
         const jobs: RenderJobView[] = [];
         const skipped: { project_id: string; reason: string }[] = [];
-        for (const p of await svc.listVariants(params.project_id!)) {
+        const belum: string[] = [];
+        const variants = await svc.listVariants(params.project_id!);
+        // Audit 4 Des: a second click must not render everything again. A variant whose CURRENT revision
+        // already has a completed render (audit log render.complete) whose file is still in 05_OUTPUT is
+        // skipped; it is rendered again only after the project changed since that render.
+        const ids = new Set(variants.map((p) => p.project_id));
+        const done = new Map<string, { revision: number; name: string; short_side: number }[]>();
+        for (const e of await readAudit(ws, (e) => e.op === 'render.complete' && e.outcome === 'ok' && typeof e.project_id === 'string' && ids.has(e.project_id))) {
+          const out = e.output as { name?: unknown } | undefined;
+          if (typeof e.revision !== 'number' || typeof out?.name !== 'string') continue;
+          const list = done.get(e.project_id as string) ?? [];
+          const side = (e.settings as { short_side?: unknown } | undefined)?.short_side;
+          list.push({ revision: e.revision, name: out.name, short_side: typeof side === 'number' ? side : DEFAULT_RENDER.short_side });
+          done.set(e.project_id as string, list);
+        }
+        for (const p of variants) {
           const state = variantState(p);
           if (state !== 'approved') {
             skipped.push({ project_id: p.project_id, reason: state === 'changed' ? 'diubah setelah disetujui' : 'belum disetujui' });
@@ -436,13 +456,26 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
             skipped.push({ project_id: p.project_id, reason: 'sedang dirender' });
             continue;
           }
+          // Same revision AND same size (a 720 render does not stand in for a 1080 one).
+          const sameRev = (done.get(p.project_id) ?? []).filter((d) => d.revision === p.revision && d.short_side === (short ?? DEFAULT_RENDER.short_side));
+          if (sameRev.length) {
+            const files = new Set((await listOutputs(ws, p.project_id)).map((o) => o.name));
+            if (sameRev.some((d) => files.has(d.name))) {
+              skipped.push({ project_id: p.project_id, reason: 'sudah dirender' });
+              continue;
+            }
+          }
+          if (cekSaja) {
+            belum.push(p.project_id);
+            continue;
+          }
           if (activeRenders(j) >= MAX_ACTIVE_RENDERS) {
             skipped.push({ project_id: p.project_id, reason: 'antrean penuh' });
             continue;
           }
           jobs.push(j.start({ project_id: p.project_id, output_name: renderOutputName(p.name), actor, ...(short ? { settings: { short_side: short } } : {}), ...(body.accept_brand_warnings ? { accept_brand_warnings: true } : {}) }));
         }
-        return { jobs, skipped };
+        return cekSaja ? { jobs, skipped, belum } : { jobs, skipped };
       },
     },
 

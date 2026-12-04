@@ -1034,6 +1034,9 @@ export async function runEngineJob(
   }
   await writeStatus(ws, s);
   await audit(ws, { op: 'engine.run', actor: 'user', outcome: s.state === 'siap' ? 'ok' : s.state === 'ditolak' ? 'blocked' : 'error', project_id: projectId, job_id: jobId, mode, exit_code: code });
+  // Audit 4 Des: a finished voice goes into Media + Brand → Aset (VO) right away, also when nobody
+  // has the page open any more (refresh / phone closed the tab). The page reads the same import.
+  if (mode === 'tts' && s.state === 'siap') await import('./tts.js').then((m) => m.readTtsResult(ws, projectId, jobId)).catch(() => undefined);
   opts.onProgress?.(s);
   return s;
 }
