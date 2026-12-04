@@ -5,7 +5,8 @@ Pakai (Python Batch Remix, dipanggil beatspot.py):
 Menulis {"schema": "beatspot-shot/1", "footage": {id: {durasi}}, "shots": [...]}. Tanpa OCR / transkrip (cepat).
 
 Per shot: id "<id>#NN", dari, sampai, orang (porsi sampel ada orang, HOG/wajah), framing, tajam, buram, beku,
-gerak (rata-rata perubahan antar sampel: orang jalan = ada gerak), skor (untuk urutan pilihan).
+gerak (rata-rata perubahan antar sampel: orang jalan = ada gerak), skor (untuk urutan pilihan),
+wajah_tengah [cx, cy] (opsional: median pusat wajah, pecahan kanvas; tidak ada bila tanpa wajah).
 """
 
 import json
@@ -44,8 +45,11 @@ def label(rows, hadir, a, b, beku_rentang):
     buram = tajam < 40
     skor = 2.0 * orang + (1.0 if framing == "full_body" else 0.4 if framing == "medium" else 0.0) \
         + min(gerak, 0.15) * 4 - (3 if buram or beku else 0)
+    cx = [r["face_cx"] for r in rs if r.get("face_cx") is not None]
+    cy = [r["face_cy"] for r in rs if r.get("face_cy") is not None]
+    tengah = {"wajah_tengah": [round(float(np.median(cx)), 3), round(float(np.median(cy)), 3)]} if cx and cy else {}
     return {"orang": round(orang, 2), "framing": framing, "tajam": round(tajam, 1), "buram": bool(buram),
-            "beku": bool(beku), "gerak": round(gerak, 3), "skor": round(skor, 2)}
+            "beku": bool(beku), "gerak": round(gerak, 3), "skor": round(skor, 2), **tengah}
 
 
 SAMPEL_FPS = 3  # cukup untuk potongan >= 1 dtk; Shot Library Batch Remix memakai 5
@@ -82,7 +86,10 @@ def analisa_cepat(video: Path, fps_sampel: float = SAMPEL_FPS) -> tuple[list[dic
         face = max(faces, key=lambda f: f[3]) if faces else None
         badan = hog.detectMultiScale(gray, winStride=(8, 8), scale=1.1)[0]
         rows.append({"t": round(i / fps_sampel, 3), "diff": diff, "face_h": float(face[3] / h) if face is not None else 0.0,
-                     "face_top": float(face[1] / h) if face is not None else None, "mulut": None,
+                     "face_top": float(face[1] / h) if face is not None else None,
+                     # Pusat wajah (pecahan kanvas analisis): shot.wajah_tengah untuk titik zoom.
+                     "face_cx": float((face[0] + face[2] / 2) / w) if face is not None else None,
+                     "face_cy": float((face[1] + face[3] / 2) / h) if face is not None else None, "mulut": None,
                      "tajam": float(cv2.Laplacian(gray, cv2.CV_64F).var()),
                      "orang": bool(face is not None) or any(bh > 0.3 * h for (_, _, _, bh) in badan)})
         i += 1

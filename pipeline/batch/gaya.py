@@ -133,17 +133,19 @@ def gabung_punch(framing: list[dict], punch: list[tuple[int, int]]) -> list[dict
     if not punch:
         return framing
     fr = sorted(framing, key=lambda f: f["atMs"])
-    rentang = []  # (a, b, scale, mode)
+    rentang = []  # (a, b, scale, mode, field tambahan mis. dorong)
     for i, f in enumerate(fr):
-        if f["scale"] > 1.0 and i + 1 < len(fr):
-            rentang.append((f["atMs"], fr[i + 1]["atMs"], f["scale"], f.get("mode", "cut")))
+        # Des 2026: zoom halus Batch = mode "smooth" + `dorong` (skala dasar tetap 1.0, keyframe ops.gerak_framing).
+        if (f["scale"] > 1.0 or f.get("mode") == "smooth") and i + 1 < len(fr):
+            ekstra = {k: v for k, v in f.items() if k not in ("atMs", "scale", "mode")}
+            rentang.append((f["atMs"], fr[i + 1]["atMs"], f["scale"], f.get("mode", "cut"), ekstra))
     rentang = [r for r in rentang if not any(r[0] < b and r[1] > a for a, b in punch)]
-    rentang += [(a, b, PUNCH, "cut") for a, b in punch]
+    rentang += [(a, b, PUNCH, "cut", {}) for a, b in punch]
     out = []
-    for a, b, sc, mode in sorted(rentang):
+    for a, b, sc, mode, ekstra in sorted(rentang, key=lambda r: r[:2]):
         if out and out[-1]["atMs"] == a and out[-1]["scale"] == 1.0:
             out.pop()  # rentang bersambung: tanpa "kembali ke 1.0" di tengah
-        out.append({"atMs": a, "scale": sc, "mode": mode})
+        out.append({"atMs": a, "scale": sc, "mode": mode, **ekstra})
         out.append({"atMs": b, "scale": 1.0})
     return out
 

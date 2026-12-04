@@ -134,7 +134,7 @@ Semua di `<job_dir>/out/`.
     { "op": "add_clip", "track_kind": "video", "media": "$sumber", "start_ms": 3400, "duration_ms": 9000, "in_ms": 10130 },
     { "op": "add_clip", "track_kind": "subtitle", "text": "Males nyetrika celana?", "start_ms": 0, "duration_ms": 1500,
       "words": [{ "text": "Males", "start_ms": 0, "end_ms": 400 }, { "text": "nyetrika", "start_ms": 400, "end_ms": 900 }, { "text": "celana?", "start_ms": 900, "end_ms": 1500 }],
-      "style": { "y": 0.72, "anim": "pop", "highlight": { "words": ["nyetrika"] } } },
+      "style": { "x": 0.47, "y": 0.75, "anim": "pop", "highlight": { "words": ["nyetrika"] } } },
     { "op": "add_clip", "track_kind": "sfx", "media": "$sfx:pop-01", "start_ms": 100, "duration_ms": 180, "volume": 0.8 }
   ]
 }
@@ -241,7 +241,7 @@ Di mode ini caption per frasa memakai `font: "caption"`, hook & CTA `font: "bran
 
 **Sejak U3b (ucok, 6330cba):** caption per frasa membawa `words` (waktu RELATIF ke awal klip, satu token per kata, maks 30 kata/klip) + `style.anim: "pop"` + `style.highlight: { words: [kata kunci huruf kecil per kata], color: aksen, scale: 1.4, current: false }`. Kata kunci tetap KAPITAL kalau `teks.kapital = "kata_kunci"`.
 
-**Sejak U3c/U3d (ucok, d395518):** hook = kotak kaca (`bg: "#ffffff"`, `bg_opacity: 0.16`, `bg_blur: 12`); `highlight.box: true` kalau warna aksen sama dengan warna caption; track `effects` berisi `{ effect: { type: "zoom", scale, mode, x, y } }` (berlaku sampai ganti framing berikutnya, skala < 1,02 tidak dipasang) dan `{ effect: { type: "zoom_through", scale: 1.4 } }` ±150 ms di titik potong (rentang zoom dipotong di sekitarnya, tidak tumpang tindih); disclaimer = klip track `text` gaya preset `disclaimer` di sela hook dan CTA. `mode_ops` `kompat` dan `u3` sekarang menghasilkan isi yang sama.
+**Sejak U3c/U3d (ucok, d395518):** hook = kotak kaca (`bg: "#ffffff"`, `bg_opacity: 0.16`, `bg_blur: 12`); `highlight.box: true` kalau warna aksen sama dengan warna caption; track `effects` berisi `{ effect: { type: "zoom", scale, mode, x, y } }` (berlaku sampai ganti framing berikutnya, skala < 1,02 tidak dipasang) dan `{ effect: { type: "zoom_through", scale: 1.4 } }` ±150 ms di titik potong (sejak §32 Batch menulis zoom-through dan zoom kalimat sebagai keyframe klip video, bukan efek) (rentang zoom dipotong di sekitarnya, tidak tumpang tindih); disclaimer = klip track `text` gaya preset `disclaimer` di sela hook dan CTA. `mode_ops` `kompat` dan `u3` sekarang menghasilkan isi yang sama.
 
 **Tiga lajur suara berbunyi bersamaan:** `audio` (VO / suara asli terpisah), `music`, `sfx`. Masing-masing tidak boleh tumpang tindih di dalam lajurnya sendiri. Suara asli di dalam klip `video` tetap ikut kecuali `volume: 0`.
 
@@ -848,7 +848,7 @@ Tujuannya: VO yang sudah ada di Media/Aset brand (jenis `vo`, hasil `engine tts`
   - Uji di salinan batch 2026-11-13_video-winning, VO 13,5 dtk: 3/3 varian dengan shot berbeda, validator OK, qc lulus.
 - **Beat Spot — sudah jalan** (`batch/beatspot.py`):
   - VO utuh di track `audio` mulai 0. Bila ada sound, `set_ducking` 0,3 aktif.
-  - Subtitle dibuat dari teks VO: halaman ≤ `caption.maks_kata` kata, gaya caption preset, posisi bawaan y 0,72.
+  - Subtitle dibuat dari teks VO: halaman ≤ `caption.maks_kata` kata, gaya caption preset, posisi bawaan y 0,72 (sejak §32: x 0,47, y 0,75).
   - Potongan di ketukan diperpanjang sampai menutup seluruh VO (+0,5 dtk). Bila VO lebih panjang dari target, target maksimum ikut naik dan peringatan `durasi` (info) muncul.
   - Peringatan bila sound lebih pendek dari VO atau footage tidak cukup (`footage_kurang`).
   - File VO di `sumber` **tidak** dianggap sound, walaupun itu satu-satunya audio.
@@ -1110,3 +1110,68 @@ Perbaikan mesin; bentuk data tidak berubah. Hanya nilainya yang lebih tepat.
 - Hasil di sound referensi owner (tempo asli 119,95): WAV 123,0 → 119,97, MP4 117,5 → 119,93. Pada 52 stem musik yang terdengar (> −45 dB) di `konten/2-dipisah/*/musik/`, rata-rata energi onset di titik grid naik dari 0,44 ke 1,16 (grid acak 0,19), lebih baik di 50 stem. Mood berubah di 8 stem karena tempo lamanya salah baca (mis. A__6 92,3 → 139,99, A__28 143,6 → 94,49). Klik 100/120/140/119,95 BPM: ketukan ke-30 meleset ≤ 4 ms (cara lama: 0,14–0,59 dtk).
 - Batas yang belum berubah: rentang 70–170 bisa memuat tempo dan kelipatan duanya, jadi pilihan oktaf tetap dari puncak autokorelasi terkuat. Musik yang diulang di Batch Remix hanya punya `ketukan` untuk putaran pertama.
 - Tes: `pipeline/batch/test_batch.py` kelas `TempoPresisi` (klik 100/120/140/119,95, puncak di tepi rentang, hening/pendek → null, cache lama dihitung ulang), dan `test_outfit.test_ketukan_presisi` tetap lulus.
+
+## 32. Posisi caption, zoom halus berjangkar, sambungan halus, footage mengikuti VO (v0.5.5, 4 Des 2026; keluhan owner: posisi font, footage tidak sesuai VO, zoom/tracking kasar, potongan kasar, posisi zoom, buka batch → editor lambat) — DRAF
+Sebagian besar aditif. Perubahan perilaku yang terlihat ditandai **(berubah)**. **Urutan rilis: app dulu, baru mesin** (fade sambungan render app wajib live sebelum `FADE_SAMBUNG_MS` mesin turun ke 8; validator app sudah menerima `x`/`y` keyframe dan ease `linear|ease|in|out|lembut`).
+
+**32.1 Posisi caption bawaan (keputusan owner) (berubah)**
+- Satu angka untuk semua subtitle/caption: **x 0,47, y 0,75** (pecahan kanvas, titik tengah blok tulisan). Mesin: `ops.CAPTION_X = 0.47`, `ops.CAPTION_Y = 0.75`. App: `CAPTION_POS = { x: 0.47, y: 0.75 }` (`packages/core` `textStyle.ts`; `DEFAULT_STYLES.subtitle` dan preset teks `subtitle`).
+- Berlaku di: Generate (`auto`, cadangannya, dan `bawah`; `atas` tetap 0,36), Batch Remix (dulu x 0,5 / y 0,36), Beat Spot subtitle VO (dulu x 0,5 / y 0,72; §22 "posisi bawaan y 0,72" diganti).
+- Nilai eksplisit tetap menang: `x`/`y` per klip, dan `caption.y` preset brand (§17). Generate `bawah` sekarang juga memakai `caption.y` preset (dulu diabaikan di mode non-`auto`).
+- `posisi_caption.KANDIDAT` = `[0.75, 0.72, 0.66, 0.60, 0.42, 0.36, 0.30]`; wajah/produk tetap dihindari (Generate). Batch tidak punya langkah hindari wajah.
+- Teks hook/judul **tidak** berubah (Batch 0,5 / 0,2; Generate menurut `hook`).
+- App: subtitle lama tanpa `x`/`y` tersimpan (+ Subtitle manual, dari transkrip, TTS) bergeser dari (0,5, 0,78) ke (0,47, 0,75) saat preview/render ulang. Klip dari mesin selalu menyimpan `x`/`y`, jadi tidak terpengaruh.
+
+**32.2 Zoom halus berjangkar**
+- **Batch Remix (berubah)**: tidak lagi menulis efek `zoom_through` di track `effects`. Zoom-through dan zoom kalimat sekarang `keyframes` klip video, bentuknya sama dengan Generate (§27.4, ease §30): zoom-through 1 → 1,35 `in` sampai titik potong lalu `lembut` kembali ke 1 (tidak ada lompatan); zoom kalimat = jendela dorong 1,12 (`DORONG_BATCH`): naik, tahan, turun dengan `ease`. Track `effects` hanya membawa punch-in `mode: "cut"` (`shot.maks_dtk`). `rencana.json` `efek` juga mencatat jendela keyframe `{jenis, dari, sampai, keyframe: true}`. `efek_video` lama tetap ada hanya untuk kompatibilitas (usang).
+- **Titik tetap (jangkar) keyframe**: keyframe video mesin sekarang boleh membawa `x`/`y` (§12.5): `{at_ms, scale, ease, x?, y?}` dengan `x = (s−1)(0,5−ax)`, `y = (s−1)(0,5−ay)`, dibatasi ±(s−1)/2 supaya tepi frame tidak terlihat. Titik skala 1,0 tidak membawa `x`/`y`.
+- Jangkar `(ax, ay)`:
+  - Batch: `wajah_tengah` shot (§32.4); Generate: median `props.wajahSampel` per rentang sumber klip, lalu median keseluruhan.
+  - Cadangan `(0,5, 0,42)` (mesin `JANGKAR_BAWAAN`, app `ZOOM_Y_BAWAAN = 0.42`).
+  - Dibatasi `ax` 0,2–0,8 dan `ay` 0,15 … `caption_y − 0,12` (caption di atas: `ay ≥ caption_y + 0,12`).
+  - Semua titik satu klip memakai jangkar klip itu; jendela yang melewati potongan berganti jangkar tepat di potongan. Klip yang sudah punya keyframe (reframe/ikuti/outfit) tidak ditimpa.
+- Efek `zoom` `mode: "cut"` di track `effects`: `x`/`y` = jangkar klip yang tampil di awal efek (dulu selalu 0,5 / 0,5).
+- **Kurva efek app (berubah)**: `zoom_through` di track `effects` sekarang lonceng: naik `in` sampai 43 % rentang, turun `lembut` kembali ke 1,0 di akhir rentang (dulu lompat dari 1,4 ke 1). Bila mesin masih menulis `zoom_through`, titik potong diletakkan di 0,43 rentang. Ramp `zoom` `mode: "smooth"` memakai smootherstep (dulu kosinus), `ramp_ms` sama.
+- **Ease keyframe baru (app)**: `mulus` (smootherstep 6p⁵−15p⁴+10p³) dan `kurva` (kubik Hermite monoton/PCHIP melewati keyframe, tanpa lewat batas). Build app lama menolaknya, jadi **mesin belum boleh menulis `mulus`/`kurva`**. `MAX_KEYFRAMES` tetap 20. "Lacak objek" di app sekarang menghaluskan jalur, maks 20 keyframe ber-ease `kurva` (tetap bisa diedit manual).
+- **Reframe** (`visual/reframe.py`, `reframe/1`): kamera = pegas teredam kritis (zona mati jadi histeresis, kecepatan ≤ `MAKS_PAN`, percepatan ≤ 0,6 frame/dtk²); geser dari diam ke diam dirangkum jadi satu segmen `ease`. Keyframe boleh membawa `ease` opsional (nama `KF_EASES` app).
+- **End card Beat Spot / Ganti Outfit**: tampilan sama (100 → 104 %), sekarang sub-piksel (filter perspective, bukan `zoompan`).
+- App render: klip yang keyframe-nya zoom > 1,25× (dan sumbernya cukup tajam) diproses sampai 2× ukuran kanvas lalu diperkecil sekali (lanczos). Ukuran keluaran sama.
+- Tombol "＋ Zoom", preset zoom Library, Cetakan, dan zoom-through di potongan (app) memakai y 0,42. Inspector app punya "Titik zoom" (geser/klik) untuk mengubah `x`/`y` efek zoom.
+
+**32.3 Sambungan potongan halus**
+- **Generate `shot.punch_sambung`** (field preset baru, boolean, bawaan `true`; `false` = mati): di jump cut sumber yang sama (sumber tidak bersambung) dipasang zoom `mode: "cut"` bergantian 1,0 / 1,08 tepat di sambungan. Dilewati bila dalam ±300 ms dari framing lain atau di dalam jendela zoom-through; dua sambungan berurutan tidak pernah berskala sama. Hasilnya efek zoom biasa, jadi tetap bisa diedit/dihapus.
+- `punch_in` (`shot.maks_dtk`, Generate) ditarik ke jeda kata terdekat (±400 ms).
+- **Fade audio sambungan**: `FADE_SAMBUNG_MS` klip video mesin turun dari 20 ke **8**. App render menambah fade anti-klik 8 ms (`JOIN_FADE_MS`) di kedua sisi setiap potongan visual (klip/file lain, lompatan sumber dalam file sama, atau hitam); tidak ada fade bila sumber bersambung (klip hasil split) atau bila `fade_in_ms`/`fade_out_ms` klip sendiri ada di tepi itu.
+- **autocut**: celah buangan < 150 ms (`JARAK_SAMBUNG_MS`) tanpa kata buangan tidak dipotong lagi (digabung).
+- **Gabungan footage (§26)**: `gabungan.mp4` mendapat afade 10 ms masuk/keluar per bagian; sidik gabungan berubah, jadi dibuat ulang sekali. `props.json` menulis `batasFootage: [ms_sumber, …]`; klip video Generate yang melewati batas footage dipecah di batas itu (mendapat fade sambungan).
+- `props.json` juga menulis `wajahSampel: [[ms_sumber, cx, cy], …]` (dari deteksi wajah `posisi_caption` yang sama, tanpa analisis tambahan).
+- **Batch: titik potong** di dalam kalimat ditarik ke jeda antar kata VO terdekat (±0,6 dtk, utamakan jeda ≥ 60 ms); ketukan musik dipakai hanya bila jatuh di dalam jeda. Tanpa data kata: tetap ke ketukan (±0,35 dtk) seperti dulu.
+- **Batch: in-point b-roll** tetap di rentang aman shot: ≥ 0,07 dtk sesudah potongan adegan asli dan ≥ 0,25 dtk sebelum potongan berikutnya; klip tidak lagi menyeberang ke adegan berikutnya bila ada pilihan lain. Rencana untuk seed yang sama karena itu sedikit berubah walau tanpa tag.
+- **Transisi tanpa sisa footage (app) (berubah)**: tiap separuh transisi dibatasi sisa sumber asli (sebelum in-point klip masuk, sesudah posisi sumber klip keluar). Kalau tersedia < 2 frame, sambungan jadi potongan keras (tidak ada frame beku `tpad`). Klip beku/terbalik tidak dibatasi. Preview app meniru aturan ini (30 fps).
+
+**32.4 Footage mengikuti VO (klaim), Batch Remix**
+- Kosakata klaim (`pipeline/batch/klaim.py` `KLAIM_IDS`; cermin di app `KLAIM_IDS` core dan `KLAIM` web): `anti_kusut`, `adem`, `melar`, `jatuh_flowy`, `tebal_tidak_nerawang`, `high_waist`, `saku`, `warna`, `ukuran`, `styling`, `cta`, `harga`. Id cocok `^[a-z_]{1,40}$`. Pencocokan per frasa yang dinormalkan (ejaan negasi → `gak`, beberapa ejaan disatukan, `-nya` dibuang); frasa terpanjang menang dan memakai kata-katanya. `adem` sekarang klaim sendiri (dulu bagian `bahan`). `common.TOPIK`/`topik_dari` lama tidak berubah.
+- **`job.json` `koreksi_shot`** (Batch Remix saja; ditulis server app dari tag owner, **tidak pernah dari browser** — `validateEngineJob` menolaknya):
+  `{ "<shot_id>": { "klaim": ["anti_kusut", …], "sumber": "owner" } }`. Hanya ada bila batch punya ≥ 1 tag owner. `klaim: []` = shot tidak memperlihatkan apa pun. Maks 5000 shot, 12 klaim per shot; entri salah diabaikan; `sumber` hilang/tidak dikenal = `owner` (`ai` disiapkan untuk tahap 2, belum dipakai). Tidak pernah ditulis balik ke `shots.json`. Beat Spot tidak memakainya.
+- **Brand Kit `klaim`** (tingkat atas, atau `teks.klaim` di format ekspor): `{id: [frasa, …]}`. Daftar mengganti frasa bawaan id itu; daftar kosong mematikan klaim itu; id baru boleh (lolos regex). Batas 50 id, 100 frasa per id, 60 huruf per frasa; entri salah dilewati dan dicatat di `lib._klaim_salah`.
+- `terapkan_klaim(lib, job, brand=None)` mengisi tiap shot (di memori) `klaim` (list) dan `klaim_sumber`, urutan prioritas: (1) `job.koreksi_shot` (mengganti semua, termasuk list kosong); (2) `koreksi.klaim` di `shots.json` (owner); (3) klaim dari ucapan kreator, **hanya** shot `closeup_produk`/`full_body` (`ucapan`; library lama tanpa `ucapan` memetakan `tag` lama, `bahan` tidak dipetakan); (4) `[]` + `null`. Dipanggil `perencana.jalankan` sesudah `shots.json` dimuat.
+- Matcher: bila ada shot yang klaimnya cocok dengan kalimat, hanya shot cocok yang dipilih (skor: 10×cocok + 2 bila tag owner + framing − 0,5×min(pemakaian varian sebelumnya, 4)); shot yang dibutuhkan kalimat berikutnya mendapat −5 bila dipakai di potongan tak cocok; shot cocok dari footage VO sendiri boleh (bukan wajah bicara/`wajah_dekat`, tidak pernah pembuka); kalimat berklaim tidak dikirim ke sinkron acak 40 % selama ada shot cocok. Tanpa tag dan tanpa koreksi, pilihan shot sama dengan jalur lama untuk seed yang sama.
+- **Laporan** (hanya bila `terapkan_klaim` jalan):
+  - potongan: `klaim`, `sumber_tag`, `alasan` "klaim sama: …"; hasil matcher `kalimat_klaim[]` `{kalimat, klaim, cocok, shot, shot_sumber_tag}` (`cocok: null` untuk kalimat tanpa klaim), juga disalin ke `vo_klip[]`.
+  - `peringatan[]`: `{level: "info", jenis: "klaim_tanpa_shot", detik, kalimat, klaim, teks}` untuk kalimat dengan klaim demo (bukan `cta`/`harga`) yang tidak mendapat shot cocok.
+  - `batch.json` `varian[].kalimat[]` boleh membawa `klaim` dan `cocok`; `rencana.json` `batch.shot[]` boleh membawa kunci tambahan matcher (mis. `klaim`/`cocok`). App menampilkan lencana "cocok: …" / "belum ada shot demo: …" per kalimat.
+- **`shots.json` field baru**: `wajah_tengah: [cx, cy]` (pecahan, median sampel; hanya bila wajah terlihat; juga di shot Beat Spot) dan `potong_awal`/`potong_akhir` (`adegan` | `pecah` | `tepi`). Library lama tanpa field ini: pembaca memakai (0,5, 0,42) dan menebak batas adegan (tetangga sama panjang = satu shot yang dipecah). Field muncul sesudah Shot Library dianalisis ulang (prioritas Idle, maks 2 pekerja).
+
+**32.5 App: tag owner dan buka batch → editor lebih cepat (bukan bagian kontrak mesin, dicatat untuk lengkap)**
+- Penyimpanan tag: `<ws>/.motionstudio/engine-batch/<batch>.json` skema `shot-kecuali/2` `{schema, batch, shots:[dikecualikan], tag:{id:{klaim, sumber:"owner", updated_at}}, updated_at}`; v1 tetap dibaca. Audit `engine.shot_tag`.
+- `GET /api/engine/batches/:batch/shots` menambah `tag`. Baru `POST /api/engine/batches/:batch/tag` (owner saja; body `{set?: {id: [klaim] | null}, shots?, tambah?, hapus?}` → `{tag}`; 403 editor/reviewer, 400 kunci asing, 422 `EDIT_INVALID`). `null` di `set` menghapus tag owner (mesin menebak lagi).
+- `GET /api/media?used_by=<project_id>`: hanya media yang dipakai klip proyek itu (+ media unggahan proyek); bentuk baris sama. 400 id salah, 404 proyek tidak ada.
+- Baru `GET /api/media/proxy-status?version_ids=a,b,c` (1–200 id) → `{ proxy: { <version_id>: "siap" | "proses" | null } }`, tanpa baca registry.
+- Respons JSON ≥ 16 KB dikirim gzip bila `Accept-Encoding` mengizinkan (`Vary: Accept-Encoding`). `GET /api/projects` dan `GET /api/engine/rencana-tertunda`: bentuk sama, sekarang di-cache per stat manifest.
+- Playhead editor saat play diperbarui ±15 Hz (gambar preview tetap tiap frame); posisi persis dikirim saat pause.
+
+**32.6 Belum / batas**
+- Tag klaim dari AI vision (`sumber: "ai"`) = tahap 2.
+- Koordinat wajah dari frame yang diskalakan ke 9:16; footage lanskap dengan fit `pas` belum dipetakan ke kanvas, jadi jangkarnya bisa sedikit meleset.
+- Batch: caption di 0,75 tanpa hindari wajah bisa menutup dagu di b-roll wajah bicara; tetap bisa digeser manual.
+- Tes: mesin `pipeline/tests/test_gerak_framing.py`, `test_caption_bawaan.py`, `pipeline/batch/test_klaim_matcher.py`; app `packages/core/test/des-gerak-halus.test.ts`, `shot-tag.test.ts`, `buka-cepat-registry.test.ts`, `apps/server/test/buka-cepat.test.ts`, `shot-tag.test.ts`, `apps/web/test/previewCut.test.ts`, `bukaCepat.test.ts`, `zoomTitik.test.ts`, `shotTag.test.ts`.

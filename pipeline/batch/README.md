@@ -95,4 +95,16 @@ Cek dengan validator asli Motion Studio: `node pipeline/validasi_ops.mjs <job_di
 
 `shots.json` per shot kini punya `thumb`: path absolut JPG (lebar 270) di `konten/2-dipisah/<batch>/thumb/<footage>__NN.jpg`.
 Batch lama dilengkapi dengan `shotlib.py <batch> --thumb-saja` (tanpa analisis ulang).
-Koreksi label dari app (nanti): lewat job.json `koreksi_shot`, bukan menulis `shots.json`.
+Koreksi label dari app: lewat job.json `koreksi_shot` (sudah jalan, kontrak §32.4), bukan menulis `shots.json`.
+
+## Klaim, jangkar zoom, dan potongan (kontrak §32)
+
+- **Tag klaim owner**: app menulis `koreksi_shot: {"<shot_id>": {"klaim": [id...], "sumber": "owner"}}` di job.json (hanya dari server, maks 5000 shot, 12 klaim per shot). `klaim: []` = shot tidak memperlihatkan apa pun. `klaim.terapkan_klaim` dipanggil `perencana.jalankan` sesudah `shots.json` dimuat.
+- **Kosakata** (`klaim.KLAIM_IDS`): anti_kusut, adem, melar, jatuh_flowy, tebal_tidak_nerawang, high_waist, saku, warna, ukuran, styling, cta, harga. Brand Kit boleh menulis `klaim: {id: [frasa]}` (atau `teks.klaim`) untuk mengganti/mematikan/menambah frasa.
+- **Prioritas tag**: `koreksi_shot` → `koreksi.klaim` di `shots.json` → ucapan kreator (hanya `closeup_produk`/`full_body`) → kosong.
+- **Matcher**: kalimat berklaim hanya memakai shot yang klaimnya cocok bila ada; laporan `kalimat_klaim[]`, `vo_klip[].klaim/cocok`, peringatan info `klaim_tanpa_shot`; `batch.json` `varian[].kalimat[]` boleh membawa `klaim`/`cocok`.
+- **Shot Library** menulis `wajah_tengah: [cx, cy]` (bila ada wajah) dan `potong_awal`/`potong_akhir` (`adegan`|`pecah`|`tepi`). Library lama: jangkar (0,5, 0,42) dan batas adegan ditebak, sampai dianalisis ulang (Idle, maks 2 pekerja).
+- **Potongan**: titik potong di dalam kalimat ditarik ke jeda kata VO (±0,6 dtk; ketukan hanya bila di dalam jeda); in-point b-roll ≥ 0,07 dtk sesudah dan ≥ 0,25 dtk sebelum potongan adegan asli.
+- **Gerak**: zoom-through dan zoom kalimat (dorong 1,12) kini keyframe klip video berjangkar wajah (`x`/`y`), bukan efek `zoom_through`; track `effects` hanya punch-in `mode: "cut"`.
+- **Caption bawaan**: x 0,47, y 0,75 (dulu 0,5 / 0,36); `caption.y` preset tetap menang. Judul hook tetap 0,5 / 0,2.
+- **Preset `shot.punch_sambung`** (Generate, bawaan `true`): punch-in bergantian 1,0/1,08 di jump cut sumber sama; `false` mematikannya.

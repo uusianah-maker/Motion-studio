@@ -47,7 +47,7 @@ import gaya as gaya_mod  # noqa: E402  (R18 §17: preset beat, tagline, watermar
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import vo_library  # noqa: E402  (§22 VO dari Library)
 from jaga_ops import SISA_MS  # noqa: E402
-from ops import CAPTION_SIZE, kata_klip  # noqa: E402  (konvensi caption Generate/Batch)
+from ops import CAPTION_SIZE, CAPTION_X, CAPTION_Y, kata_klip  # noqa: E402  (konvensi caption Generate/Batch)
 
 EXT_AUDIO = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac"}
 DURASI_DEFAULT = (15.0, 20.0)
@@ -276,7 +276,7 @@ def pasang_vo(ops: list[dict], cfg: dict, idx: dict, video_ms: int, brand: dict,
     if not cfg["subtitle"]:
         return
     warna = brand.get("warna", {})
-    gaya = {"x": 0.5, "y": 0.72, "size": CAPTION_SIZE, "width": 0.8, "color": (warna.get("caption") or "#ffffff").lower(),
+    gaya = {"x": CAPTION_X, "y": CAPTION_Y, "size": CAPTION_SIZE, "width": 0.8, "color": (warna.get("caption") or "#ffffff").lower(),
             "bg": None, "bold": True, "outline": True, "align": "center", "font": "caption", "anim": "pop", "anim_ms": 120}
     gaya.update(gaya_mod.gaya_caption(g.get("caption") or {}, warna) if warna else {})
     maks_kata = int(((g.get("caption") or {}).get("maks_kata")) or 3)
