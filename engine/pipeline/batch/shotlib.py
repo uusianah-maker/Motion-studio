@@ -13,6 +13,8 @@ Label per shot:
   teks_bawaan  ada teks tertanam (bukan watermark) -> perlu blur / dihindari
   buram        gambar blur karena gerak
   tag          topik dari ucapan kreator di detik itu (anti_kusut, bahan, high_waist, ...)
+  wajah_tengah [cx, cy] pusat wajah (median, pecahan frame); tidak ada bila tanpa wajah / library lama
+  potong_awal, potong_akhir  "adegan" | "pecah" | "tepi": jenis batas shot (margin aman b-roll di matcher)
 Per footage: watermark TikTok (kiri sebelum detik pindah, kanan bawah sesudahnya) + footer.
 """
 
@@ -100,6 +102,10 @@ def analyse_video(path: Path):
             "diff": diff,
             "face_h": float(face[3] / AH) if face is not None else 0.0,
             "face_top": float(face[1] / AH) if face is not None else None,
+            # Pusat wajah (pecahan frame): titik zoom/jangkar di mesin (KONTRAK: shot.wajah_tengah). Murah: wajah
+            # sudah dideteksi di sini, tidak ada analisa tambahan.
+            "face_cx": float((face[0] + face[2] / 2) / AW) if face is not None else None,
+            "face_cy": float((face[1] + face[3] / 2) / AH) if face is not None else None,
             "mulut": mulut,
             "wm_kiri": bright_frac(full, WM_KIRI),
             "wm_kanan": bright_frac(full, WM_KANAN),
@@ -150,21 +156,34 @@ def ada_orang(rows):
     return [sum(raw[max(0, i - 2): i + 3]) * 2 > len(raw[max(0, i - 2): i + 3]) for i in range(len(raw))]
 
 
-def cut_shots(rows, dur, pakai_orang=False):
+def cut_shots_jenis(rows, dur, pakai_orang=False):
+    """Seperti cut_shots, plus jenis batas awal/akhir tiap shot: "adegan" (potongan adegan nyata, terdeteksi di
+    sampel 5 fps -> bisa terlambat <= 0,2 dtk, jadi beberapa frame adegan tetangga ikut), "pecah" (shot panjang
+    dipecah MAX_SHOT, gambarnya menyambung) atau "tepi" (awal/akhir file). Matcher memakai ini untuk margin aman."""
     cuts = [0.0] + [r["t"] for r in rows if r["diff"] > 0.35] + [dur]
     if pakai_orang:  # potong juga saat orang masuk/keluar frame (kamera diam)
         hadir = ada_orang(rows)
         cuts += [rows[i]["t"] for i in range(1, len(rows)) if hadir[i] != hadir[i - 1]]
         cuts = sorted(set(cuts))
-    shots = []
+    shots = []  # [a, b, jenis_awal, jenis_akhir]
     for a, b in zip(cuts, cuts[1:]):
         if b - a < MIN_SHOT and shots:
-            shots[-1] = (shots[-1][0], b)
+            shots[-1] = [shots[-1][0], b, shots[-1][2], "adegan"]
             continue
         k = max(1, int(np.ceil((b - a) / MAX_SHOT)))
         for j in range(k):
-            shots.append((a + (b - a) * j / k, a + (b - a) * (j + 1) / k))
-    return [(round(a, 2), round(b, 2)) for a, b in shots if b - a >= 0.3]
+            shots.append([a + (b - a) * j / k, a + (b - a) * (j + 1) / k,
+                          "adegan" if j == 0 else "pecah", "adegan" if j == k - 1 else "pecah"])
+    for s in shots:
+        if s[0] <= 1e-6:
+            s[2] = "tepi"
+        if s[1] >= dur - 1e-6:
+            s[3] = "tepi"
+    return [(round(a, 2), round(b, 2), ja, jb) for a, b, ja, jb in shots if b - a >= 0.3]
+
+
+def cut_shots(rows, dur, pakai_orang=False):
+    return [(a, b) for a, b, _, _ in cut_shots_jenis(rows, dur, pakai_orang)]
 
 
 _OCR = None
@@ -312,6 +331,9 @@ def label_shot(rows, words, a, b, teks_lain, cek_kosong=False):
     bicara = round(min(1.0, spoken / max(b - a, 1e-6)), 2)
     text = " ".join(w["text"] for w in ws)
     tags = topik_dari(text)
+    cx = [r["face_cx"] for r in rs if r.get("face_cx") is not None]
+    cy = [r["face_cy"] for r in rs if r.get("face_cy") is not None]
+    tengah = {"wajah_tengah": [round(float(np.median(cx)), 3), round(float(np.median(cy)), 3)]} if cx and cy else {}
     return {
         "framing": framing,
         "wajah": {"rasio": round(face_ratio, 2), "tinggi": round(face_h, 3),
@@ -329,6 +351,7 @@ def label_shot(rows, words, a, b, teks_lain, cek_kosong=False):
         "kosong": bool(cek_kosong and np.mean([r.get("hadir", True) for r in rs]) < 0.5),
         "tag": tags,
         "ucapan": text,
+        **tengah,
     }
 
 
@@ -418,7 +441,8 @@ def main() -> None:
         satu_take = not any(r["diff"] > 0.35 for r in rows)
         for r, h in zip(rows, ada_orang(rows)):
             r["hadir"] = h
-        shots = cut_shots(rows, dur, pakai_orang=satu_take)
+        shots_j = cut_shots_jenis(rows, dur, pakai_orang=satu_take)
+        shots = [(a, b) for a, b, _, _ in shots_j]
         cap = cv2.VideoCapture(str(v))
         fps = cap.get(cv2.CAP_PROP_FPS) or 30
         ocr_per_shot, akun, ada_logo, ada_footer = [], Counter(), False, False
@@ -460,6 +484,7 @@ def main() -> None:
         for k, (a, b) in enumerate(shots):
             sid = f"{name}#{k:02d}"
             s = {"id": sid, "footage": name, "dari": a, "sampai": b, "thumb": thumbs.get(sid),
+                 "potong_awal": shots_j[k][2], "potong_akhir": shots_j[k][3],
                  **label_shot(rows, words, a, b, ocr_per_shot[k], cek_kosong=satu_take)}
             if sid in koreksi:
                 s["koreksi"] = koreksi[sid]

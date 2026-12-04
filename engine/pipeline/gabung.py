@@ -24,6 +24,7 @@ LEBAR, TINGGI, FPS, RATE = 1080, 1920, 30, 48000
 KUNCI = "$gabungan:video"
 MAKS_FOOTAGE = 20
 NAMA = "gabungan.mp4"
+FADE_BAGIAN = 0.01  # detik: fade suara di tepi tiap bagian (anti klik di sambungan footage)
 
 
 class Ditolak(Exception):
@@ -63,7 +64,7 @@ def _sidik(daftar: list[dict]) -> str:
         p = Path(s["path"])
         st = p.stat()
         h.update(f"{s['kunci']}|{p.resolve()}|{st.st_size}|{st.st_mtime_ns}\n".encode())
-    h.update(f"{LEBAR}x{TINGGI}@{FPS}/{RATE}".encode())
+    h.update(f"{LEBAR}x{TINGGI}@{FPS}/{RATE}/afade{FADE_BAGIAN}".encode())  # Des 2026: graf berubah -> gabung ulang
     return h.hexdigest()
 
 
@@ -82,8 +83,11 @@ def perintah(paths: list[Path], info: list[dict], keluar: Path) -> list[str]:
                     f"scale={LEBAR}:{TINGGI}:force_original_aspect_ratio=increase,crop={LEBAR}:{TINGGI},"
                     f"setsar=1,format=yuv420p[v{i}]")
         if f["suara"]:
+            # Des 2026: fade 10 ms di awal & akhir tiap bagian: sambungan antar footage tanpa bunyi "klik".
+            fo = max(0.0, f["durasi"] - FADE_BAGIAN)
             graf.append(f"[{i}:a:0]aresample={RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                        f"apad,atrim=duration={d},asetpts=PTS-STARTPTS[a{i}]")
+                        f"apad,atrim=duration={d},asetpts=PTS-STARTPTS,"
+                        f"afade=t=in:st=0:d={FADE_BAGIAN},afade=t=out:st={fo:.3f}:d={FADE_BAGIAN}[a{i}]")
         else:
             graf.append(f"anullsrc=r={RATE}:cl=stereo,atrim=duration={d},aformat=sample_fmts=fltp[a{i}]")
         label.append(f"[v{i}][a{i}]")

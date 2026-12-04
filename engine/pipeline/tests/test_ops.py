@@ -149,8 +149,8 @@ class Ops(unittest.TestCase):
         self.assertNotIn("fade_in_ms", video[0])  # awal video tidak di-fade
         self.assertNotIn("fade_out_ms", video[-1])
         if len(video) > 1:
-            self.assertEqual(video[1]["fade_in_ms"], 20)
-            self.assertEqual(video[0]["fade_out_ms"], 20)
+            self.assertEqual(video[1]["fade_in_ms"], 8)  # Des 2026: 20 -> 8 ms (render app memberi fade sambungan)
+            self.assertEqual(video[0]["fade_out_ms"], 8)
         musik = [o for o in doc["ops"] if o.get("track_kind") == "music"][0]
         self.assertGreater(musik["fade_in_ms"], 0)
         self.assertGreater(musik["fade_out_ms"], 0)

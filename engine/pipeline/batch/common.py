@@ -16,6 +16,10 @@ from cek_ucapan import cek_ucapan  # noqa: E402  (milik venus)
 from edit import SUPERLATIF_UMUM, apply_kamus  # noqa: E402,F401  (milik venus)
 
 from jalur import KONTEN, ROOT  # noqa: E402,F401  (absolut: tidak bergantung folder kerja)
+# Kosakata KLAIM per frasa (anti_kusut, adem, melar, ...; bisa diganti Brand Kit `klaim`) ada di klaim.py.
+# TOPIK di bawah tetap seperti dulu (kompatibel): vo.py memakai topik untuk skor kalimat, matcher memakai tag x topik
+# hanya bila perencana belum memanggil klaim.terapkan_klaim.
+from klaim import KLAIM_IDS, klaim_dari  # noqa: E402,F401
 
 # Topik dari kata yang diucapkan. Dipakai Shot Library (label shot) dan Matcher (label kalimat VO).
 TOPIK = {

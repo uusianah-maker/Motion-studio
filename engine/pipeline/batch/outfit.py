@@ -451,13 +451,24 @@ def render_jalan(video: Path, rj: dict, frames: int, keluar: Path, frame_png: Pa
         ffmpeg(["-sseof", "-0.2", "-i", str(keluar), "-update", "1", "-frames:v", "1", str(frame_png)])
 
 
+def zoom_halus(n: int, akhir: float = 1.04) -> str:
+    """Filter ffmpeg zoom tengah 1 -> `akhir` selama n frame, sub-piksel (perspective, sense=source).
+    Jendela sumber frame ke-i = tengah 1/z, z = 1 + (akhir-1)*i/n."""
+    m = f"(1-1/(1+{akhir - 1:.4f}*in/{max(int(n), 1)}))/2"
+    x0, y0, x1, y1 = f"W*{m}", f"H*{m}", f"W-W*{m}", f"H-H*{m}"
+    return (f"perspective=x0='{x0}':y0='{y0}':x1='{x1}':y1='{y0}':x2='{x0}':y2='{y1}':x3='{x1}':y3='{y1}'"
+            f":interpolation=cubic:sense=source:eval=frame")
+
+
 def klip_diam(png: Path, frames: int, keluar: Path, zoom: bool = False) -> None:
     """Gambar diam -> klip MP4 1080x1920 30 fps (renderer Motion Studio hanya menerima gambar di track overlay).
     +1 frame cadangan seperti klip jalan. End card: zoom pelan 100 -> 104 % (gaya draf v2)."""
     n = frames + 1
     vf = f"scale={W}:{H},setsar=1"
     if zoom:
-        vf = (f"scale={W * 2}:{H * 2},zoompan=z='1+0.04*on/{n}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={n}:s={W}x{H}:fps={FPS},setsar=1")
+        # Des 2026 (keluhan "zoom patah-patah"): zoompan membulatkan jendela ke piksel utuh -> zoom tangga/getar.
+        # perspective (interpolasi kubik, dihitung per frame) = zoom sub-piksel yang mulus, 100 -> 104 %.
+        vf = f"scale={W}:{H},setsar=1,{zoom_halus(n)}"
     ffmpeg(["-loop", "1", "-framerate", str(FPS), "-i", str(png), "-vf", vf, "-frames:v", str(n), "-c:v", "libx264", "-crf", "17",
             "-preset", "medium", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
             "-r", str(FPS), str(keluar)])
