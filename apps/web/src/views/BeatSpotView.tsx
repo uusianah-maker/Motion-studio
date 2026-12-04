@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { proyekFitur } from '../fitur';
 import type { Api, BeatspotSettings, BeatspotView, BrandKit, DiffItem, DriveEntry, EditPlan, EngineJob, EngineQc, EngineRencana, JobVo, ProjectSummary, Role } from '../api';
 import { readyJobShown } from '../lib';
-import { ErrorNotice, useSessionState } from '../ui';
+import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
 import { KatalogPanel, OutfitRun } from './OutfitView';
 import { AudioPilihanSelect } from './PresetGaya';
 import { SuaraPilihan } from './SuaraPilihan';
@@ -57,6 +57,10 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
   const [aiOutfit, setAiOutfit] = useSessionState('beatspot.ai', false);
   const [outfitCur, setOutfitCur] = useSessionState<{ project_id: string; job_id: string } | null>('beatspot.outfit', null);
   const [katalogOk, setKatalogOk] = useState(false);
+  // Audit 4 Des: stable callback (an inline one made KatalogPanel reload and drop unsaved edits).
+  const onKatalog = useCallback((k: { produk: unknown[] }) => setKatalogOk(k.produk.length > 0), []);
+  /** Audit 4 Des: the Ganti Outfit (AI) run is still working: no second start meanwhile. */
+  const [outfitJalan, setOutfitJalan] = useState(false);
   const [modelSendiri, setModelSendiri] = useState(false);
   const [teksAtas, setTeksAtas] = useState('');
   const [judulAkhir, setJudulAkhir] = useState('');
@@ -93,16 +97,18 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
   const [applied, setApplied] = useState<string | null>(null);
   const { job, log, error: jobError } = useEngineJob(api, current?.project_id ?? null, current?.job_id ?? null);
 
+  // Audit 4 Des: reload brands whenever one is added / saved / deleted elsewhere; keep the chosen one if it still exists.
+  const brandRev = useBrandRev();
   useEffect(() => {
     if (!active) return;
     void api.engineInfo().then((r) => setInstalled(r.installed), setError);
     void api.brands().then((r) => {
       setBrands(r.brands);
       setBrandsLoaded(true);
-      setBrandId((cur) => cur || r.default_id || r.brands[0]?.brand_id || '');
+      setBrandId((cur) => (cur && r.brands.some((b) => b.brand_id === cur) ? cur : r.default_id || r.brands[0]?.brand_id || ''));
       setDefaultBrand(r.default_id ?? null);
     }, setError);
-  }, [api, active]);
+  }, [api, active, brandRev]);
   const brand = brands.find((b) => b.brand_id === brandId) ?? null;
 
   const loadHistory = useCallback(
@@ -524,11 +530,11 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
               {aiOutfit && footageItems.length > 5 && <div className="notice warn small">Ganti outfit (AI): maksimal 5 footage (dipilih {footageItems.length}).</div>}
               {aiOutfit && !sound && !linkSound && <div className="notice warn small">Ganti outfit (AI) butuh sound.</div>}
               {aiOutfit && (preset || vo) && <div className="notice info small">Preset dan VO dari Library tidak dipakai saat Ganti outfit (AI) aktif.</div>}
-              {aiOutfit && brand && <KatalogPanel api={api} brand={brand} readOnly={readOnly} onChanged={(k) => setKatalogOk(k.produk.length > 0)} />}
+              {aiOutfit && brand && <KatalogPanel api={api} brand={brand} readOnly={readOnly} onChanged={onKatalog} />}
             </div>
             <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-              <button className="btn primary" disabled={!installed || !footageItems.length || linkSalah.length > 0 || folderMuat || folderGagal.length > 0 || !brand || busy || job?.state === 'berjalan' || job?.state === 'menunggu' || (aiOutfit && (footageItems.length > 5 || (!sound && !linkSound) || !modelSendiri || !katalogOk))} onClick={() => void start()}>
-                ♪ Susun Beat Spot
+              <button className="btn primary" disabled={!installed || !footageItems.length || linkSalah.length > 0 || folderMuat || folderGagal.length > 0 || !brand || busy || (outfitJalan && !!outfitCur && !current) || job?.state === 'berjalan' || job?.state === 'menunggu' || (aiOutfit && (footageItems.length > 5 || (!sound && !linkSound) || !modelSendiri || !katalogOk))} onClick={() => void start()}>
+                {(outfitJalan && !!outfitCur && !current) || job?.state === 'berjalan' || job?.state === 'menunggu' ? 'Sedang berjalan…' : '♪ Susun Beat Spot'}
               </button>
               {upload !== null && <span className="muted small">{upload}…</span>}
               {!brand && <span className="muted small">{brandsLoaded ? 'Buat brand dulu di menu Brand.' : 'Memuat brand…'}</span>}
@@ -539,7 +545,7 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
         {readOnly && <div className="notice info">Peran Reviewer: bisa melihat hasil Beat Spot. Menjalankan, memilih shot dan menerapkan ke timeline dilakukan Editor / Owner.</div>}
 
         {outfitCur && !current && (
-          <OutfitRun api={api} role={role} brandId={brandId} current={outfitCur} setCurrent={setOutfitCur} onOpenProject={onOpenProject} />
+          <OutfitRun key={outfitCur.project_id + outfitCur.job_id} api={api} role={role} brandId={brandId} current={outfitCur} setCurrent={setOutfitCur} onOpenProject={onOpenProject} onRunning={setOutfitJalan} />
         )}
         {job && current && (
           <section className="card" aria-label="Proses mesin">

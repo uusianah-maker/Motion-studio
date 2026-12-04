@@ -140,8 +140,8 @@ try {
   });
   check('U5-04 Simpan: 2 baris disetujui jadi proyek varian yang sudah disetujui; yang dicoret tidak', variantsOk, (await variantProjects()).map((p) => p.variant.label).join(' | '));
   await page.screenshot({ path: path.join(EVID, 'batch-table.png') });
-  await table.getByRole('button', { name: /Render 2 varian terpilih/ }).click();
-  check('U5-05 "Render varian terpilih" memasukkan tepat 2 render ke antrean', await until(() => table.getByRole('status').filter({ hasText: '2 render masuk antrean' }).isVisible()));
+  await table.getByRole('button', { name: /Render 2 varian (terpilih|yang belum dirender)/ }).click();
+  check('U5-05 "Render varian terpilih" memasukkan tepat 2 render ke antrean', await until(() => table.getByRole('status').filter({ hasText: '2 varian masuk antrean render' }).isVisible()));
   // Real renders of the approved variants (crop + blur + VO + subtitle) finish with clean metadata.
   const outputs = async () => {
     let n = 0;

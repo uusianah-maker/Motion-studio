@@ -773,6 +773,12 @@ export interface VisualView {
   info: Record<string, unknown>;
   data: Record<string, unknown> | null;
 }
+/** Audit 4 Des: pages kept open (Buat video) re-read the brand list when a brand is saved / added / deleted. */
+export const BRANDS_EVENT = 'ms:brands-berubah';
+function brandsBerubah<T>(v: T): T {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(BRANDS_EVENT));
+  return v;
+}
 export interface TtsView {
   job_id: string;
   suara: string;
@@ -1112,7 +1118,7 @@ export function createApi(token: string | null, base = '') {
     createProject: (name: string, fitur?: ProjectFitur) => call<{ project: ProjectSummary }>('POST', '/api/projects', { json: fitur ? { name, fitur } : { name } }).then((r) => r.project),
     project: projectOne,
     brand: () => call<{ brand: BrandKit }>('GET', '/api/brand').then((r) => r.brand),
-    saveBrand: (expected_revision: number, kit: BrandKitInput) => call<{ brand: BrandKit }>('POST', '/api/brand', { json: { expected_revision, kit } }).then((r) => r.brand),
+    saveBrand: (expected_revision: number, kit: BrandKitInput) => call<{ brand: BrandKit }>('POST', '/api/brand', { json: { expected_revision, kit } }).then((r) => brandsBerubah(r.brand)),
     // U1: brands
     brands: () => call<{ brands: BrandKit[]; default_id: string | null }>('GET', '/api/brands'),
     brandById: (id: string) => call<{ brand: BrandKit }>('GET', `/api/brands/${encodeURIComponent(id)}`).then((r) => r.brand),
@@ -1120,13 +1126,13 @@ export function createApi(token: string | null, base = '') {
     /** R38a: the brand's library + files / presets other brands share with every brand. */
     brandLibrary: (id: string) => call<{ aset: BrandAsset[]; preset_teks: BrandTextPreset[] }>('GET', `/api/brands/${encodeURIComponent(id)}/library`),
     kamusBelajar: (id: string) => call<{ pasangan: KamusBelajarPasangan[]; abaikan: string[] }>('GET', `/api/brands/${encodeURIComponent(id)}/kamus-belajar`),
-    createBrand: (kit: BrandKitInput) => call<{ brand: BrandKit }>('POST', '/api/brands', { json: { kit } }).then((r) => r.brand),
-    saveBrandById: (id: string, expected_revision: number, kit: BrandKitInput) => call<{ brand: BrandKit }>('POST', `/api/brands/${encodeURIComponent(id)}`, { json: { expected_revision, kit } }).then((r) => r.brand),
+    createBrand: (kit: BrandKitInput) => (call<{ brand: BrandKit }>('POST', '/api/brands', { json: { kit } }).then((r) => r.brand)).then(brandsBerubah),
+    saveBrandById: (id: string, expected_revision: number, kit: BrandKitInput) => (call<{ brand: BrandKit }>('POST', `/api/brands/${encodeURIComponent(id)}`, { json: { expected_revision, kit } }).then((r) => r.brand)).then(brandsBerubah),
     /** R13: copy a Brand Kit (with presets) as a new brand. */
     duplicateBrand: (id: string, name: string, kode?: string) =>
-      call<{ brand: BrandKit }>('POST', `/api/brands/${encodeURIComponent(id)}/duplicate`, { json: { name, ...(kode ? { kode } : {}) } }).then((r) => r.brand),
-    setDefaultBrand: (id: string) => call<{ default_id: string }>('POST', `/api/brands/${encodeURIComponent(id)}/default`, { json: {} }),
-    deleteBrand: (id: string) => call<{ deleted: string }>('POST', `/api/brands/${encodeURIComponent(id)}/delete`, { json: {} }),
+      call<{ brand: BrandKit }>('POST', `/api/brands/${encodeURIComponent(id)}/duplicate`, { json: { name, ...(kode ? { kode } : {}) } }).then((r) => brandsBerubah(r.brand)),
+    setDefaultBrand: (id: string) => (call<{ default_id: string }>('POST', `/api/brands/${encodeURIComponent(id)}/default`, { json: {} })).then(brandsBerubah),
+    deleteBrand: (id: string) => (call<{ deleted: string }>('POST', `/api/brands/${encodeURIComponent(id)}/delete`, { json: {} })).then(brandsBerubah),
     exportBrand: (id: string) => call<{ export: Record<string, unknown> }>('GET', `/api/brands/${encodeURIComponent(id)}/export`).then((r) => r.export),
     /** X05: rename and/or archive (read-only) / activate. */
     updateProject: (id: string, expected_revision: number, patch: { name?: string; status?: 'active' | 'archived'; brand_id?: string | null; fitur?: ProjectFitur }) =>
@@ -1280,8 +1286,9 @@ export function createApi(token: string | null, base = '') {
       call<{ variants: VariantRow[] }>('POST', `/api/projects/${encodeURIComponent(id)}/variants`, { json: { briefs } }).then((r) => r.variants),
     setVariantApproval: (id: string, expected_revision: number, approved: boolean) =>
       call<{ project: Project }>('POST', `/api/projects/${encodeURIComponent(id)}/variant-approval`, { json: { expected_revision, approved } }).then((r) => r.project),
-    renderVariants: (id: string, opts: { short_side?: 720 | 1080 }) =>
-      call<{ jobs: RenderJob[]; skipped: { project_id: string; reason: string }[] }>('POST', `/api/projects/${encodeURIComponent(id)}/variants/render`, { json: opts }),
+    /** Audit 4 Des: `cek_saja` only reports what a click would do (`belum` = not rendered yet), nothing starts. */
+    renderVariants: (id: string, opts: { short_side?: 720 | 1080; cek_saja?: boolean }) =>
+      call<{ jobs: RenderJob[]; skipped: { project_id: string; reason: string }[]; belum?: string[] }>('POST', `/api/projects/${encodeURIComponent(id)}/variants/render`, { json: opts }),
     analyzeMedia: (versionId: string, params: Partial<MediaAnalysis['params']>) =>
       call<{ analysis: MediaAnalysis }>('POST', `/api/media/${encodeURIComponent(versionId)}/analyze`, { json: { params } }).then((r) => r.analysis),
     cutPlan: (id: string, body: { clip_id: string; silences: { from_ms: number; to_ms: number }[]; scenes: number[]; padding_ms: number }) =>

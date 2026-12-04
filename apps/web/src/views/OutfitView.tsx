@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api, BrandKit, DiffItem, EditPlan, EngineQc, EngineRencana, Katalog, KatalogProduk, OutfitItem, OutfitView as OutfitViewData, Role } from '../api';
 import { ErrorNotice } from '../ui';
 import { EngineProgress, PlanCard, useEngineJob } from './GenerateView';
@@ -72,13 +72,16 @@ export function KatalogPanel({ api, brand, readOnly, onChanged }: { api: Api; br
   const [draft, setDraft] = useState<KatalogProduk[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // Audit 4 Des: keep onChanged out of the load deps, else a parent re-render reloads and wipes the unsaved draft.
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
   const load = useCallback(() => {
     void api.katalog(brand.brand_id).then((k) => {
       setKat(k);
       setDraft(null);
-      onChanged(k);
+      onChangedRef.current(k);
     }, setError);
-  }, [api, brand.brand_id, onChanged]);
+  }, [api, brand.brand_id]);
   useEffect(load, [load]);
   const list = draft ?? kat?.produk ?? [];
   const edit = (fn: (p: KatalogProduk[]) => KatalogProduk[]) => setDraft(fn(structuredClone(list)));
@@ -124,7 +127,7 @@ export function KatalogPanel({ api, brand, readOnly, onChanged }: { api: Api; br
       const k = await api.saveKatalog(brand.brand_id, draft, kat.revision);
       setKat(k);
       setDraft(null);
-      onChanged(k);
+      onChangedRef.current(k);
     } catch (e) {
       setError(e);
     } finally {
@@ -208,7 +211,7 @@ export function KatalogPanel({ api, brand, readOnly, onChanged }: { api: Api; br
  * §32: one Ganti Outfit run (progress → before/after check → plan → Edit), shown inside the Beat Spot page.
  * The job is a siapkan job (mode outfit); pictures are made by the app, then the rakit job assembles.
  */
-export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, onOpenProject }: { api: Api; role?: Role; brandId: string; current: { project_id: string; job_id: string }; setCurrent: (c: { project_id: string; job_id: string }) => void; onOpenProject: (id: string) => void }) {
+export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, onOpenProject, onRunning }: { api: Api; role?: Role; brandId: string; current: { project_id: string; job_id: string }; setCurrent: (c: { project_id: string; job_id: string }) => void; onOpenProject: (id: string) => void; onRunning?: (running: boolean) => void }) {
   const readOnly = role === 'reviewer';
   const [katalog, setKatalog] = useState<Katalog | null>(null);
   const [busy, setBusy] = useState(false);
@@ -223,20 +226,32 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
   }, [api, brandId]);
   // The run: poll while the app / engine is still working.
   const final = !!job && job.state !== 'menunggu' && job.state !== 'berjalan';
+  /** The progress checks gave up after many failed tries (see tick below). */
+  const [putus, setPutus] = useState(false);
   useEffect(() => {
     setView(null);
     setPlan(null);
     if (!current || !final || job?.job_id !== current.job_id) return;
     let stop = false;
     let t: ReturnType<typeof setTimeout> | null = null;
+    // Audit 4 Des: one failed check (tunnel hiccup) used to stop the progress for good. Now it tries again
+    // (up to ~2 minutes); only then the run counts as stopped, so the Susun button is not locked forever.
+    let gagal = 0;
+    setPutus(false);
     const tick = async () => {
       try {
         const r = await api.outfit(current.project_id, current.job_id);
         if (stop) return;
+        if (gagal) setError(null);
+        gagal = 0;
         setView(r.outfit);
         if (['menyiapkan', 'membuat_gambar', 'merakit'].includes(r.outfit.tahap)) t = setTimeout(() => void tick(), 2500);
       } catch (e) {
-        if (!stop) setError(e);
+        if (stop) return;
+        setError(e);
+        gagal += 1;
+        if (gagal < 24) t = setTimeout(() => void tick(), 5000);
+        else setPutus(true);
       }
     };
     void tick();
@@ -246,6 +261,16 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
     };
   }, [api, current, final, job?.job_id]);
   const rakitId = view?.tahap === 'siap' ? view.rakit?.job_id ?? null : null;
+  // Audit 4 Des: tell the page whether this run still works (engine job or app making pictures / assembling), so
+  // "Susun Beat Spot" cannot start a second paid AI run meanwhile. Waiting for approval does not count.
+  // A short connection error does not unlock it (the last known stage counts); giving up after retries does.
+  const jalan = !job ? !jobError : putus ? false : !final || (view ? ['menyiapkan', 'membuat_gambar', 'merakit'].includes(view.tahap) : !error);
+  const onRunningRef = useRef(onRunning);
+  onRunningRef.current = onRunning;
+  useEffect(() => {
+    onRunningRef.current?.(jalan);
+  }, [jalan]);
+  useEffect(() => () => onRunningRef.current?.(false), []);
   useEffect(() => {
     setPlan(null);
     if (readOnly || !current || !rakitId || applied) return;

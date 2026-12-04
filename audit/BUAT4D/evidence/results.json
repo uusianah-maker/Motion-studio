@@ -1,0 +1,32 @@
+[
+  {
+    "id": "BUAT4D-01 Tombol Kembali: Batch Remix → Beat Spot → Buat video → Hasil (tidak loncat)",
+    "ok": true,
+    "detail": "#/buat/beat-spot → #/buat → #/hasil"
+  },
+  {
+    "id": "BUAT4D-02 Tombol Maju juga jalan, dan halaman yang tampil ikut alamatnya",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "BUAT4D-03 Brand baru \"Toko Uji\" tersimpan di menu Brand",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "BUAT4D-04 Brand baru langsung ada di Video iklan, Batch Remix, Suara dari Teks, Beat Spot (tanpa refresh)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "BUAT4D-05 Suara dari Teks: ganti brand → Proyek tujuan kembali \"＋ Proyek baru\"",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "BUAT4D-99 0 error JS",
+    "ok": true,
+    "detail": ""
+  }
+]

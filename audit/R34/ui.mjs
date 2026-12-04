@@ -66,7 +66,7 @@ try {
   await page.getByRole('heading', { name: 'Suara dari Teks', level: 1 }).waitFor();
   check('R34-03 Alamat #/buat/suara-dari-teks', (await page.evaluate(() => location.hash)) === '#/buat/suara-dari-teks');
   const sec = page.getByRole('region', { name: 'Teks dan suara' });
-  check('R34-04 Daftar suara dari mesin (Andika id-ID terpilih)', await until(async () => (await sec.getByLabel('Suara').locator('option').allInnerTexts()).join('|').includes('Microsoft Andika (id-ID)')) && (await sec.getByLabel('Suara').inputValue()) === 'windows:Andika');
+  check('R34-04 Daftar suara dari mesin (Andika id-ID terpilih)', await until(async () => (await sec.getByLabel('Suara', { exact: true }).locator('option').allInnerTexts()).join('|').includes('Microsoft Andika (id-ID)')) && (await sec.getByLabel('Suara', { exact: true }).inputValue()) === 'windows:Andika');
   await sec.getByLabel('Teks yang diucapkan').fill('Halo kak, ini Aysilla. Bahannya adem banget! Cek keranjang kuning sekarang.');
   check('R34-05 Teks dipecah jadi 3 kalimat; pelafalan brand terlihat', (await sec.getByText('3 kalimat').isVisible()) && (await sec.getByText(/Aysilla → Ay-si-la/).isVisible()));
   await sec.getByRole('button', { name: /Buat suara/ }).click();
@@ -91,25 +91,29 @@ try {
 
   // 3. Onto the project's timeline with subtitles from the text.
   const revBefore = (await core.readProject(await core.openWorkspace(wsRoot), pid)).revision;
-  await hasil.getByRole('button', { name: /Tambah ke linimasa proyek/ }).click();
+  check('R34-09b Sebelum ditambahkan: tertulis kalimat pengganti ikut dipakai', await hasil.getByText('1 kalimat pengganti ikut dipakai').isVisible());
+  await hasil.getByRole('button', { name: /Tambah ke linimasa/ }).click();
   const placed = await until(async () => (await core.readProject(await core.openWorkspace(wsRoot), pid)).timeline.tracks.some((t) => t.kind === 'subtitle' && t.clips.length === 3));
   const p = await core.readProject(await core.openWorkspace(wsRoot), pid);
   const subs = p.timeline.tracks.find((t) => t.kind === 'subtitle')?.clips ?? [];
-  check('R34-10 Linimasa: 1 klip audio VO + 3 subtitle dari teks (dengan waktu per kata), satu revisi', placed && p.timeline.tracks.find((t) => t.kind === 'audio')?.clips.length === 1 && subs[0]?.text === 'Halo kak, ini Aysilla.' && (subs[0]?.words?.length ?? 0) === 4 && p.revision === revBefore + 1, subs.map((c) => c.text).join(' | '));
+  const auds = p.timeline.tracks.find((t) => t.kind === 'audio')?.clips ?? [];
+  // Audit 4 Des: the redone sentence is used (its own take + its new text), the others keep theirs.
+  check('R34-10 Linimasa: 3 klip suara per kalimat (kalimat 2 = pengganti) + 3 subtitle (kalimat 2 = teks baru, waktu per kata), satu revisi', placed && auds.length === 3 && auds[0].start_ms === 0 && auds[1].start_ms >= auds[0].end_ms && subs[0]?.text === 'Halo kak, ini Aysilla.' && (subs[0]?.words?.length ?? 0) === 4 && subs[1]?.text === 'Bahannya adem dan tidak menerawang!' && subs[1]?.start_ms === auds[1].start_ms && p.revision === revBefore + 1, `${subs.map((c) => `${c.text}@${c.start_ms}/${c.words?.length}`).join(' | ')} · audio ${auds.map((c) => `${c.start_ms}-${c.end_ms}`).join(' ')} · rev ${p.revision}/${revBefore}`);
+  check('R34-10b Tombol berubah "✓ Sudah ditambahkan" dan tidak bisa diklik lagi (tidak dobel)', await until(() => hasil.getByRole('button', { name: '✓ Sudah ditambahkan' }).isDisabled()));
 
   // 4. Edit: the VO clip offers subtitles from its text; delete subtitles first, then add them back.
   await hasil.getByRole('button', { name: /Buka di Edit/ }).click();
   await page.getByRole('heading', { name: p.name }).waitFor();
   await page.locator('.track[data-kind="audio"] .clip').first().click();
   const voNote = page.getByRole('status', { name: 'VO dari teks' });
-  check('R34-11 Edit: klip VO dikenali ("VO dari Suara dari Teks, 3 kalimat")', await until(() => voNote.isVisible()) && (await voNote.innerText()).includes('3 kalimat'));
+  check('R34-11 Edit: klip VO dikenali ("VO dari Suara dari Teks")', await until(() => voNote.isVisible()) && (await voNote.innerText()).includes('kalimat'));
   await page.locator('.track[data-kind="subtitle"] .clip').first().click();
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
   await until(async () => !(await core.readProject(await core.openWorkspace(wsRoot), pid)).timeline.tracks.find((t) => t.kind === 'subtitle')?.clips.length);
   await page.locator('.track[data-kind="audio"] .clip').first().click();
   await voNote.getByRole('button', { name: '＋ Subtitle dari teks' }).click();
-  check('R34-12 "＋ Subtitle dari teks" membuat lagi 3 subtitle tanpa Whisper', await until(async () => (await core.readProject(await core.openWorkspace(wsRoot), pid)).timeline.tracks.find((t) => t.kind === 'subtitle')?.clips.length === 3));
+  check('R34-12 "＋ Subtitle dari teks" membuat lagi subtitle kalimat itu tanpa Whisper', await until(async () => (await core.readProject(await core.openWorkspace(wsRoot), pid)).timeline.tracks.find((t) => t.kind === 'subtitle')?.clips[0]?.text === 'Halo kak, ini Aysilla.'));
 
   // 5. Brand → Aset lists the VO.
   await nav.getByRole('button', { name: /Brand/ }).first().click();

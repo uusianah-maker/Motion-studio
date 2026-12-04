@@ -4,7 +4,7 @@ import { fiturOf } from '../fitur';
 import { prefetchProject } from '../api';
 import type { Api, BatchDecision, BatchRowStatus, BatchTable, BrandKit, EngineJob, JobVo, ProjectSummary, RenderJob, Role, ShotLibrary } from '../api';
 import { readyJobShown } from '../lib';
-import { ErrorNotice, useSessionState } from '../ui';
+import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
 import { AudioPilihanSelect } from './PresetGaya';
 import { SuaraPilihan } from './SuaraPilihan';
 import { LineBreakdown, PisahPanel, batchLabel, useEngineBatches } from './BatchLibrary';
@@ -25,6 +25,22 @@ const BUANG = [
   { id: 'live', label: 'Ajakan live' },
   { id: 'musiman', label: 'Musiman (lebaran, ramadan …)' },
 ];
+
+/** Audit 4 Des: how one variant render ended, in plain Indonesian. */
+function statusRender(j: RenderJob): string {
+  switch (j.status) {
+    case 'completed':
+      return '✓ selesai (otomatis terunduh)';
+    case 'failed':
+      return `✗ gagal — ${j.error?.message ?? 'sebabnya tidak diketahui'}`;
+    case 'blocked':
+      return '✗ tertahan pemeriksaan sebelum render (misalnya file sumber hilang atau aturan brand). Buka proyek varian lalu Render untuk melihat rinciannya';
+    case 'cancelled':
+      return 'dibatalkan';
+    default:
+      return 'antre / sedang dirender…';
+  }
+}
 
 export function BatchView({ api, role = 'owner', projects, onOpenProject, onProjectsChanged, active = true }: { api: Api; role?: Role; projects: ProjectSummary[]; onOpenProject: (id: string) => void; onProjectsChanged: () => void; active?: boolean }) {
   const [installed, setInstalled] = useState<boolean | null>(null);
@@ -80,6 +96,11 @@ export function BatchView({ api, role = 'owner', projects, onOpenProject, onProj
   const [saveError, setSaveError] = useState<unknown>(null);
   const [draft, setDraft] = useState<Record<string, BatchRowStatus>>({});
   const [rendered, setRendered] = useState<{ jobs: RenderJob[]; skipped: { project_id: string; reason: string }[] } | null>(null);
+  /** Audit 4 Des: final state of each render started here (failed / blocked used to stay silent). */
+  const [hasilJob, setHasilJob] = useState<Record<string, RenderJob>>({});
+  /** Audit 4 Des: what the Render button would do now (server check, nothing started) + variant names. */
+  const [cekRender, setCekRender] = useState<{ project_id: string; belum: number; sedang: number; sudah: number; diubah: number } | null>(null);
+  const [namaVarian, setNamaVarian] = useState<Record<string, string>>({});
   const [jobs, setJobs] = useState<EngineJob[]>([]);
   /** Owner 27 Nov: riwayat "Batch sebelumnya" bisa disembunyikan (arsip) atau dihapus (ke Sampah), keduanya bisa dibatalkan. */
   const [lihatTersembunyi, setLihatTersembunyi] = useState(false);
@@ -89,11 +110,15 @@ export function BatchView({ api, role = 'owner', projects, onOpenProject, onProj
 
   useEffect(() => {
     void api.engineInfo().then((r) => setInstalled(r.installed), setError);
+  }, [api]);
+  // Audit 4 Des: reload when a brand is added/saved/deleted elsewhere; keep the brand in use if it still exists.
+  const brandRev = useBrandRev();
+  useEffect(() => {
     void api.brands().then((r) => {
       setBrands(r.brands);
-      setBrandId((cur) => cur || r.default_id || r.brands[0]?.brand_id || '');
+      setBrandId((cur) => (cur && r.brands.some((b) => b.brand_id === cur) ? cur : r.default_id || r.brands[0]?.brand_id || ''));
     }, setError);
-  }, [api]);
+  }, [api, brandRev]);
   const brand = brands.find((b) => b.brand_id === brandId) ?? null;
   const { list: batchList, error: listError, reload: reloadBatches } = useEngineBatches(api, installed === true);
   const pickable = (batchList?.batches ?? []).filter((b) => b.siap_batch);
@@ -334,21 +359,57 @@ Proyek batch ini (dan semua job di dalamnya) pindah ke Sampah — masih bisa dik
       setBusy(false);
     }
   };
+  /** Audit 4 Des: ask the server which approved variants are not rendered yet (cek_saja starts nothing). */
+  const periksaRender = useCallback(
+    async (masterId: string) => {
+      try {
+        const [vs, r] = await Promise.all([api.variants(masterId), api.renderVariants(masterId, { short_side: 1080, cek_saja: true })]);
+        setNamaVarian((m) => ({ ...m, ...Object.fromEntries(vs.map((v) => [v.project_id, `Varian ${v.number}${v.label ? ` (${v.label})` : ''}`])) }));
+        const n = (reason: string) => r.skipped.filter((x) => x.reason === reason).length;
+        setCekRender(r.belum ? { project_id: masterId, belum: r.belum.length, sedang: n('sedang dirender'), sudah: n('sudah dirender'), diubah: n('diubah setelah disetujui') } : null);
+      } catch {
+        setCekRender(null); // the button falls back to the plain count; the server still skips what is done
+      }
+    },
+    [api],
+  );
+  useEffect(() => {
+    if (current && table) void periksaRender(current.project_id);
+  }, [current, table, saved, periksaRender]);
+  // While renders run (also ones started elsewhere or before a reload) the button state is re-checked.
+  const sedangJalan = cekRender?.sedang ?? 0;
+  const cekId = cekRender?.project_id ?? null;
+  useEffect(() => {
+    if (!sedangJalan || !cekId || !active) return;
+    const t = setInterval(() => void periksaRender(cekId), 5000);
+    return () => clearInterval(t);
+  }, [sedangJalan, cekId, active, periksaRender]);
   const renderApproved = async () => {
     if (!current) return;
+    const masterId = current.project_id;
     setBusy(true);
     setError(null);
     try {
-      const r = await api.renderVariants(current.project_id, { short_side: 1080 });
+      const r = await api.renderVariants(masterId, { short_side: 1080 });
       setRendered(r);
       // Owner 14 Nov: tiap varian yang selesai dirender langsung terunduh ke komputer ini.
-      for (const j of r.jobs) pantauDanUnduh(api, j);
+      // Audit 4 Des: + record how each one ended (gagal / tertahan is shown, not silent).
+      for (const j of r.jobs)
+        pantauDanUnduh(api, j, (akhir) => {
+          setHasilJob((m) => ({ ...m, [akhir.job_id]: akhir }));
+          void periksaRender(masterId);
+        });
+      void periksaRender(masterId);
     } catch (e) {
       setError(e);
     } finally {
       setBusy(false);
     }
   };
+  const namaOf = (id: string) => namaVarian[id] ?? projects.find((p) => p.project_id === id)?.name ?? id;
+  const cekNow = cekRender && current && cekRender.project_id === current.project_id ? cekRender : null;
+  /** Everything approved is rendered (nothing new, running or changed): only then the button is off. */
+  const semuaSudah = !!cekNow && cekNow.belum === 0 && cekNow.sedang === 0 && cekNow.diubah === 0 && cekNow.sudah > 0;
   const approvedCount = Object.values(saved).filter((d) => d.status === 'disetujui').length;
   // "Pilih semua" never picks a row the engine's plan cannot make (it stays as it is).
   /** Why a row cannot be approved: the engine said so (batch.json) or a save found it (keputusan). */
@@ -620,16 +681,57 @@ Proyek batch ini (dan semua job di dalamnya) pindah ke Sampah — masih bisa dik
                   )}
                 </div>
               )}
-              <button className="btn" disabled={busy || !approvedCount || changed.length > 0 || role === 'reviewer'} onClick={() => void renderApproved()}>
-                ▶ Render {approvedCount} varian terpilih
+              <button
+                className="btn"
+                disabled={busy || !approvedCount || changed.length > 0 || role === 'reviewer' || semuaSudah}
+                onClick={() => void renderApproved()}
+              >
+                {cekNow === null || !approvedCount
+                  ? `▶ Render ${approvedCount} varian terpilih`
+                  : cekNow.belum > 0
+                    ? `▶ Render ${cekNow.belum} varian yang belum dirender`
+                    : cekNow.sedang > 0
+                      ? `⏳ ${cekNow.sedang} varian sedang dirender`
+                      : cekNow.diubah > 0
+                        ? `⚠ ${cekNow.diubah} varian diubah setelah disetujui — setujui ulang dulu`
+                        : semuaSudah
+                          ? '✓ Semua sudah dirender'
+                          : `▶ Render ${approvedCount} varian terpilih`}
               </button>
               <button className="linkBtn small" {...bukaProps(current.project_id)}>
                 buka proyek batch
               </button>
             </div>
             {rendered && (
-              <div className="notice small" role="status">
-                {rendered.jobs.length} render masuk antrean — tiap video otomatis terunduh begitu selesai (jangan tutup tab ini){rendered.skipped.length ? ` · dilewati: ${rendered.skipped.map((s) => s.reason).join(', ')}` : ''}. Pantau di Editor (proyek varian).
+              <div
+                className={`notice small ${rendered.jobs.some((j) => ['failed', 'blocked'].includes(hasilJob[j.job_id]?.status ?? '')) ? 'warn' : ''}`}
+                role="status"
+                aria-label="Hasil render varian"
+              >
+                {rendered.jobs.length
+                  ? `${rendered.jobs.length} varian masuk antrean render — tiap video otomatis terunduh begitu selesai (jangan tutup tab ini). Pantau juga di Editor (proyek varian).`
+                  : 'Tidak ada varian yang dirender kali ini.'}
+                {rendered.jobs.length > 0 && (
+                  <ul style={{ margin: '4px 0 0' }}>
+                    {rendered.jobs.map((j) => (
+                      <li key={j.job_id}>
+                        <b>{namaOf(j.project_id)}</b> — {statusRender(hasilJob[j.job_id] ?? j)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {rendered.skipped.length > 0 && (
+                  <>
+                    <div style={{ marginTop: 4 }}>Dilewati:</div>
+                    <ul style={{ margin: '2px 0 0' }}>
+                      {rendered.skipped.map((x) => (
+                        <li key={x.project_id}>
+                          <b>{namaOf(x.project_id)}</b> — {x.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </div>
             )}
           </section>

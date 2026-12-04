@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { splitKalimat, voSubtitleOps } from '../../../../packages/core/dist/storage/voText.js';
 import type { Api, BrandKit, EditOp, ProjectSummary, Role, TtsGayaInfo, TtsModelId, TtsModelInfo, TtsRequest, TtsView, TtsVoice } from '../api';
-import { ErrorNotice } from '../ui';
+import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
 import { useEngineJob } from './GenerateView';
 import { SuaraOwnerPanel } from './SuaraOwnerPanel';
 
@@ -51,19 +51,24 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
   const [perkuat, setPerkuat] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [current, setCurrent] = useState<{ project_id: string; job_id: string } | null>(null);
+  /** Audit 4 Des: kept for the tab, so a refresh while the engine works still shows the job and its result. */
+  const [current, setCurrent] = useSessionState<{ project_id: string; job_id: string } | null>('suara.current', null);
   const [result, setResult] = useState<TtsView | null>(null);
   /** Redone sentences: no → the new take. */
   const [redo, setRedo] = useState<Record<number, { text: string; job?: { project_id: string; job_id: string }; view?: TtsView }>>({});
-  const [placed, setPlaced] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<{ project_id: string; subtitle: boolean; ganti: number } | null>(null);
   const { job, log } = useEngineJob(api, current?.project_id ?? null, current?.job_id ?? null);
 
+  // Audit 4 Des: re-read when a brand is added / changed in the Brand menu (this page stays open).
+  const brandRev = useBrandRev();
   useEffect(() => {
     void api.brands().then((r) => {
       setBrands(r.brands);
-      setBrandId((cur) => cur || r.default_id || r.brands[0]?.brand_id || '');
+      setBrandId((cur) => (cur && r.brands.some((b) => b.brand_id === cur) ? cur : r.default_id || r.brands[0]?.brand_id || ''));
       setDefaultBrand(r.default_id ?? null);
     }, setError);
+  }, [api, brandRev]);
+  useEffect(() => {
     void api.engineSuara().then((r) => {
       setEngineOk(r.tersedia);
       setVoices(r.suara);
@@ -138,7 +143,8 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
       const j = await api.engineTts(current.project_id, ttsRequest([r.text.trim()]));
       setRedo((x) => ({ ...x, [no]: { ...r, job: { project_id: current.project_id, job_id: j.job_id } } }));
       // Wait for it (small job) and read its take.
-      for (let i = 0; i < 120; i++) {
+      // Chatterbox / ZONOS take minutes per sentence (more when the engine queue is busy): wait up to 20 minutes.
+      for (let i = 0; i < 800; i++) {
         const s = (await api.engineJob(current.project_id, j.job_id)).job;
         if (s.state === 'siap') {
           const view = await api.ttsResult(current.project_id, j.job_id);
@@ -146,13 +152,21 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
           return;
         }
         if (s.state !== 'menunggu' && s.state !== 'berjalan') throw new Error(s.alasan ?? 'Mesin gagal membuat ulang kalimat ini');
-        await new Promise((ok) => setTimeout(ok, 700));
+        await new Promise((ok) => setTimeout(ok, 1500));
       }
+      throw new Error('Kalimat ini masih diproses mesin lebih dari 20 menit. Coba tekan "Buat ulang" lagi nanti.');
     } catch (e) {
       setError(e);
+      setRedo((x) => (x[no] ? { ...x, [no]: { text: x[no]!.text } } : x));
     }
   };
-  /** Put the take on the project's audio lane + subtitles from its text (one edit). */
+  /** Redone sentences whose new take is ready (they replace the original sentence when placed). */
+  const pengganti = result ? result.kalimat.filter((k) => redo[k.no]?.view?.kalimat[0]?.ref) : [];
+  const menungguUlang = Object.values(redo).some((r) => r.job && !r.view);
+  /**
+   * Put the take on the project's audio lane + subtitles from its text (one edit). Audit 4 Des: with
+   * redone sentences, the sentences are placed one by one, each redone one with its new take + text.
+   */
   const place = async () => {
     if (!current || !result?.gabungan) return;
     setBusy(true);
@@ -160,12 +174,33 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
     try {
       const p = await api.project(current.project_id);
       const at = Math.max(0, ...(p.timeline.tracks.find((t) => t.kind === 'audio')?.clips.map((c) => c.end_ms) ?? [0]));
-      const vo = await api.voIndex(result.gabungan.version_id);
-      const ops: EditOp[] = [{ op: 'add_clip', track_kind: 'audio', media: result.gabungan, start_ms: at, duration_ms: Math.max(100, Math.round(result.total_durasi * 1000)) }];
       const subsFree = !(p.timeline.tracks.find((t) => t.kind === 'subtitle')?.clips.some((c) => c.end_ms > at));
-      if (vo && subsFree) ops.push(...(voSubtitleOps(vo, at) as EditOp[]));
+      const ops: EditOp[] = [];
+      let subtitle = false;
+      if (!pengganti.length) {
+        const vo = await api.voIndex(result.gabungan.version_id);
+        ops.push({ op: 'add_clip', track_kind: 'audio', media: result.gabungan, start_ms: at, duration_ms: Math.max(100, Math.round(result.total_durasi * 1000)) });
+        if (vo && subsFree) {
+          ops.push(...(voSubtitleOps(vo, at) as EditOp[]));
+          subtitle = true;
+        }
+      } else {
+        let t = at;
+        for (const [i, k] of result.kalimat.entries()) {
+          const take = redo[k.no]?.view?.kalimat[0];
+          const piece = take?.ref ? take : k;
+          if (!piece.ref) throw new Error(`Kalimat ${k.no} tidak punya file suara. Buat ulang kalimat itu dulu.`);
+          const dur = Math.max(100, Math.round(piece.durasi * 1000));
+          ops.push({ op: 'add_clip', track_kind: 'audio', media: piece.ref, start_ms: t, duration_ms: dur });
+          if (subsFree) ops.push(...(voSubtitleOps({ schema: 'vo-index/1', job_id: result.job_id, teks: piece.teks, kalimat: [{ teks: piece.teks, mulai: 0, akhir: piece.durasi, kata: piece.kata }] }, t) as EditOp[]));
+          // Keep the original pause before the next sentence.
+          const next = result.kalimat[i + 1];
+          t += dur + (next ? Math.max(0, Math.round((next.mulai - k.akhir) * 1000)) : 0);
+        }
+        subtitle = subsFree;
+      }
       await api.editProject(current.project_id, p.revision, ops);
-      setPlaced(current.project_id);
+      setPlaced({ project_id: current.project_id, subtitle, ganti: pengganti.length });
     } catch (e) {
       setError(e);
     } finally {
@@ -173,6 +208,8 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
     }
   };
   const running = !!job && (job.state === 'menunggu' || job.state === 'berjalan');
+  const sudahMasuk = !!placed && placed.project_id === current?.project_id;
+  const namaTujuan = current ? (projects.find((p) => p.project_id === current.project_id)?.name ?? 'proyek ini') : '';
   const reviewer = role === 'reviewer';
 
   return (
@@ -201,7 +238,15 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
           <div className="inspGrid">
             <label>
               Brand
-              <select aria-label="Brand" value={brandId} onChange={(e) => setBrandId(e.target.value)}>
+              <select
+                aria-label="Brand"
+                value={brandId}
+                onChange={(e) => {
+                  setBrandId(e.target.value);
+                  // Audit 4 Des: a project of the old brand must not stay picked (the voice went to the wrong brand).
+                  setTarget('new');
+                }}
+              >
                 {brands.map((b) => (
                   <option key={b.brand_id} value={b.brand_id}>
                     {b.name}
@@ -353,17 +398,24 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
                 })}
               </tbody>
             </table>
+            {pengganti.length > 0 && !sudahMasuk && <div className="muted small">{pengganti.length} kalimat pengganti ikut dipakai saat ditambahkan.</div>}
+            {menungguUlang && <div className="muted small">Tunggu kalimat yang sedang dibuat ulang selesai dulu.</div>}
             <div className="row" style={{ gap: 8 }}>
-              <button className="btn primary" disabled={busy || reviewer || !result.gabungan} onClick={() => void place()}>
-                ＋ Tambah ke linimasa proyek (audio + subtitle dari teks)
+              <button className="btn primary" disabled={busy || reviewer || !result.gabungan || sudahMasuk || menungguUlang} onClick={() => void place()}>
+                {sudahMasuk ? '✓ Sudah ditambahkan' : `＋ Tambah ke linimasa "${namaTujuan}" (audio + subtitle dari teks)`}
               </button>
               {placed && (
-                <button className="btn" onClick={() => onOpenProject(placed)}>
+                <button className="btn" onClick={() => onOpenProject(placed.project_id)}>
                   Buka di Edit →
                 </button>
               )}
             </div>
-            {placed && <div className="notice ok small">VO + subtitle masuk ke proyek (satu langkah undo).</div>}
+            {placed && (
+              <div className="notice ok small">
+                {placed.subtitle ? 'VO + subtitle masuk ke proyek' : 'VO masuk ke proyek. Subtitle tidak ditambahkan karena proyek sudah punya subtitle di bagian itu; buat atau ganti di Edit'}
+                {placed.ganti ? ` (${placed.ganti} kalimat memakai suara pengganti)` : ''} — bisa dibatalkan dengan satu kali undo.
+              </div>
+            )}
           </section>
         )}
       </div>

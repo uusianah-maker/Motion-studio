@@ -73,6 +73,15 @@ describe('R34 Suara dari Teks (API)', () => {
     const kit = JSON.parse(await fsp.readFile(path.join(s.ws.root, 'PROJECTS', 'vo', '06_ENGINE', id, 'brand_kit.json'), 'utf8'));
     expect(kit.teks.pelafalan).toEqual({ Aysilla: 'Ay-si-la' });
 
+    // Audit 4 Des: the finished voice is in Brand → Aset (VO) by itself, before any page reads it
+    // (a refresh / a closed phone tab used to lose it).
+    let sendiri = false;
+    for (let i = 0; i < 50 && !sendiri; i++) {
+      sendiri = (await readBrand(s.ws, s.brand_id)).aset.some((a) => a.id === `vo-${id.toLowerCase()}`);
+      if (!sendiri) await new Promise((ok) => setTimeout(ok, 100));
+    }
+    expect(sendiri).toBe(true);
+
     const r = await s.call(`/api/projects/vo/engine/jobs/${id}/tts`);
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const tts = r.json.tts;

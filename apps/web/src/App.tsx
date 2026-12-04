@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api, Project, ProjectSummary, Role, VariantTag } from './api';
 import { AiView } from './views/AiView';
 import { BatchView } from './views/BatchView';
@@ -95,9 +95,18 @@ const variantTag = (p: Project): VariantTag => ({
 export function App({ api, workspaceId, account = null, role = 'owner' }: { api: Api; workspaceId: string; account?: Account | null; role?: Role }) {
   const [view, setView] = useState<View>(() => viewFromHash(window.location.hash) ?? 'editor');
   // The page is in the address bar (bookmark / reload / old links land on the right page).
+  // Audit 4 Des: moving to another page is a step in the browser history, so the Back button (and the
+  // swipe back on a phone) returns to the previous page of the app instead of leaving the site. Only
+  // the very first address (empty / old name) is rewritten in place.
+  const firstRoute = useRef(true);
   useEffect(() => {
     const want = `#/${ROUTE[view]}`;
-    if (window.location.hash !== want) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${want}`);
+    const url = `${window.location.pathname}${window.location.search}${want}`;
+    if (window.location.hash !== want) {
+      if (firstRoute.current) window.history.replaceState(null, '', url);
+      else window.history.pushState(null, '', url);
+    }
+    firstRoute.current = false;
   }, [view]);
   useEffect(() => {
     const onHash = () => {
@@ -109,7 +118,11 @@ export function App({ api, workspaceId, account = null, role = 'owner' }: { api:
       if (window.location.hash !== want) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${want}`);
     };
     window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    window.addEventListener('popstate', onHash);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+      window.removeEventListener('popstate', onHash);
+    };
   }, []);
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   // R25: projects with an engine plan that is ready but not applied (label in the list).
