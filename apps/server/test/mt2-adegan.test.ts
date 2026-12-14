@@ -470,3 +470,38 @@ describe('MT2 gambar adegan: putaran 1 (dua kali bayar, ulang yang batal / gagal
     await t.diam();
   });
 });
+
+describe('MT2 gambar adegan: putaran 2 (Batalkan terlambat tidak menimpa gambar lama)', () => {
+  it('gambar ulang yang tiba setelah Batalkan tidak dipasang: gambar lama, versi, dan persetujuan tetap; tugas Dibatalkan; biaya tetap dicatat', async () => {
+    let n = 0;
+    let lepas: (() => void) | null = null;
+    const mesin = mesinPalsu({
+      // Ignores the cancel signal on purpose: the answer arrives although Batalkan was pressed.
+      buatGambar: async () => {
+        n++;
+        if (n > 6) await new Promise<void>((res) => (lepas = res));
+        return { bytes: tanda(`HASIL${n}`), mime: 'image/png', model: 'gpt-image-1' };
+      },
+    }) as Mt2MesinAi;
+    const { t, base, perkiraan, buat, lihat, jalankan } = await siapkan(mesin);
+    await jalankan();
+    await t.panggil('POST', `${base}/setujui-semua`, {});
+    const sebelum = baris(await lihat(), 'v1', 'a1');
+    expect(sebelum.keputusan).toBe('setuju');
+    const pilihan = { item: [{ variasi_id: 'v1', kunci: 'a1' }] };
+    await buat(pilihan, (await perkiraan(pilihan)).token);
+    for (let i = 0; i < 200 && n < 7; i++) await new Promise((r) => setTimeout(r, 10));
+    await t.panggil('POST', `${base}/batal`, {});
+    lepas!();
+    await t.diam();
+    const r = baris(await lihat(), 'v1', 'a1');
+    expect(r.gambar).toMatchObject({ status: 'siap', versi: sebelum.gambar.versi, alasan: null });
+    expect(r.keputusan).toBe('setuju');
+    const tugas = (await lihat()).tugas.filter((x) => x.sasaran === 'v1/a1');
+    expect(tugas.at(-1)).toMatchObject({ state: 'batal', alasan: 'Dibatalkan' });
+    // the call was made and paid for: the ledger says so
+    const buku = (await fsp.readFile(path.join(t.stateDir, 'mt2-pakai.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as { ok: boolean });
+    expect(buku).toHaveLength(7);
+    expect(buku.every((b) => b.ok)).toBe(true);
+  });
+});

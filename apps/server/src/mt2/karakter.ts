@@ -31,7 +31,7 @@ import {
   type SudutMuka,
 } from './kontrak.js';
 import { type Sidik, bandingkanSidik, sidikWajah } from './lokal/wajah.js';
-import { baruId, bacaKarakter, bacaUnggahanGambar, catatKeputusan, cekId, daftarKarakter, dirKarakter, fileKarakter, gambarKarakterPath, kirimBerkas, mimeGambar, pemakaianBrand, simpanBerkas, ubahJson } from './simpan.js';
+import { baruId, bacaKarakter, bacaUnggahanGambar, catatKeputusan, cekId, daftarKarakter, dirKarakter, fileKarakter, gambarKarakterPath, kirimBerkas, mimeGambar, kunciBiaya, kunciSatu, pemakaianBrand, simpanBerkas, ubahJson } from './simpan.js';
 
 /**
  * Motion Transfer v2 step 2 — Pembuat Karakter (team kunci-karakter-lokasi; PRD §4.2, DESAIN-TEKNIS §4.1).
@@ -261,6 +261,11 @@ export const karakterRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         if (!(e instanceof Mt2MesinError && e.kind === 'batal')) await deps.biaya.catat({ jenis: bagian, project_id: null, brand_id: brandId, mesin, model: null, ok: false, biaya: 0 });
         throw e;
       }
+      if (signal.aborted) {
+        // Batalkan came too late to stop the call: it was paid for, but the team asked to stop, so the picture is not put in place.
+        await deps.biaya.catat({ jenis: bagian, project_id: null, brand_id: brandId, mesin, model: hasil.model, ok: true, biaya: harga }).catch((e) => deps.onError?.(e));
+        throw new Mt2MesinError('Dibatalkan', 'batal');
+      }
       await simpanBerkas(gambarKarakterPath(ws, brandId, id, bagian, sudut as SudutMuka | ArahBadan), hasil.bytes);
       await deps.biaya.catat({ jenis: bagian, project_id: null, brand_id: brandId, mesin, model: hasil.model, ok: true, biaya: harga });
       const sidikAsli = bagian === 'muka' ? await sidikWajah((await fsp.readFile(gambarKarakterPath(ws, brandId, id, 'asli')).catch(() => Buffer.alloc(0)))) : null;
@@ -455,27 +460,33 @@ export const karakterRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const id = params.karakter_id!;
         const body = await readJsonBody(req);
         onlyKeys(body, ['bagian', 'sudut', 'token']);
-        const r = await rencana(brandId, id, { bagian: body.bagian, sudut: body.sudut });
-        await deps.konfirmasi.pakai(body.token, r.bagian, r.lingkup);
-        const harga = (await deps.mesin.harga()).per_gambar[r.mesin];
-        const tugas: Mt2Tugas[] = [];
-        // Mark + queue inside one serialised update: a concurrent read never sees an 'antre' item without its task.
-        const karakter = await ubahK(brandId, id, (x) => {
-          for (const s of r.items) {
-            const g = (r.bagian === 'muka' ? x.muka[s as SudutMuka] : x.badan[s as ArahBadan]) as Mt2Gambar;
-            g.status = 'antre';
-            g.alasan = null;
-            const label = r.bagian === 'muka' ? `${x.nama} · muka ${SUDUT_MUKA_LABEL[s as SudutMuka]}` : `${x.nama} · badan ${ARAH_BADAN_LABEL[s as ArahBadan]}`;
-            tugas.push(deps.antrean.tambah({ jenis: r.bagian, jalur: 'ai', project_id: null, brand_id: brandId, label, sasaran: sasaranOf(id, r.bagian, s), jalan: kerjakan(brandId, id, r.bagian, s, r.mesin, harga) }));
-          }
+        // One at a time per character: two approvals for the same angle must not both pass the "already being made?" check before the first has queued its task (double payment).
+        return kunciSatu(`karakter:${brandId}/${id}`, async () => {
+          const r = await rencana(brandId, id, { bagian: body.bagian, sudut: body.sudut });
+          // Approval check + queueing as one step for the whole server (the daily cap counts queued work).
+          const tugas: Mt2Tugas[] = [];
+          const karakter = await kunciBiaya(async () => {
+            await deps.konfirmasi.pakai(body.token, r.bagian, r.lingkup);
+            const harga = (await deps.mesin.harga()).per_gambar[r.mesin];
+            // Mark + queue inside one serialised update: a concurrent read never sees an 'antre' item without its task.
+            return ubahK(brandId, id, (x) => {
+              for (const s of r.items) {
+                const g = (r.bagian === 'muka' ? x.muka[s as SudutMuka] : x.badan[s as ArahBadan]) as Mt2Gambar;
+                g.status = 'antre';
+                g.alasan = null;
+                const label = r.bagian === 'muka' ? `${x.nama} · muka ${SUDUT_MUKA_LABEL[s as SudutMuka]}` : `${x.nama} · badan ${ARAH_BADAN_LABEL[s as ArahBadan]}`;
+                tugas.push(deps.antrean.tambah({ jenis: r.bagian, jalur: 'ai', project_id: null, brand_id: brandId, label, sasaran: sasaranOf(id, r.bagian, s), harga, jalan: kerjakan(brandId, id, r.bagian, s, r.mesin, harga) }));
+              }
+            });
+          });
+          // Redoing a picture that was ready = a correction the engine should learn from.
+          if (Array.isArray(body.sudut))
+            for (const s of r.items) {
+              const lama = (r.bagian === 'muka' ? r.k.muka[s as SudutMuka] : r.k.badan[s as ArahBadan]) as Mt2Gambar & { kemiripan?: number | null };
+              if (lama.status === 'siap') await catatKeputusan(ws, { oleh: user?.email ?? null, project_id: null, brand_id: brandId, apa: `karakter.${r.bagian}.ulang`, sasaran: sasaranOf(id, r.bagian, s), dari: { sumber: lama.sumber, mesin: lama.mesin, versi: lama.versi, ...(r.bagian === 'muka' ? { kemiripan: lama.kemiripan ?? null } : {}) }, jadi: null, skor: r.bagian === 'muka' ? (lama.kemiripan ?? null) : null });
+            }
+          return { karakter, tugas };
         });
-        // Redoing a picture that was ready = a correction the engine should learn from.
-        if (Array.isArray(body.sudut))
-          for (const s of r.items) {
-            const lama = (r.bagian === 'muka' ? r.k.muka[s as SudutMuka] : r.k.badan[s as ArahBadan]) as Mt2Gambar & { kemiripan?: number | null };
-            if (lama.status === 'siap') await catatKeputusan(ws, { oleh: user?.email ?? null, project_id: null, brand_id: brandId, apa: `karakter.${r.bagian}.ulang`, sasaran: sasaranOf(id, r.bagian, s), dari: { sumber: lama.sumber, mesin: lama.mesin, versi: lama.versi, ...(r.bagian === 'muka' ? { kemiripan: lama.kemiripan ?? null } : {}) }, jadi: null, skor: r.bagian === 'muka' ? (lama.kemiripan ?? null) : null });
-          }
-        return { karakter, tugas };
       },
     },
     {

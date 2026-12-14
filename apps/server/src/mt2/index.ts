@@ -46,7 +46,7 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
     opts.mesin ??
     createMt2Mesin({ slots, imageAi: opts.imageAi, aiStore: opts.aiStore, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.devEndpoints ? { devEndpoints: true } : {}), ...(opts.sleep ? { sleep: opts.sleep } : {}) });
   const antrean = createMt2Antrean({ now, ...(opts.onError ? { onError: opts.onError } : {}) });
-  const biaya = createMt2Biaya({ stateDir: opts.stateDir, batasHarian: () => slots.batasHarian(), batasPermintaan: () => slots.batasPermintaan(), now });
+  const biaya = createMt2Biaya({ stateDir: opts.stateDir, batasHarian: () => slots.batasHarian(), batasPermintaan: () => slots.batasPermintaan(), menunggu: () => antrean.biayaAktif(), now });
   const konfirmasi = createMt2Konfirmasi({ mesin, biaya, now });
   const deps: Mt2Deps = { stateDir: opts.stateDir, tmpDir: opts.tmpDir, maxUploadBytes: MT2_MAKS_GAMBAR_BYTES, mesin, antrean, konfirmasi, biaya, now, ...(opts.onError ? { onError: opts.onError } : {}) };
 

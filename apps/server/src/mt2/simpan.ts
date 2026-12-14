@@ -194,6 +194,12 @@ export function kunciSatu<T>(kunci: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/**
+ * "Setuju" check + queueing of the paid tasks, one at a time for the whole server. The daily cap counts
+ * approved work that is queued or running, so a second approval must see the tasks of the first one.
+ */
+export const kunciBiaya = <T>(fn: () => Promise<T>): Promise<T> => kunciSatu('mt2:biaya', fn);
+
 /** Write bytes atomically (pictures, clips). */
 export async function simpanBerkas(file: string, bytes: Buffer): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ErrorNotice } from '../../ui';
 import { MT2_NILAI_QC, MT2_NILAI_QC_LABEL } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Mt2Perkiraan, Mt2Qc, Mt2Tugas } from '../../mt2Api';
-import { PESAN_BELUM_TERSEDIA, belumTersedia, bolehSetuju, kelasSkor, lebarBar, perkiraanKedaluwarsa, ringkasTugas, STATE_TUGAS, teksHariIni, teksPerkiraan, tugasAktif, warnaNilai } from './helpers';
+import { PESAN_BELUM_TERSEDIA, belumTersedia, bolehSetuju, pesanTenang, kelasSkor, lebarBar, perkiraanKedaluwarsa, ringkasTugas, STATE_TUGAS, teksHariIni, teksPerkiraan, tugasAktif, warnaNilai } from './helpers';
 
 /** An error notice; a route the server has not built yet shows a friendly "belum tersedia" instead. */
 export function Galat({ error }: { error: unknown }) {
@@ -12,6 +12,14 @@ export function Galat({ error }: { error: unknown }) {
     return (
       <div className="notice info" role="status" data-belum="1">
         {PESAN_BELUM_TERSEDIA}
+      </div>
+    );
+  // The team reads Indonesian only: the server's message without its technical code ("(PRECONDITION)").
+  const pesan = typeof (error as { message?: unknown })?.message === 'string' && (error as { code?: unknown }).code ? (error as { message: string }).message : null;
+  if (pesan)
+    return (
+      <div className="notice err" role="alert">
+        {pesan}
       </div>
     );
   return <ErrorNotice error={error} />;
@@ -84,22 +92,28 @@ export function PerkiraanBox({ ambil, setuju, labelSetuju, otomatis = false, kun
   const [memuat, setMemuat] = useState(false);
   const [jalan, setJalan] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [kosong, setKosong] = useState<string | null>(null);
   const ambilRef = useRef(ambil);
   ambilRef.current = ambil;
   const hitung = useCallback(async () => {
     setMemuat(true);
     setError(null);
+    setKosong(null);
     try {
       setP(await ambilRef.current());
     } catch (e) {
       setP(null);
-      setError(e);
+      // The box recalculates by itself (also right after Setuju). "Nothing left to make" is then a calm note, not a red error.
+      const tenang = otomatis ? pesanTenang(e) : null;
+      if (tenang) setKosong(tenang);
+      else setError(e);
     } finally {
       setMemuat(false);
     }
-  }, []);
+  }, [otomatis]);
   useEffect(() => {
     setP(null);
+    setKosong(null);
     if (otomatis) void hitung();
   }, [otomatis, kunci, hitung]);
   const izin = bolehSetuju(p);
@@ -133,7 +147,9 @@ export function PerkiraanBox({ ambil, setuju, labelSetuju, otomatis = false, kun
             </div>
           </>
         ) : (
-          <div className="mt2Meta">{memuat ? 'Menghitung perkiraan biaya…' : 'Biaya dihitung dulu sebelum apa pun dibuat.'}</div>
+          <div className="mt2Meta" role={kosong ? 'status' : undefined}>
+            {memuat ? 'Menghitung perkiraan biaya…' : (kosong ?? 'Biaya dihitung dulu sebelum apa pun dibuat.')}
+          </div>
         )}
         {izin.alasan && <div className="mt2Meta mt2Warn">{izin.alasan}</div>}
         <Galat error={error} />

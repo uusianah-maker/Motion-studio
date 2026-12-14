@@ -40,6 +40,7 @@ import {
   gambarLokasiPath,
   gambarProdukPath,
   kirimBerkas,
+  kunciBiaya,
   kunciSatu,
   mimeGambar,
   sasaranItem,
@@ -327,46 +328,52 @@ export const adeganRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           const items = await tentukanItem(ws, deps, k, pilihan);
           const bahan = await bahanUntuk(k, items);
           const mesin = pilihMesin(k, pilihan);
-          const p = await deps.konfirmasi.pakai(token, 'adegan', lingkupDari(items));
-          if (p.mesin !== mesin) throw new ApiError(428, 'NOT_APPROVED', 'Mesin gambar berubah sejak perkiraan dibuat. Minta perkiraan baru.');
+          // Approval check + queueing as one step for the whole server (the daily cap counts queued work).
+          const tugas = await kunciBiaya(async () => {
+            const p = await deps.konfirmasi.pakai(token, 'adegan', lingkupDari(items));
+            if (p.mesin !== mesin) throw new ApiError(428, 'NOT_APPROVED', 'Mesin gambar berubah sejak perkiraan dibuat. Minta perkiraan baru.');
 
-          const sceneDari = new Map(k.adegan.map((a) => [kunciAdegan(a.id), a]));
-          const rencana = items.map((it) => {
-            const scene = sceneDari.get(it.kunci)!;
-            const bh = bahan.get(it.variasi_id)!;
-            const calon = [...bh.calon, { grup: 'pose', label: 'gambar pose adegan (ikuti pose, gerak, dan sudut kamera ini)', file: null } as CalonAcuan];
-            const acuan = pilihAcuan(calon, BATAS_ACUAN[mesin]);
-            const prompt = susunPrompt({ scene, karakter: bh.karakter, produk: bh.produk, lokasi: bh.lokasi, acuan });
-            return { it, scene, acuan, prompt };
+            const sceneDari = new Map(k.adegan.map((a) => [kunciAdegan(a.id), a]));
+            const rencana = items.map((it) => {
+              const scene = sceneDari.get(it.kunci)!;
+              const bh = bahan.get(it.variasi_id)!;
+              const calon = [...bh.calon, { grup: 'pose', label: 'gambar pose adegan (ikuti pose, gerak, dan sudut kamera ini)', file: null } as CalonAcuan];
+              const acuan = pilihAcuan(calon, BATAS_ACUAN[mesin]);
+              const prompt = susunPrompt({ scene, karakter: bh.karakter, produk: bh.produk, lokasi: bh.lokasi, acuan });
+              return { it, scene, acuan, prompt };
+            });
+
+            // Mark every item queued BEFORE the tasks run: the wizard shows them at once.
+            const dahuluSiap: Mt2GambarAdegan[] = [];
+            await ubahAdegan(ws, pid, (d) => {
+              for (const r of rencana) {
+                const row = ambilBaris(d, r.it.variasi_id, r.it.kunci, r.scene.id);
+                if (row.gambar.status === 'siap') dahuluSiap.push(structuredClone(row));
+                row.adegan_id = r.scene.id;
+                row.prompt = r.prompt;
+                row.gambar.status = 'antre'; // the old decision stays until a new picture really arrives (a cancelled or failed redo keeps it)
+                row.gambar.alasan = null;
+                row.gambar.diubah_at = deps.now();
+              }
+            });
+            for (const lama of dahuluSiap)
+              await catatKeputusan(ws, { oleh: olehDari(ctx), project_id: pid, brand_id: k.inti.brand_id, apa: 'adegan.ulang', sasaran: sasaranItem(lama.variasi_id, lama.kunci), dari: { versi: lama.gambar.versi, sumber: lama.gambar.sumber, mesin: lama.gambar.mesin, keputusan: lama.keputusan }, jadi: { mesin }, skor: null });
+
+            const harga = (await deps.mesin.harga()).per_gambar[mesin] ?? null;
+            const tugas: Mt2Tugas[] = rencana.map((r) =>
+              deps.antrean.tambah({
+                jenis: 'adegan',
+                jalur: 'ai',
+                project_id: pid,
+                brand_id: k.inti.brand_id,
+                label: labelTugas(r.it, r.scene.id),
+                sasaran: sasaranItem(r.it.variasi_id, r.it.kunci),
+                harga,
+                jalan: (signal) => buatSatu(ws, deps, { pid, brandId: k.inti.brand_id, jobId: k.jobId, mesin, ...r }, signal),
+              }),
+            );
+            return tugas;
           });
-
-          // Mark every item queued BEFORE the tasks run: the wizard shows them at once.
-          const dahuluSiap: Mt2GambarAdegan[] = [];
-          await ubahAdegan(ws, pid, (d) => {
-            for (const r of rencana) {
-              const row = ambilBaris(d, r.it.variasi_id, r.it.kunci, r.scene.id);
-              if (row.gambar.status === 'siap') dahuluSiap.push(structuredClone(row));
-              row.adegan_id = r.scene.id;
-              row.prompt = r.prompt;
-              row.gambar.status = 'antre'; // the old decision stays until a new picture really arrives (a cancelled or failed redo keeps it)
-              row.gambar.alasan = null;
-              row.gambar.diubah_at = deps.now();
-            }
-          });
-          for (const lama of dahuluSiap)
-            await catatKeputusan(ws, { oleh: olehDari(ctx), project_id: pid, brand_id: k.inti.brand_id, apa: 'adegan.ulang', sasaran: sasaranItem(lama.variasi_id, lama.kunci), dari: { versi: lama.gambar.versi, sumber: lama.gambar.sumber, mesin: lama.gambar.mesin, keputusan: lama.keputusan }, jadi: { mesin }, skor: null });
-
-          const tugas: Mt2Tugas[] = rencana.map((r) =>
-            deps.antrean.tambah({
-              jenis: 'adegan',
-              jalur: 'ai',
-              project_id: pid,
-              brand_id: k.inti.brand_id,
-              label: labelTugas(r.it, r.scene.id),
-              sasaran: sasaranItem(r.it.variasi_id, r.it.kunci),
-              jalan: (signal) => buatSatu(ws, deps, { pid, brandId: k.inti.brand_id, jobId: k.jobId, mesin, ...r }, signal),
-            }),
-          );
           return jawab(pid, { tugas });
         });
       },
@@ -525,12 +532,17 @@ async function buatSatu(ws: Workspace, deps: Mt2Deps, r: Rencana, signal: AbortS
     }
 
     const out = await deps.mesin.buatGambar({ mesin: r.mesin, prompt: r.prompt, acuan, ukuran: '1024x1536', signal });
+    if (signal.aborted) {
+      // Batalkan came too late to stop the call. It was paid for (written in the ledger), but the team asked to stop:
+      // the old picture and its approval stay exactly as they were, and the task ends as 'Dibatalkan'.
+      await deps.biaya.catat({ jenis: 'adegan', project_id: pid, brand_id: r.brandId, mesin: r.mesin, model: out.model, ok: true, biaya: harga }).catch((e) => deps.onError?.(e));
+      throw new Mt2MesinError('Dibatalkan', 'batal');
+    }
     const mime = mimeGambar(out.bytes);
     if (!mime) {
       await gagal('Hasil dari mesin bukan gambar. Coba buat ulang.', harga, out.model);
       throw new ApiError(422, 'AI_OUTPUT_INVALID', 'Hasil dari mesin bukan gambar. Coba buat ulang.');
     }
-    // Even when the team pressed Batalkan meanwhile, a picture that arrived was paid for: keep it.
     await simpanBerkas(gambarAdeganPath(ws, pid, it.variasi_id, it.kunci), out.bytes);
     await tandai((row) => {
       row.gambar = { status: 'siap', sumber: 'mesin', mesin: r.mesin, model: out.model, versi: row.gambar.versi + 1, alasan: null, diubah_at: deps.now() };

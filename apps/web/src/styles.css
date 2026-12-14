@@ -678,7 +678,6 @@ kbd { font-size: 10px; border: 1px solid #ffffff44; border-radius: 4px; padding:
 .mt2Re { position: absolute; top: 4px; left: 4px; display: flex; gap: 2px; z-index: 2; }
 .mt2Re .btn.small, .mt2Mini { padding: 1px 5px; font-size: 11px; border-radius: 6px; background: rgba(12,14,20,.78); border: 1px solid #41465a; color: #e6e9f3; }
 .mt2Faces .mt2Frame { aspect-ratio: 3 / 4; }
-.mt2Faces .mt2Re { top: auto; bottom: 22px; }
 /* characters */
 .mt2CharPick { display: flex; gap: 10px; overflow: auto; padding-bottom: 4px; }
 .mt2Char { flex: none; width: 110px; border: 1px solid var(--line); border-radius: 12px; padding: 8px; text-align: center; font-size: 12px; cursor: pointer; background: var(--panel); }

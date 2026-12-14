@@ -25,14 +25,50 @@ const MAKS_GAMBAR_BELIAPI = 5 * 1024 * 1024;
 const MAKS_TUNGGU_GAMBAR_MS = 15 * 60_000;
 const MAKS_TUNGGU_VIDEO_MS = 20 * 60_000;
 
-const bersih = (s: string, kunci: string | null): string => (kunci ? s.replaceAll(kunci, '…') : s).replace(/\s+/g, ' ').slice(0, 240);
+const KATA_INGGRIS = /\b(the|is|are|was|were|your|you|invalid|incorrect|error|errors|failed|failure|request|provided|exceeded|please|not|found|limit|rate|quota|billing|account|content|policy|safety|api|key|insufficient|too|many|try|again|server|internal|model|image|moderation|unauthorized|permission|access|denied|expired|timeout|timed|with|for|and|has|have|been|this|that|must|cannot|unable|token|credit|credits|balance|bad|unsupported|overloaded|unavailable|forbidden|sorry|something|went|wrong)\b/i;
+const TERJEMAHAN_PENYEDIA: [RegExp, string][] = [
+  [/incorrect api key|invalid[_ ]api[_ ]key|unauthori[sz]ed|authentication|invalid[_ ]token|forbidden|permission|access denied/i, 'kunci tidak dikenali penyedia'],
+  [/insufficient|quota|billing|balance|credit/i, 'saldo atau kuota habis'],
+  [/rate limit|too many requests/i, 'terlalu banyak permintaan sekaligus'],
+  [/safety|moderation|policy|sensitive|content/i, 'isi dianggap melanggar aturan penyedia'],
+  [/time ?out|timed out/i, 'penyedia terlalu lama menjawab'],
+  [/overloaded|unavailable|server error|internal|something went wrong/i, 'server penyedia sedang bermasalah'],
+  [/not found|does not exist/i, 'model atau alamat tidak ditemukan di penyedia'],
+  [/invalid|bad request|unsupported|malformed/i, 'isi permintaan ditolak penyedia'],
+];
+/** Provider text is English. The team sees Indonesian only: a known phrase becomes Indonesian, an unknown English one is left out. */
+function terjemahDetail(detail: string): string | null {
+  const d = detail.trim();
+  if (!d) return null;
+  if (!KATA_INGGRIS.test(d)) return d; // ours (HTTP 500, TypeError, a name…)
+  for (const [re, id] of TERJEMAHAN_PENYEDIA) if (re.test(d)) return id;
+  return null;
+}
+export function indonesiakan(pesan: string): string {
+  const paren = /^(.*?)\s*\(([^()]*)\)\s*$/s.exec(pesan);
+  if (paren) {
+    const d = terjemahDetail(paren[2]!);
+    return d ? `${paren[1]} (${d})` : paren[1]!.replace(/[:\s]+$/, '');
+  }
+  const titik = /^(.*?gagal[^:]*):\s+(.+)$/s.exec(pesan);
+  if (titik) {
+    const d = terjemahDetail(titik[2]!);
+    return d ? `${titik[1]} (${d})` : titik[1]!;
+  }
+  return pesan;
+}
+const detailPenilai = (pesan: string, kunci: string | null): string => {
+  const d = terjemahDetail((kunci ? pesan.replaceAll(kunci, '…') : pesan).replace(/\s+/g, ' ').slice(0, 240));
+  return d ? ` (${d})` : '';
+};
+const bersih = (s: string, kunci: string | null): string => indonesiakan((kunci ? s.replaceAll(kunci, '…') : s).replace(/\s+/g, ' ').slice(0, 240));
 
 /** Anything thrown by a provider helper → an Indonesian Mt2MesinError (key scrubbed). */
 function ubahError(e: unknown, kunci: string | null, signal?: AbortSignal): Mt2MesinError {
   if (e instanceof Mt2MesinError) return e;
   if (signal?.aborted) return new Mt2MesinError('Dibatalkan', 'batal');
   if (e instanceof ImageGenError) return new Mt2MesinError(bersih(e.message, kunci), e.kind);
-  if (e instanceof AiCallError) return new Mt2MesinError(`Penilai AI gagal (${bersih(e.message, kunci)})`, e.cls === 'auth' ? 'key' : e.cls === 'rate_limit' || e.cls === 'billing' ? 'quota' : e.cls === 'refused' ? 'ditolak' : 'lain');
+  if (e instanceof AiCallError) return new Mt2MesinError(`Penilai AI gagal${detailPenilai(e.message, kunci)}`, e.cls === 'auth' ? 'key' : e.cls === 'rate_limit' || e.cls === 'billing' ? 'quota' : e.cls === 'refused' ? 'ditolak' : 'lain');
   const nama = e instanceof Error ? e.name : '';
   if (nama === 'TimeoutError' || nama === 'AbortError') return new Mt2MesinError('Penyedia AI terlalu lama menjawab (waktu habis)', 'jaringan');
   return new Mt2MesinError('Mesin AI gagal karena kesalahan yang tidak terduga', 'lain');
@@ -89,10 +125,11 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
     }
     const body = (await r.json().catch(() => null)) as { data?: { b64_json?: unknown }[]; error?: { message?: unknown } } | null;
     if (!r.ok) {
-      const msg = bersih(typeof body?.error?.message === 'string' ? body.error.message : `HTTP ${r.status}`, m.kunci).slice(0, 140);
+      const mentah = (typeof body?.error?.message === 'string' ? body.error.message : `HTTP ${r.status}`).replaceAll(m.kunci || '\0', '…').replace(/\s+/g, ' ').slice(0, 140);
+      const msg = terjemahDetail(mentah) ?? `HTTP ${r.status}`;
       if (r.status === 401 || r.status === 403) throw new Mt2MesinError(`Kunci GPT Image ditolak penyedia (${msg})`, 'key');
       if (r.status === 402 || r.status === 429) throw new Mt2MesinError(`Kuota / saldo / batas kecepatan penyedia tercapai (${msg})`, 'quota');
-      if (r.status === 400 && /safety|moderation|policy/i.test(msg)) throw new Mt2MesinError(`Ditolak aturan penyedia (${msg})`, 'ditolak');
+      if (r.status === 400 && /safety|moderation|policy/i.test(mentah)) throw new Mt2MesinError(`Ditolak aturan penyedia (${msg})`, 'ditolak');
       throw new Mt2MesinError(`Penyedia AI gambar gagal (${msg})`, 'lain');
     }
     const b64 = body?.data?.[0]?.b64_json;

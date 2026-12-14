@@ -12,7 +12,7 @@ import { MT2_MAKS_PARALEL_AI, MT2_MAKS_PARALEL_LOKAL, type Mt2Antrean, Mt2MesinE
 export function createMt2Antrean(opts: { now?: () => number; onError?: (e: unknown) => void; simpan?: number } = {}): Mt2Antrean {
   const now = opts.now ?? Date.now;
   const simpan = opts.simpan ?? 300;
-  type Item = { t: Mt2Tugas; jalan: (signal: AbortSignal) => Promise<void>; ac: AbortController; selesai: Promise<void> | null };
+  type Item = { t: Mt2Tugas; jalan: (signal: AbortSignal) => Promise<void>; ac: AbortController; selesai: Promise<void> | null; harga: number };
   const items: Item[] = [];
   const tunggu = new Set<() => void>();
   let berhenti = false;
@@ -96,12 +96,17 @@ export function createMt2Antrean(opts: { now?: () => number; onError?: (e: unkno
         mulai_at: null,
         selesai_at: null,
       };
-      items.push({ t, jalan: x.jalan, ac: new AbortController(), selesai: null });
+      items.push({ t, jalan: x.jalan, ac: new AbortController(), selesai: null, harga: x.harga ?? 0 });
       queueMicrotask(pompa);
       return t;
     },
     daftar(filter = {}) {
       return items.filter((i) => cocok(i.t, filter)).map((i) => ({ ...i.t }));
+    },
+    biayaAktif() {
+      let total = 0;
+      for (const i of items) if (aktif(i)) total += i.harga;
+      return total;
     },
     sedangDibuat(sasaran) {
       return items.some((i) => aktif(i) && i.t.sasaran === sasaran);

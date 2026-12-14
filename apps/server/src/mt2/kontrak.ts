@@ -59,8 +59,10 @@ export interface Mt2Antrean {
    * module's own JSON as it goes. A throw marks the task 'gagal' with the error message (an
    * Mt2MesinError / ApiError message as is, anything else a generic text + onError).
    */
-  tambah(t: { jenis: Mt2Tugas['jenis']; jalur: Mt2Tugas['jalur']; project_id: string | null; brand_id: string | null; label: string; sasaran: string; jalan: (signal: AbortSignal) => Promise<void> }): Mt2Tugas;
+  tambah(t: { jenis: Mt2Tugas['jenis']; jalur: Mt2Tugas['jalur']; project_id: string | null; brand_id: string | null; label: string; sasaran: string; jalan: (signal: AbortSignal) => Promise<void>; harga?: number | null }): Mt2Tugas;
   daftar(filter?: { project_id?: string; brand_id?: string; jenis?: Mt2Tugas['jenis'] }): Mt2Tugas[];
+  /** Sum of the `harga` (IDR) of tasks still queued or running: approved but not yet in the spend ledger. */
+  biayaAktif(): number;
   /** Is a task for this target queued or running? (avoid paying twice). */
   sedangDibuat(sasaran: string): boolean;
   batal(tugasId: string): boolean;
@@ -85,6 +87,8 @@ export interface Mt2Konfirmasi {
 export interface Mt2Biaya {
   catat(e: { jenis: Mt2JenisBiaya; project_id: string | null; brand_id: string | null; mesin: string; model: string | null; ok: boolean; biaya: number | null }): Promise<void>;
   hariIni(): Promise<{ terpakai: number; batas: number | null }>;
+  /** Approved but not finished work (IDR): queued or running paid tasks. Counts against the daily cap like spent money. */
+  menunggu(): number;
   /** Cap (IDR) for one approved run ("per permintaan"); null = none. */
   batasPermintaan(): Promise<number | null>;
   /** Throws ApiError 409 PRECONDITION when the price is unknown (null). Throws ApiError 402 BUDGET_EXCEEDED when one more item of `biaya` would pass the daily cap. */

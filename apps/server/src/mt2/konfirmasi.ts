@@ -36,7 +36,9 @@ export function createMt2Konfirmasi(opts: { mesin: Mt2MesinAi; biaya: Mt2Biaya; 
       const harga = await opts.mesin.harga();
       const satuan = harga_satuan(input.jenis, input.mesin, harga);
       const biaya = satuan === null ? null : satuan * input.jumlah;
+      // Money already approved but still queued / running counts as spent: it is going to be.
       const hari = await opts.biaya.hariIni();
+      hari.terpakai += opts.biaya.menunggu();
       const permintaan = await opts.biaya.batasPermintaan();
       const p: Mt2Perkiraan = {
         token: randomBytes(18).toString('base64url'),
@@ -69,7 +71,9 @@ export function createMt2Konfirmasi(opts: { mesin: Mt2MesinAi; biaya: Mt2Biaya; 
       t.dipakai = true;
       try {
         // Live check (not the one from `terbit`): the owner may have raised the cap, or spent more, since.
+        // Queued and running work counts too: it is approved money that has not reached the ledger yet.
         const hari = await opts.biaya.hariIni();
+        hari.terpakai += opts.biaya.menunggu();
         if (hari.batas !== null && hari.terpakai + t.p.biaya > hari.batas) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas harian. Kurangi jumlah atau naikkan batas di menu AI.');
         const permintaan = await opts.biaya.batasPermintaan();
         if (permintaan !== null && t.p.biaya > permintaan) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas sekali jalan. Kurangi jumlah atau naikkan batas di menu AI.');

@@ -41,7 +41,7 @@ export async function terpakaiHariIniFile(stateDir: string, now: () => number = 
   return total;
 }
 
-export function createMt2Biaya(opts: { stateDir: string; batasHarian: () => Promise<number | null>; batasPermintaan?: () => Promise<number | null>; now?: () => number }): Mt2Biaya {
+export function createMt2Biaya(opts: { stateDir: string; batasHarian: () => Promise<number | null>; batasPermintaan?: () => Promise<number | null>; menunggu?: () => number; now?: () => number }): Mt2Biaya {
   const now = opts.now ?? Date.now;
   const file = path.join(opts.stateDir, 'mt2-pakai.jsonl');
   let menulis: Promise<void> = Promise.resolve();
@@ -64,6 +64,9 @@ export function createMt2Biaya(opts: { stateDir: string; batasHarian: () => Prom
     },
     async hariIni() {
       return { terpakai: await terpakaiHariIni(), batas: await opts.batasHarian() };
+    },
+    menunggu() {
+      return opts.menunggu ? opts.menunggu() : 0;
     },
     async batasPermintaan() {
       return opts.batasPermintaan ? opts.batasPermintaan() : null;

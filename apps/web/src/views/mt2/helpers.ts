@@ -224,6 +224,12 @@ export const KEPUTUSAN_TEKS: Record<string, string> = { belum: 'belum diputuskan
 export function belumTersedia(e: unknown): boolean {
   return !!e && typeof e === 'object' && ('status' in e || 'code' in e) && ((e as { status?: unknown }).status === 501 || (e as { code?: unknown }).code === 'NOT_IMPLEMENTED');
 }
+/** The server says "nothing to make right now" (400 / 409 / 422): normal while pictures are done or being made, not a failure. Returns its message, else null. */
+export function pesanTenang(e: unknown): string | null {
+  if (!e || typeof e !== 'object') return null;
+  const { status, message } = e as { status?: unknown; message?: unknown };
+  return (status === 400 || status === 409 || status === 422) && typeof message === 'string' && message ? message : null;
+}
 export const PESAN_BELUM_TERSEDIA = 'Bagian ini belum tersedia di server. Coba lagi nanti setelah server diperbarui.';
 
 // ------------------------------------------------------------------ busy checks (to poll only while something is being made)

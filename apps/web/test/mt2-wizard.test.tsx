@@ -236,3 +236,23 @@ describe('demo fake follows the server rules (no AI is called)', () => {
     expect(Object.keys(p.langkah)).toHaveLength(8);
   });
 });
+
+describe('putaran 2: pesan galat tanpa kode teknis', () => {
+  it('Galat memperlihatkan pesan Indonesia tanpa "(PRECONDITION)"', async () => {
+    const { Galat } = await import('../src/views/mt2/pieces');
+    const { ApiError } = await import('../src/api');
+    const html = renderToStaticMarkup(<Galat error={new ApiError(409, 'PRECONDITION', 'Tidak ada gambar adegan yang perlu dibuat')} />);
+    expect(html).toContain('Tidak ada gambar adegan yang perlu dibuat');
+    expect(html).not.toContain('PRECONDITION');
+  });
+  it('pesanTenang: "tidak ada yang perlu dibuat" (400/409/422) dianggap biasa, galat lain tidak', async () => {
+    const { pesanTenang } = await import('../src/views/mt2/helpers');
+    const { ApiError } = await import('../src/api');
+    expect(pesanTenang(new ApiError(422, 'BAD_REQUEST', 'Semua sudut muka sudah ada atau sedang dibuat.'))).toBe('Semua sudut muka sudah ada atau sedang dibuat.');
+    expect(pesanTenang(new ApiError(409, 'PRECONDITION', 'Tidak ada gambar adegan yang perlu dibuat'))).toMatch(/Tidak ada/);
+    expect(pesanTenang(new ApiError(402, 'BUDGET_EXCEEDED', 'Batas tercapai'))).toBeNull();
+    expect(pesanTenang(new ApiError(500, 'INTERNAL', 'x'))).toBeNull();
+    expect(pesanTenang(new Error('x'))).toBeNull();
+    expect(pesanTenang(null)).toBeNull();
+  });
+});

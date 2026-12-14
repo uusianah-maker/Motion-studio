@@ -19,7 +19,7 @@ import {
   type Mt2PustakaLokasi,
   type Mt2Tugas,
 } from './kontrak.js';
-import { PUSTAKA_KOSONG, baruId, bacaPustakaLokasi, bacaUnggahanGambar, catatKeputusan, cekId, fileLokasi, gambarLokasiPath, kirimBerkas, pemakaianBrand, simpanBerkas, ubahJson } from './simpan.js';
+import { PUSTAKA_KOSONG, baruId, bacaPustakaLokasi, bacaUnggahanGambar, catatKeputusan, cekId, fileLokasi, gambarLokasiPath, kirimBerkas, kunciBiaya, kunciSatu, pemakaianBrand, simpanBerkas, ubahJson } from './simpan.js';
 
 /**
  * Motion Transfer v2 step 3 — Pustaka Lokasi (team kunci-karakter-lokasi; PRD §4.3, DESAIN-TEKNIS §4.2).
@@ -168,6 +168,11 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         if (!(e instanceof Mt2MesinError && e.kind === 'batal')) await deps.biaya.catat({ jenis: 'lokasi', project_id: null, brand_id: brandId, mesin, model: null, ok: false, biaya: 0 });
         throw e;
       }
+      if (signal.aborted) {
+        // Batalkan came too late to stop the call: it was paid for, but the team asked to stop, so the picture is not put in place.
+        await deps.biaya.catat({ jenis: 'lokasi', project_id: null, brand_id: brandId, mesin, model: hasil.model, ok: true, biaya: harga }).catch((e) => deps.onError?.(e));
+        throw new Mt2MesinError('Dibatalkan', 'batal');
+      }
       await simpanBerkas(gambarLokasiPath(ws, brandId, lokasiId), hasil.bytes);
       await deps.biaya.catat({ jenis: 'lokasi', project_id: null, brand_id: brandId, mesin, model: hasil.model, ok: true, biaya: harga });
       await tulis((g) => {
@@ -205,33 +210,39 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const brandId = params.brand_id!;
         const body = await readJsonBody(req);
         onlyKeys(body, ['preset_ids', 'teks', 'ulang_ids', 'token']);
-        const r = await rencana(brandId, { preset_ids: body.preset_ids, teks: body.teks, ulang_ids: body.ulang_ids });
-        await deps.konfirmasi.pakai(body.token, 'lokasi', r.lingkup);
-        const harga = (await deps.mesin.harga()).per_gambar[r.mesin];
-        const tugas: Mt2Tugas[] = [];
-        // Entries + tasks in one serialised update: a concurrent read never sees an 'antre' entry without its task.
-        const pustaka = await ubahP(brandId, (p) => {
-          const antre = (l: Mt2Lokasi) => {
-            l.gambar.status = 'antre';
-            l.gambar.alasan = null;
-            tugas.push(deps.antrean.tambah({ jenis: 'lokasi', jalur: 'ai', project_id: null, brand_id: brandId, label: `Lokasi · ${l.nama}`, sasaran: sasaranOf(l.lokasi_id), jalan: kerjakan(brandId, l.lokasi_id, r.mesin, harga) }));
-          };
-          const t = now();
-          for (const id of r.preset) {
-            const pr = MT2_LOKASI_PRESET.find((x) => x.preset_id === id)!;
-            const l: Mt2Lokasi = { lokasi_id: baruId('l', t), nama: pr.nama, jenis: pr.jenis, asal: 'preset', preset_id: pr.preset_id, prompt: pr.prompt, gambar: { ...MT2_GAMBAR_KOSONG }, favorit: false, created_at: t };
-            p.lokasi.push(l);
-            antre(l);
-          }
-          for (const x of r.teks) {
-            const l: Mt2Lokasi = { lokasi_id: baruId('l', t), nama: x.nama, jenis: x.jenis, asal: 'teks', preset_id: null, prompt: promptDariTeks(x.jenis, x.teks), gambar: { ...MT2_GAMBAR_KOSONG }, favorit: false, created_at: t };
-            p.lokasi.push(l);
-            antre(l);
-          }
-          for (const id of r.ulang) antre(cari(p, id));
-          p.revision += 1;
+        // One at a time per brand: two approvals for the same places must not both pass the "already there / being made?" check before the first has queued its tasks (double payment, twin library entries).
+        return kunciSatu(`lokasi:${brandId}`, async () => {
+          const r = await rencana(brandId, { preset_ids: body.preset_ids, teks: body.teks, ulang_ids: body.ulang_ids });
+          const tugas: Mt2Tugas[] = [];
+          // Approval check + queueing as one step for the whole server (the daily cap counts queued work).
+          const pustaka = await kunciBiaya(async () => {
+            await deps.konfirmasi.pakai(body.token, 'lokasi', r.lingkup);
+            const harga = (await deps.mesin.harga()).per_gambar[r.mesin];
+            // Entries + tasks in one serialised update: a concurrent read never sees an 'antre' entry without its task.
+            return ubahP(brandId, (p) => {
+              const antre = (l: Mt2Lokasi) => {
+                l.gambar.status = 'antre';
+                l.gambar.alasan = null;
+                tugas.push(deps.antrean.tambah({ jenis: 'lokasi', jalur: 'ai', project_id: null, brand_id: brandId, label: `Lokasi · ${l.nama}`, sasaran: sasaranOf(l.lokasi_id), harga, jalan: kerjakan(brandId, l.lokasi_id, r.mesin, harga) }));
+              };
+              const t = now();
+              for (const id of r.preset) {
+                const pr = MT2_LOKASI_PRESET.find((x) => x.preset_id === id)!;
+                const l: Mt2Lokasi = { lokasi_id: baruId('l', t), nama: pr.nama, jenis: pr.jenis, asal: 'preset', preset_id: pr.preset_id, prompt: pr.prompt, gambar: { ...MT2_GAMBAR_KOSONG }, favorit: false, created_at: t };
+                p.lokasi.push(l);
+                antre(l);
+              }
+              for (const x of r.teks) {
+                const l: Mt2Lokasi = { lokasi_id: baruId('l', t), nama: x.nama, jenis: x.jenis, asal: 'teks', preset_id: null, prompt: promptDariTeks(x.jenis, x.teks), gambar: { ...MT2_GAMBAR_KOSONG }, favorit: false, created_at: t };
+                p.lokasi.push(l);
+                antre(l);
+              }
+              for (const id of r.ulang) antre(cari(p, id));
+              p.revision += 1;
+            });
+          });
+          return { pustaka, tugas };
         });
-        return { pustaka, tugas };
       },
     },
     {

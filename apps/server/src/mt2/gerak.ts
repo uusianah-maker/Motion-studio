@@ -13,6 +13,7 @@ import {
   type Mt2ItemAdegan,
   type Mt2Potongan,
   type Mt2ProyekInti,
+  type Mt2Tugas,
   Mt2MesinError,
   VARIASI_ID_RE,
 } from './kontrak.js';
@@ -32,6 +33,7 @@ import {
   gambarAdeganPath,
   kirimBerkas,
   klipPath,
+  kunciBiaya,
   kunciSatu,
   mimeGambar,
   sasaranItem,
@@ -357,26 +359,31 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         // One at a time per project: two approvals for the same clip must not both pass the check before the first has queued its task.
         return kunciSatu(`gerak:${dirProyek(ws, projectId)}`, async () => {
           const { inti, items, lingkup } = await hitung(projectId, body);
-          await deps.konfirmasi.pakai(body.token, 'gerak', lingkup);
-          const tugas = [];
-          for (const it of items) {
-            await ubahPotongan(ws, projectId, { variasi_id: it.variasi_id, adegan_id: it.adegan_id, kunci: it.kunci }, (p) => {
-              p.status = 'antre';
-              p.alasan = null;
-              p.diubah_at = deps.now();
-            });
-            tugas.push(
-              deps.antrean.tambah({
-                jenis: 'gerak',
-                jalur: 'ai',
-                project_id: projectId,
-                brand_id: inti.brand_id,
-                label: label(it),
-                sasaran: sasaranItem(it.variasi_id, it.kunci),
-                jalan: (signal) => jalankan(projectId, inti, it, signal),
-              }),
-            );
-          }
+          // Approval check + queueing as one step for the whole server (the daily cap counts queued work).
+          const tugas: Mt2Tugas[] = [];
+          await kunciBiaya(async () => {
+            await deps.konfirmasi.pakai(body.token, 'gerak', lingkup);
+            const hargaPotongan = (await deps.mesin.harga()).per_potongan;
+            for (const it of items) {
+              await ubahPotongan(ws, projectId, { variasi_id: it.variasi_id, adegan_id: it.adegan_id, kunci: it.kunci }, (p) => {
+                p.status = 'antre';
+                p.alasan = null;
+                p.diubah_at = deps.now();
+              });
+              tugas.push(
+                deps.antrean.tambah({
+                  jenis: 'gerak',
+                  jalur: 'ai',
+                  project_id: projectId,
+                  brand_id: inti.brand_id,
+                  label: label(it),
+                  sasaran: sasaranItem(it.variasi_id, it.kunci),
+                  harga: hargaPotongan,
+                  jalan: (signal) => jalankan(projectId, inti, it, signal),
+                }),
+              );
+            }
+          });
           return { proyek: await tampil(projectId), tugas };
         });
       },
