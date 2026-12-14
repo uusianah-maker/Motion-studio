@@ -227,6 +227,16 @@ async function pilihItem(ws: Workspace, deps: Mt2Deps, projectId: string, piliha
     .sort(urutItem);
 }
 
+/** Why there is nothing to make: no approved scene picture at all, or every clip is already made / being made. */
+async function pesanKosong(ws: Workspace, deps: Mt2Deps, projectId: string, pilihan: { variasi_ids?: string[]; item?: Mt2ItemAdegan[] }): Promise<string> {
+  const [variasi, adegan] = await Promise.all([bacaVariasi(ws, projectId), bacaAdegan(ws, projectId)]);
+  const aktif = new Set(variasi.filter((v) => v.aktif).map((v) => v.variasi_id));
+  const ada = adegan.filter((a) => aktif.has(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap' && (!pilihan.variasi_ids || pilihan.variasi_ids.includes(a.variasi_id)));
+  if (!ada.length) return 'Tidak ada gambar adegan yang disetujui dan siap digerakkan';
+  if (ada.some((a) => sedangJalan(deps, projectId, 'gerak', sasaranItem(a.variasi_id, a.kunci)))) return 'Potongan yang tersisa sedang dibuat. Tunggu sampai selesai.';
+  return 'Semua potongan sudah selesai dibuat, tidak ada yang perlu digerakkan lagi. Untuk membuat ulang satu potongan, pakai Ulang di Cek mutu.';
+}
+
 /** The scenes of the reference video's transfer job (motion prompt, length). */
 async function adeganContoh(ws: Workspace, projectId: string, inti: Mt2ProyekInti) {
   if (!inti.transfer_job_id) throw new ApiError(409, 'PRECONDITION', 'Video contoh belum dipilih (langkah 1)');
@@ -262,7 +272,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
     await tandaiTerhentiProyek(ws, deps, projectId);
     const pilihan = pilihanDariBody(body);
     const items = await pilihItem(ws, deps, projectId, pilihan);
-    if (!items.length) throw new ApiError(409, 'PRECONDITION', 'Tidak ada gambar adegan yang disetujui dan siap digerakkan');
+    if (!items.length) throw new ApiError(409, 'PRECONDITION', await pesanKosong(ws, deps, projectId, pilihan));
     const lingkup = items.map((i) => sasaranItem(i.variasi_id, i.kunci));
     return { inti, items, lingkup };
   }

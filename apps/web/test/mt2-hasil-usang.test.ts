@@ -12,8 +12,23 @@ describe('hasilUsang', () => {
   it('potongan diganti atau diulang sesudah digabung: usang', () => {
     expect(hasilUsang(h, [pot('a1', 1), pot('a2', 2)], 'v1')).toBe(true);
   });
-  it('potongan baru yang belum disetujui tidak membuatnya usang', () => {
-    expect(hasilUsang(h, [pot('a1', 1), pot('a2', 2, 'belum')], 'v1')).toBe(false);
+  it('potongan baru yang belum disetujui tetap membuatnya usang (video lama berisi potongan yang ditolak)', () => {
+    expect(hasilUsang(h, [pot('a1', 1), pot('a2', 2, 'belum')], 'v1')).toBe(true);
+  });
+  it('potongan yang sama tetapi kini ditolak (Ulang): usang', () => {
+    expect(hasilUsang(h, [pot('a1', 1), pot('a2', 1, 'ulang')], 'v1')).toBe(true);
+  });
+  it('potongan sedang dibuat ulang: usang', () => {
+    expect(hasilUsang(h, [pot('a1', 1), { ...pot('a2', 1), status: 'membuat' }], 'v1')).toBe(true);
+  });
+  it('potongan dibuat dari gambar adegan yang sudah diganti: usang bila adegan diberikan', () => {
+    const adegan = [{ variasi_id: 'v1', kunci: 'a2', gambar: { versi: 2 } }] as never;
+    const p = [pot('a1', 1), { ...pot('a2', 1), adegan_versi: 1 }];
+    expect(hasilUsang(h, p, 'v1', adegan)).toBe(true);
+    expect(hasilUsang(h, p, 'v1')).toBe(false);
+  });
+  it('variasi lain tidak ikut menentukan', () => {
+    expect(hasilUsang(h, [pot('a1', 1), { ...pot('a2', 9), variasi_id: 'v2' }], 'v1')).toBe(false);
   });
   it('hasil lama tanpa catatan versi atau yang belum siap tidak ditandai', () => {
     expect(hasilUsang({ status: 'siap', klip_versi: undefined }, [pot('a1', 5)], 'v1')).toBe(false);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DaftarTugas, Kaki, VideoBlob, simpanBerkas } from './pieces';
 import type { Mt2Ctx } from './konteks';
-import { detik, hasilUsang, nomorVariasi, skorRataVariasi } from './helpers';
+import { detik, hasilUsang, nomorVariasi, potonganUsang, skorRataVariasi } from './helpers';
 
 const MUSIK_TEKS = { contoh: 'musik dari video contoh', upload: 'musik unggahan sendiri', pustaka: 'musik dari pustaka brand', tanpa: 'tanpa musik' } as const;
 
@@ -15,12 +15,14 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
   const hasilDari = (id: string) => proyek.hasil.find((h) => h.variasi_id === id);
   const h = hasilDari(vid);
   const jadi = aktif.filter((v) => hasilDari(v.variasi_id)?.status === 'siap');
-  const usang = (id: string) => hasilUsang(hasilDari(id), proyek.potongan, id);
+  const usang = (id: string) => hasilUsang(hasilDari(id), proyek.potongan, id, proyek.adegan);
   // Needs joining: no result yet, or the result was made from older clips.
   const perluGabung = aktif.filter((v) => hasilDari(v.variasi_id)?.status !== 'siap' || usang(v.variasi_id));
   const usangIni = usang(vid);
   const klip = proyek.potongan.filter((p) => p.variasi_id === vid).sort((a, b) => Number(/\d+/.exec(a.kunci)?.[0] ?? 0) - Number(/\d+/.exec(b.kunci)?.[0] ?? 0));
   const setuju = klip.filter((p) => p.keputusan === 'setuju').length;
+  // Clips made from a scene picture that was redone afterwards: the server refuses to join them until they are moved again (step 6).
+  const klipLama = klip.filter((p) => potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
   const tugas = proyek.tugas.filter((t) => t.jenis === 'gabung');
   const skor = h?.skor_rata ?? skorRataVariasi(proyek.potongan, vid);
   const gabung = (ids?: string[]) => void jalankan(() => mt2.gabung(pid, ids)).then((r) => {
@@ -95,7 +97,17 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                 {skor !== null ? `skor rata-rata ${skor} · ` : ''}
                 {MUSIK_TEKS[proyek.musik.pilihan]}
               </p>
-              {usangIni && <p className="mt2Meta mt2Warn">Potongan sudah diganti sesudah video ini digabung, jadi video ini masih berisi potongan lama. Tekan &quot;Gabung ulang {nomorVariasi(vid)}&quot;.</p>}
+              {klipLama.length > 0 && (
+                <p className="mt2Meta mt2Warn">
+                  {klipLama.length} potongan dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6, lalu setujui lagi di langkah 7.
+                </p>
+              )}
+              {usangIni && klipLama.length === 0 && (
+                <p className="mt2Meta mt2Warn">
+                  Potongan sudah diganti, diulang, atau ditolak sesudah video ini digabung, jadi video ini masih berisi potongan lama. Setujui potongan barunya di langkah 7, lalu tekan &quot;Gabung ulang {nomorVariasi(vid)}&quot;.
+                </p>
+              )}
+              {usangIni && klipLama.length > 0 && <p className="mt2Meta mt2Warn">Video ini juga masih berisi potongan lama, jadi sebaiknya jangan dipakai dulu.</p>}
               {h?.status === 'gagal' && <p className="mt2Meta mt2Warn">{h.alasan ?? 'Gagal menggabung.'}</p>}
               {h?.status === 'siap' && h.alasan && <p className="mt2Meta mt2Warn">{h.alasan}</p>}
               <div className="row wrap" style={{ marginTop: 16 }}>

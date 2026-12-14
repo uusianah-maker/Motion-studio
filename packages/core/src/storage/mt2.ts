@@ -394,13 +394,23 @@ export interface Mt2Hasil {
 }
 
 /**
- * True when a ready result was joined from older clips than the ones approved now (a clip was redone or
- * replaced by hand after joining). Results made before versions were recorded are never called out of date.
+ * True when a ready result no longer matches the clips of its variation: a clip was redone, replaced by hand,
+ * rejected by the team, or made from a scene picture that was redone afterwards. Results made before versions
+ * were recorded are never called out of date. Pass `adegan` to also catch clips made from an old scene picture.
  */
-export function hasilUsang(h: Pick<Mt2Hasil, 'status' | 'klip_versi'> | undefined, potongan: Pick<Mt2Potongan, 'variasi_id' | 'kunci' | 'status' | 'keputusan' | 'versi'>[], variasiId: string): boolean {
+export function hasilUsang(
+  h: Pick<Mt2Hasil, 'status' | 'klip_versi'> | undefined,
+  potongan: Pick<Mt2Potongan, 'variasi_id' | 'kunci' | 'status' | 'keputusan' | 'versi' | 'adegan_versi'>[],
+  variasiId: string,
+  adegan?: Pick<Mt2GambarAdegan, 'variasi_id' | 'kunci' | 'gambar'>[],
+): boolean {
   if (!h || h.status !== 'siap' || !h.klip_versi) return false;
   const dipakai = h.klip_versi;
-  return potongan.some((p) => p.variasi_id === variasiId && p.status === 'siap' && p.keputusan === 'setuju' && dipakai[p.kunci] !== p.versi);
+  return potongan.some(
+    (p) =>
+      p.variasi_id === variasiId &&
+      (dipakai[p.kunci] !== p.versi || p.keputusan !== 'setuju' || p.status !== 'siap' || (!!adegan && potonganUsang(p, adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)))),
+  );
 }
 
 export const MT2_LANGKAH = ['video', 'karakter', 'lokasi', 'produk', 'adegan', 'gerak', 'qc', 'gabung'] as const;

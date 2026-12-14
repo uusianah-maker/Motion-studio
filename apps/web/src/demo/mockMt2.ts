@@ -882,7 +882,7 @@ export function createDemoMt2(): Mt2Api {
       const out: Mt2Tugas[] = [];
       for (const v of aktifV(p).filter((q) => !ids || ids.includes(q.variasi_id))) {
         const klip = p.potongan.filter((x) => x.variasi_id === v.variasi_id && x.keputusan === 'setuju' && x.status === 'siap');
-        if (!klip.length) continue;
+        if (!klip.length || klip.some((x) => potonganUsang(x, p.adegan.find((a) => a.variasi_id === x.variasi_id && a.kunci === x.kunci)))) continue; // clips made from an old scene picture are refused, like the server
         let h = p.hasil.find((q) => q.variasi_id === v.variasi_id);
         if (!h) {
           h = { variasi_id: v.variasi_id, status: 'belum', durasi: null, skor_rata: null, ref: null, nama_file: null, alasan: null, dibuat_at: null };

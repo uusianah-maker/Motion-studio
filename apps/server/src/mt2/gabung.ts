@@ -8,7 +8,7 @@ import { ApiError } from '../errors.js';
 import { sendBytes } from '../stream.js';
 import { probeFile } from '../../../../packages/core/dist/storage/probe.js';
 import { bodyJson, pilihanDariBody, sedangJalan, urutItem, wajibInti } from './gerak.js';
-import { type Mt2Deps, type Mt2GambarAdegan, type Mt2Hasil, type Mt2Musik, type Mt2Ref, Mt2MesinError } from './kontrak.js';
+import { type Mt2Deps, type Mt2GambarAdegan, type Mt2Hasil, type Mt2Musik, type Mt2Ref, Mt2MesinError, potonganUsang } from './kontrak.js';
 import { denganBerkasMedia, folderKerja } from './lokal/qc.js';
 import { siapkanZip } from './lokal/zip.js';
 import {
@@ -123,16 +123,25 @@ async function susunRencana(ws: Workspace, projectId: string, variasiIds: string
     }
     const klip: Klip[] = [];
     const kurang: string[] = [];
+    const lama: string[] = [];
     for (const a of scenes) {
       const p = pot.find((x) => x.variasi_id === v && x.kunci === a.kunci);
       const q = qc[sasaranItem(v, a.kunci)];
       const disetujui = !!p && p.status === 'siap' && !!q && q.versi === p.versi && q.keputusan === 'setuju';
       const file = klipPath(ws, projectId, v, a.kunci);
+      if (disetujui && potonganUsang(p!, a)) {
+        // The clip was made from a scene picture that was redone afterwards: it still moves the OLD picture.
+        lama.push(namaAdegan(a.kunci));
+        continue;
+      }
       if (!disetujui || !(await fsp.stat(file).then((s) => s.isFile(), () => false))) kurang.push(namaAdegan(a.kunci));
       else klip.push({ kunci: a.kunci, file, durasi: p!.durasi, skor: q!.qc?.total ?? null, versi: p!.versi });
     }
-    if (kurang.length) {
-      out.push({ ok: false, variasi_id: v, alasan: `Adegan ${kurang.join(', ')} belum punya potongan yang disetujui di Cek mutu` });
+    if (kurang.length || lama.length) {
+      const bagian: string[] = [];
+      if (kurang.length) bagian.push(`Adegan ${kurang.join(', ')} belum punya potongan yang disetujui di Cek mutu`);
+      if (lama.length) bagian.push(`Adegan ${lama.join(', ')} dibuat dari gambar adegan yang sudah diganti. Gerakkan ulang di langkah 6, lalu setujui lagi di Cek mutu`);
+      out.push({ ok: false, variasi_id: v, alasan: bagian.join('. ') });
       continue;
     }
     if (musik.pilihan === 'contoh' && !(await fsp.stat(musikPath(ws, projectId)).then((s) => s.isFile(), () => false))) {

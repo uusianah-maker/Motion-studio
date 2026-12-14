@@ -113,7 +113,7 @@ export function hitungLangkah(
   out.gerak = jalan(v.tugas, 'gerak') ? 'berjalan' : !pot.length ? 'belum' : pot.some((p) => p.status === 'gagal') ? 'gagal' : pot.every((p) => p.status === 'siap') && pot.length >= adegan.length && !klipUsang ? 'selesai' : 'perlu_dicek';
   out.qc = jalan(v.tugas, 'qc') ? 'berjalan' : !pot.some((p) => p.qc) ? 'belum' : pot.every((p) => p.keputusan === 'setuju') && !klipUsang ? 'selesai' : 'perlu_dicek';
   const hasil = v.hasil.filter((h) => ids.has(h.variasi_id) && h.status !== 'belum');
-  const hasilBasi = hasil.some((h) => hasilUsang(h, pot, h.variasi_id));
+  const hasilBasi = hasil.some((h) => hasilUsang(h, pot, h.variasi_id, v.adegan));
   out.gabung = jalan(v.tugas, 'gabung')
     ? 'berjalan'
     : !hasil.length

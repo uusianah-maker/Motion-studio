@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Mt2ItemAdegan, Mt2Potongan } from '../../mt2Api';
 import { DaftarTugas, Kaki, PerkiraanBox, SkorQc, TombolBerkas, VideoBlob } from './pieces';
 import type { Mt2Ctx } from './konteks';
-import { KEPUTUSAN_TEKS, nomorVariasi } from './helpers';
+import { KEPUTUSAN_TEKS, nomorVariasi, potonganUsang } from './helpers';
 
 /** Step 7: scored clips. Nothing is rejected automatically; the team decides (✓ / ↻ / ✎) and it is logged. */
 export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
@@ -83,6 +83,9 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
                   <span className={`mt2Tag ${p.keputusan === 'setuju' ? 'g' : p.keputusan === 'belum' ? 'n' : 'w'}`}>{KEPUTUSAN_TEKS[p.keputusan]}</span>
                 </div>
                 {p.qc ? <SkorQc qc={p.qc} /> : <p className="mt2Meta">Belum dinilai.</p>}
+                {potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)) && (
+                  <p className="mt2Meta mt2Warn">Potongan ini dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6.</p>
+                )}
                 {p.sumber === 'manual' && <p className="mt2Meta">Video ini diganti manual.</p>}
                 {!readOnly && (
                   <div className="row wrap" style={{ marginTop: 8, gap: 4 }}>
