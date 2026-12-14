@@ -265,3 +265,12 @@ describe('ringkasan proses', () => {
     expect(html).toContain('1 dibatalkan');
   });
 });
+
+describe('ringkasGerak: potongan dari gambar adegan lama tidak dihitung selesai', () => {
+  it('dihitung sebagai usang', () => {
+    const p = [{ ...klip('v1', 'a1', 'siap'), adegan_versi: 1 }, klip('v1', 'a2', 'siap')];
+    const adegan = [{ variasi_id: 'v1', kunci: 'a1', gambar: { versi: 2 } }] as never;
+    const r = ringkasGerak(p, ['v1'], adegan);
+    expect(r).toMatchObject({ total: 2, siap: 1, usang: 1, persen: 50 });
+  });
+});

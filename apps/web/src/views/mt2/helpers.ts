@@ -3,6 +3,7 @@
  * Everything the owner reads is everyday Indonesian.
  */
 import { MT2_DURASI_MAX, MT2_DURASI_MIN, MT2_MAKS_VARIASI, MT2_LANGKAH, warnaSkor } from '../../../../../packages/core/dist/storage/mt2.js';
+import { potonganUsang } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { JenisLokasi, Mt2GambarAdegan, Mt2Langkah, Mt2Lokasi, Mt2MesinStatus, Mt2Perkiraan, Mt2Potongan, Mt2StatusLangkah, Mt2Tugas, Mt2Variasi, Mt2VariasiInput } from '../../mt2Api';
 
 export { warnaSkor, MT2_MAKS_VARIASI, MT2_LANGKAH };
@@ -177,16 +178,19 @@ export interface RingkasGerak {
   membuat: number;
   antre: number;
   gagal: number;
+  /** Clips that are done but were made from a scene picture that was redone afterwards: they are not counted as finished. */
+  usang: number;
   persen: number;
 }
-/** Progress of step 6 over the clips of the given (active) variations. */
-export function ringkasGerak(potongan: Mt2Potongan[], variasiIds: string[]): RingkasGerak {
+/** Progress of step 6 over the clips of the given (active) variations. Pass the scene pictures so clips made from an old picture do not count as finished. */
+export function ringkasGerak(potongan: Mt2Potongan[], variasiIds: string[], adegan?: Mt2GambarAdegan[]): RingkasGerak {
   const ids = new Set(variasiIds);
-  const r = { total: 0, siap: 0, membuat: 0, antre: 0, gagal: 0, persen: 0 };
+  const r = { total: 0, siap: 0, membuat: 0, antre: 0, gagal: 0, usang: 0, persen: 0 };
   for (const p of potongan) {
     if (!ids.has(p.variasi_id)) continue;
     r.total++;
-    if (p.status === 'siap') r.siap++;
+    if (p.status === 'siap' && adegan && potonganUsang(p, adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci))) r.usang++;
+    else if (p.status === 'siap') r.siap++;
     else if (p.status === 'membuat') r.membuat++;
     else if (p.status === 'antre') r.antre++;
     else if (p.status === 'gagal') r.gagal++;

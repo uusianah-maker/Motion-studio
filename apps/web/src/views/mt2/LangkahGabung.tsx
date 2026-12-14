@@ -99,7 +99,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
               </p>
               {klipLama.length > 0 && (
                 <p className="mt2Meta mt2Warn">
-                  {klipLama.length} potongan dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6, lalu setujui lagi di langkah 7.
+                  {klipLama.length} potongan dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6 (kalau gambar barunya belum disetujui, setujui dulu di langkah 5), lalu setujui lagi di langkah 7.
                 </p>
               )}
               {usangIni && klipLama.length === 0 && (

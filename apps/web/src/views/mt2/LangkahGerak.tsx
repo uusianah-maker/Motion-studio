@@ -11,19 +11,22 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const pid = ctx.projectId;
   const aktif = proyek.variasi.filter((v) => v.aktif);
   const ids = aktif.map((v) => v.variasi_id);
-  const r = ringkasGerak(proyek.potongan, ids);
+  const r = ringkasGerak(proyek.potongan, ids, proyek.adegan);
   const setuju = proyek.adegan.filter((a) => ids.includes(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap').length;
   const tugas = proyek.tugas.filter((t) => t.jenis === 'gerak');
   const usang = proyek.potongan.filter((p) => ids.includes(p.variasi_id) && potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
   const kunci = `${setuju}:${r.siap}:${r.membuat}:${r.antre}:${r.gagal}:${usang.length}`;
   const order = (k: string): number => Number(/\d+/.exec(k)?.[0] ?? 0);
+  const adeganBaru = (p: { variasi_id: string; kunci: string }) => proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci);
+  const belumSetuju = usang.filter((p) => adeganBaru(p)?.keputusan !== 'setuju' || adeganBaru(p)?.gambar.status !== 'siap');
   return (
     <>
       <h2>6. Gerakkan</h2>
       <p className="lead">Omni Flash 1.2 menggerakkan tiap gambar mengikuti gerakan adegan di video contoh.</p>
       {usang.length > 0 && (
         <div className="notice warn" role="status">
-          Gambar adegan {usang.map((p) => `${nomorVariasi(p.variasi_id)}/${p.kunci}`).join(', ')} dibuat ulang sesudah potongannya jadi, jadi potongan itu masih menggerakkan gambar lama. Setujui gambar barunya di langkah 5 lalu gerakkan lagi di sini.
+          Gambar {usang.map((p) => `${nomorVariasi(p.variasi_id)} adegan ${p.kunci.slice(1).replace(/-/g, '+')}`).join(', ')} dibuat ulang sesudah potongannya jadi, jadi potongan itu masih menggerakkan gambar lama.{' '}
+          {belumSetuju.length > 0 ? 'Setujui gambar barunya di langkah 5 dulu, lalu gerakkan lagi di sini.' : 'Gambar barunya sudah disetujui, gerakkan lagi di sini.'}
         </div>
       )}
       {setuju === 0 && r.total === 0 ? (
@@ -57,6 +60,7 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
             <b>Proses</b>
             <span>
               {r.siap} dari {r.total} selesai
+              {r.usang ? ` · ${r.usang} perlu digerakkan ulang` : ''}
               {r.membuat ? ` · ${r.membuat} sedang dibuat` : ''}
               {r.antre ? ` · ${r.antre} antre` : ''}
               {r.gagal ? ` · ${r.gagal} gagal` : ''}
@@ -74,11 +78,14 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
                   {nomorVariasi(v.variasi_id)}
                 </div>
                 <div className="mt2Tl">
-                  {klip.map((p, i) => (
-                    <span key={p.kunci} className={`mt2Klip ${WARNA_KLIP[p.status] ?? 'antre'}`} title={p.alasan ?? undefined}>
-                      {i + 1} {TANDA_KLIP[p.status] ?? '…'}
-                    </span>
-                  ))}
+                  {klip.map((p, i) => {
+                    const lama = potonganUsang(p, adeganBaru(p));
+                    return (
+                      <span key={p.kunci} className={`mt2Klip ${lama ? 'antre' : (WARNA_KLIP[p.status] ?? 'antre')}`} title={lama ? 'Dibuat dari gambar adegan lama, perlu digerakkan ulang' : (p.alasan ?? undefined)}>
+                        {i + 1} {lama ? '↻' : (TANDA_KLIP[p.status] ?? '…')}
+                      </span>
+                    );
+                  })}
                 </div>
               </div>
             );

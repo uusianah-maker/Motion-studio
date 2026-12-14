@@ -140,7 +140,7 @@ async function susunRencana(ws: Workspace, projectId: string, variasiIds: string
     if (kurang.length || lama.length) {
       const bagian: string[] = [];
       if (kurang.length) bagian.push(`Adegan ${kurang.join(', ')} belum punya potongan yang disetujui di Cek mutu`);
-      if (lama.length) bagian.push(`Adegan ${lama.join(', ')} dibuat dari gambar adegan yang sudah diganti. Gerakkan ulang di langkah 6, lalu setujui lagi di Cek mutu`);
+      if (lama.length) bagian.push(`Adegan ${lama.join(', ')} dibuat dari gambar adegan yang sudah diganti. Gerakkan ulang di langkah 6 (kalau gambar barunya belum disetujui, setujui dulu di langkah 5), lalu setujui lagi di Cek mutu`);
       out.push({ ok: false, variasi_id: v, alasan: bagian.join('. ') });
       continue;
     }

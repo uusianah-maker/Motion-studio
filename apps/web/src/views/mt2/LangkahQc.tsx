@@ -84,7 +84,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
                 </div>
                 {p.qc ? <SkorQc qc={p.qc} /> : <p className="mt2Meta">Belum dinilai.</p>}
                 {potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)) && (
-                  <p className="mt2Meta mt2Warn">Potongan ini dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6.</p>
+                  <p className="mt2Meta mt2Warn">Potongan ini dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6 (kalau gambar barunya belum disetujui, setujui dulu di langkah 5).</p>
                 )}
                 {p.sumber === 'manual' && <p className="mt2Meta">Video ini diganti manual.</p>}
                 {!readOnly && (
