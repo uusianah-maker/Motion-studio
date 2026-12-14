@@ -10,6 +10,7 @@ import { EngineProgress, PlanCard, useEngineJob } from './GenerateView';
 const sec = (n: number | null | undefined) => (typeof n === 'number' ? `${n.toFixed(1).replace('.', ',')} dtk` : '–');
 const TAHAP: Record<OutfitViewData['tahap'], string> = {
   menyiapkan: 'Mesin menyiapkan footage (orang, crop, frame diam, look)',
+  menunggu_gambar: 'Siap. Gambar AI belum dibuat: tekan "Buat gambar"',
   membuat_gambar: 'Membuat gambar AI (satu per satu)',
   merakit: 'Merakit tepat di ketukan',
   siap: 'Siap dicek',
@@ -245,7 +246,7 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
         if (gagal) setError(null);
         gagal = 0;
         setView(r.outfit);
-        if (['menyiapkan', 'membuat_gambar', 'merakit'].includes(r.outfit.tahap)) t = setTimeout(() => void tick(), 2500);
+        if (['menyiapkan', 'menunggu_gambar', 'membuat_gambar', 'merakit'].includes(r.outfit.tahap)) t = setTimeout(() => void tick(), 2500);
       } catch (e) {
         if (stop) return;
         setError(e);
@@ -347,6 +348,17 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
                 <span className="small muted">
                   Gambar: {view.items.filter((i) => i.gambar.status === 'siap').length}/{view.items.length}
                 </span>
+                {view.pola && (
+                  <span className="small muted">
+                    Pola {view.pola.adegan} adegan{view.penutup ? ` · penutup ${view.penutup.jenis === 'brand' ? 'brand' : view.penutup.jenis === 'katalog' ? 'foto katalog' : 'tanpa'}${view.penutup.ketukan ? ` ${view.penutup.ketukan} ketukan` : ''}` : ''}
+                  </span>
+                )}
+                {view.tahap === 'menunggu_gambar' && !readOnly && (
+                  <button className="btn primary small" disabled={busy} onClick={() => void act(async () => { await api.outfitBuatGambar(current.project_id, current.job_id); })}>
+                    Buat gambar ({view.perkiraan_gambar} gambar
+                    {view.perkiraan_biaya?.total !== null && view.perkiraan_biaya?.total !== undefined ? `, perkiraan ${view.perkiraan_biaya.total} ${view.perkiraan_biaya.mata_uang}` : ''})
+                  </button>
+                )}
                 {view.tahap === 'membuat_gambar' && !readOnly && (
                   <button className="btn small" disabled={busy} onClick={() => void act(async () => setView(await api.outfitBerhenti(current.project_id, current.job_id)))}>
                     Hentikan
@@ -376,7 +388,11 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 6 }}>
                       <Gambar api={api} pid={current.project_id} jid={current.job_id} fid={it.footage} jenis="frame" alt={`Sebelum ${it.nama}`} versi="frame" />
-                      {it.gambar.status === 'siap' ? (
+                      {!it.perlu_gambar ? (
+                        <div className="small muted" style={{ gridColumn: '1 / -1', padding: 8, background: '#1112', borderRadius: 8 }}>
+                          Ganti footage saja, tanpa ganti baju (tidak ada gambar AI).
+                        </div>
+                      ) : it.gambar.status === 'siap' ? (
                         view.rakit?.state === 'siap' ? <Gambar api={api} pid={current.project_id} jid={current.job_id} fid={it.footage} jenis="diam" alt={`Sesudah ${it.nama}`} versi={versi(it)} /> : <Gambar api={api} pid={current.project_id} jid={current.job_id} fid={it.footage} jenis="hasil" alt={`Sesudah ${it.nama}`} versi={versi(it)} />
                       ) : (
                         <div className="small muted" style={{ aspectRatio: '9 / 16', display: 'grid', placeItems: 'center', textAlign: 'center', padding: 8, background: '#1112', borderRadius: 8 }}>
@@ -452,7 +468,7 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
                 <span className="muted small">Footage lain tidak dibuat ulang (gambarnya dipakai lagi).</span>
               </div>
             )}
-            {view.rakit?.state === 'siap' && (
+            {view.rakit?.state === 'siap' && (!view.penutup || view.penutup.jenis === 'katalog') && (
               <div style={{ marginTop: 12, maxWidth: 220 }}>
                 <div className="small muted">End card (foto katalog asli)</div>
                 <Gambar api={api} pid={current.project_id} jid={current.job_id} fid="end" jenis="end" alt="End card" versi={view.rakit.job_id} />

@@ -10,6 +10,7 @@ import {
   editTransfer,
   isBatchName,
   isJobId,
+  labelDrafMesin,
   listEngineBatches,
   listProjectIds,
   listEngineJobs,
@@ -429,7 +430,7 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
         const out = await opts.copilot.propose({
           project_id: params.project_id!,
           source: 'engine',
-          prompt: `Draf ${s.mode === 'batch' ? 'Batch Remix' : s.mode === 'beatspot' ? 'Beat Spot' : s.mode === 'outfit' ? 'Beat Spot Ganti Outfit' : 'Generate Otomatis'} ${job}${variant ? ` ${variant}` : ''}`,
+          prompt: `Draf ${await labelDrafMesin(ws, params.project_id!, job, s.mode)} ${job}${variant ? ` ${variant}` : ''}`,
           ops: p.ops,
           rationale: `${hook}${dur}. Disusun mesin; render ditahan sampai disetujui.`,
           warnings,

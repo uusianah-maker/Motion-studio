@@ -629,6 +629,8 @@ export function createDemoApi(): Api {
     outfitUlang: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
     outfitUbah: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
     outfitBerhenti: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
+    outfitBuatGambar: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
+    outfitKlipUrl: () => '',
     outfitImage: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
     saveImageAi: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
     setImageAiKey: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),

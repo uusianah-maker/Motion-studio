@@ -180,6 +180,51 @@ if (mode === 'outfit') {
     process.exit(2);
   }
   const footage = job.sumber.filter((s) => s.kunci !== o.sound);
+  if (o.tahap === 'siapkan' && o.pola) {
+    // §33.3-33.6 mode pola (tiruan): item = adegan, footage dipakai ulang, kunci, penutup, posisi logo.
+    const kat = JSON.parse(fs.readFileSync(path.join(jobDir, job.katalog), 'utf8'));
+    const pola = JSON.parse(fs.readFileSync(path.join(jobDir, o.pola), 'utf8'));
+    const lis = (jenis) => kat.produk.filter((p) => p.jenis === jenis).flatMap((p) => p.warna.map((w) => ({ id: `${p.id}/${w.id}`, produk: p.id, nama_produk: p.nama, jenis, warna: w.nama, path: w.path })));
+    const atas = lis('atasan');
+    const bawah = lis('bawahan');
+    const kunci = o.kunci ?? [];
+    const urutLogo = { kiri_tengah_kanan: ['kiri', 'tengah', 'kanan'], kiri_kanan: ['kiri', 'kanan'], tetap_kanan: ['kanan'] }[o.logo_pola ?? 'kiri_tengah_kanan'];
+    const items = pola.adegan.map((a, i) => {
+      const ad = o.adegan.find((x) => x.id === a.id);
+      const s = footage.find((f) => f.kunci === `$sumber:${ad.footage}`);
+      const perlu = a.diam_ketukan >= 1;
+      const pick = (list, k) => (o.look?.[a.id]?.[k] !== undefined ? list.find((x) => x.id === o.look[a.id][k]) ?? null : list[i % Math.max(list.length, 1)] ?? null);
+      const look = { atasan: pick(atas, 'atasan'), bawahan: pick(bawah, 'bawahan'), dipilih: o.look?.[a.id] ? 'tim' : 'otomatis' };
+      fs.copyFileSync(s.path, path.join(od, `${a.id}_jalan.mp4`));
+      if (perlu) {
+        fs.writeFileSync(path.join(od, `${a.id}_frame.png`), PNG);
+        fs.writeFileSync(path.join(od, `${a.id}_api.png`), PNG);
+      }
+      const acuan = [look.atasan?.path, look.bawahan?.path].filter(Boolean);
+      return { footage: a.id, adegan: a.id, sumber_footage: ad.footage, nama: path.basename(s.path), diam_ketukan: a.diam_ketukan, terkunci: kunci.includes(a.id), perlu_gambar: perlu, logo_posisi: urutLogo ? urutLogo[i % urutLogo.length] : null, jalan: { ketukan: a.jalan_ketukan, mulai: 0, detik: a.jalan_ketukan * 0.5, orang: 1, kotak: { x: 0.4, y: 0.3, w: 0.2, h: 0.45 }, deteksi: true }, target: perlu ? (o.target?.[a.id] ?? 'utama') : null, look: perlu ? look : null, prompt: perlu ? `EDIT image 1. Change ONLY the clothes: ${look.atasan?.warna ?? '-'} + ${look.bawahan?.warna ?? '-'}` : null, api: perlu ? { gambar: `outfit/${a.id}_api.png`, ukuran: '1024x1536', pad_kiri: 100, lebar_pad: 1280 } : null, acuan_katalog: perlu ? acuan : [], klip: `outfit/${a.id}_jalan.mp4`, frame: perlu ? `outfit/${a.id}_frame.png` : null, hasil: perlu ? `outfit/${a.id}_hasil.png` : null };
+    });
+    const potongan = [];
+    let b = 0;
+    for (const it of items) {
+      potongan.push({ footage: it.footage, adegan: it.footage, jenis: 'jalan', ketukan_awal: b, ketukan_akhir: b + it.jalan.ketukan, start_ms: b * 500, duration_ms: it.jalan.ketukan * 500 });
+      b += it.jalan.ketukan;
+      if (it.diam_ketukan > 0) {
+        potongan.push({ footage: it.footage, adegan: it.footage, jenis: 'diam', ketukan_awal: b, ketukan_akhir: b + it.diam_ketukan, start_ms: b * 500, duration_ms: it.diam_ketukan * 500 });
+        b += it.diam_ketukan;
+      }
+    }
+    const pen = o.penutup ?? 'brand';
+    if (pen !== 'tanpa') {
+      const n = pen === 'brand' ? 2 : 4;
+      potongan.push({ footage: null, adegan: null, jenis: pen === 'brand' ? 'penutup' : 'end', ketukan_awal: b, ketukan_akhir: b + n, start_ms: b * 500, duration_ms: n * 500 });
+      b += n;
+      if (pen === 'brand') fs.copyFileSync(footage[0].path, path.join(od, 'penutup.mp4'));
+    }
+    fs.writeFileSync(path.join(out, 'outfit.json'), JSON.stringify({ schema: 'beatspot-outfit/1', mode: 'pola', tahap: 'siapkan', status: 'menunggu_gambar', job_id: job.job_id, bpm: 120, sound: o.sound, sound_mulai_detik: 0.5, durasi: b * 0.5, teks_atas: o.teks_atas ?? null, potongan, items, pola: { asal: pola.asal, bpm_pola: pola.bpm, adegan: items.length, ketukan_mulai: pola.ketukan_mulai }, penutup: { jenis: pen === 'tanpa' ? 'tanpa' : pen, aset: null, ketukan: pen === 'tanpa' ? 0 : pen === 'brand' ? 2 : 4, detik_file: 1.37, faktor: 1, dipangkas_ketukan: 0 }, logo: { pola: o.logo_pola ?? 'kiri_tengah_kanan', posisi: items.map((x) => x.logo_posisi) }, peringatan: [] }));
+    fs.writeFileSync(path.join(out, 'rencana.json'), JSON.stringify({ schema: 'engine-rencana/1', status: 'siap' }));
+    say('selesai', 100, `${items.length} adegan`);
+    process.exit(0);
+  }
   if (o.tahap === 'siapkan') {
     const kat = JSON.parse(fs.readFileSync(path.join(jobDir, job.katalog), 'utf8'));
     const item = (jenis) => kat.produk.filter((p) => p.jenis === jenis).flatMap((p) => p.warna.map((w) => ({ id: `${p.id}/${w.id}`, produk: p.id, nama_produk: p.nama, jenis, warna: w.nama, path: w.path })));
@@ -206,6 +251,12 @@ if (mode === 'outfit') {
   const ops = [{ op: 'set_canvas', ratio: '9:16' }];
   const items = [];
   for (const it of s.items) {
+    if (it.perlu_gambar === false) {
+      fs.copyFileSync(path.join(o.siapkan, 'out', it.klip), path.join(od, `${it.footage}_jalan.mp4`));
+      aset.push({ kunci: `$outfit:${it.footage}_jalan`, path: `out/outfit/${it.footage}_jalan.mp4` });
+      items.push({ ...it, qc: null });
+      continue;
+    }
     const h = path.join(o.siapkan, 'out', it.hasil);
     if (!fs.existsSync(h)) {
       fs.writeFileSync(path.join(out, 'rencana.json'), JSON.stringify({ schema: 'engine-rencana/1', status: 'ditolak', alasan: `gambar AI untuk ${it.nama} belum ada` }));
@@ -219,10 +270,26 @@ if (mode === 'outfit') {
     aset.push({ kunci: `$outfit:${it.footage}_jalan`, path: `out/outfit/${it.footage}_jalan.mp4` }, { kunci: `$outfit:${it.footage}_diam`, path: `out/outfit/${it.footage}_diam.mp4` });
     items.push({ ...it, qc: { lulus: true, cek: [{ cek: 'latar_tetap', lulus: true, ket: 'korelasi 1.00' }] } });
   }
-  fs.writeFileSync(path.join(od, 'end_card.png'), Buffer.concat([PNG, Buffer.from(`end-${job.job_id}`)]));
-  fs.copyFileSync(path.join(o.siapkan, 'out', s.items[0].klip), path.join(od, 'end_card.mp4'));
-  aset.push({ kunci: '$outfit:end_card', path: 'out/outfit/end_card.mp4' });
-  for (const p of s.potongan) ops.push({ op: 'add_clip', track_kind: 'video', media: p.jenis === 'end' ? '$outfit:end_card' : `$outfit:${p.footage}_${p.jenis === 'jalan' ? 'jalan' : 'diam'}`, start_ms: p.start_ms, duration_ms: p.duration_ms, in_ms: 0, ...(p.jenis === 'jalan' ? { volume: 0 } : {}) });
+  if (s.mode === 'pola' && s.penutup?.jenis === 'brand') {
+    fs.copyFileSync(path.join(o.siapkan, 'out', 'outfit', 'penutup.mp4'), path.join(od, 'penutup.mp4'));
+    aset.push({ kunci: '$outfit:penutup', path: 'out/outfit/penutup.mp4' });
+  } else {
+    fs.writeFileSync(path.join(od, 'end_card.png'), Buffer.concat([PNG, Buffer.from(`end-${job.job_id}`)]));
+    fs.copyFileSync(path.join(o.siapkan, 'out', s.items[0].klip), path.join(od, 'end_card.mp4'));
+    aset.push({ kunci: '$outfit:end_card', path: 'out/outfit/end_card.mp4' });
+  }
+  const mediaPotongan = (p) => (p.jenis === 'penutup' ? '$outfit:penutup' : p.jenis === 'end' ? '$outfit:end_card' : `$outfit:${p.footage}_${p.jenis === 'jalan' ? 'jalan' : 'diam'}`);
+  for (const p of s.potongan) ops.push({ op: 'add_clip', track_kind: 'video', media: mediaPotongan(p), start_ms: p.start_ms, duration_ms: p.duration_ms, in_ms: 0, ...(p.jenis === 'jalan' ? { volume: 0 } : {}) });
+  const adaLogo = (() => { try { return Boolean(JSON.parse(fs.readFileSync(path.join(jobDir, 'brand_kit.json'), 'utf8')).visual?.logo); } catch { return false; } })();
+  if (s.mode === 'pola' && s.logo?.pola !== 'mati' && adaLogo) {
+    // Satu klip logo per adegan (tiruan; mesin asli menggabungkan posisi yang sama berurutan).
+    for (const it of s.items) {
+      const aw = s.potongan.find((p) => p.adegan === it.footage && p.jenis === 'jalan');
+      const dm = s.potongan.find((p) => p.adegan === it.footage && p.jenis === 'diam');
+      const akhir = (dm ?? aw).start_ms + (dm ?? aw).duration_ms;
+      ops.push({ op: 'add_clip', track_kind: 'overlay', media: '$logo', start_ms: aw.start_ms, duration_ms: akhir - aw.start_ms, overlay: { pos: it.logo_posisi === 'kanan' ? 'tr' : 'tl', skala: 18, opasitas: 1, layer: 900 } });
+    }
+  }
   const total = s.potongan.at(-1).start_ms + s.potongan.at(-1).duration_ms;
   // Like the real engine: the music clip never runs past the sound file (test sound: 8 s).
   ops.push({ op: 'add_clip', track_kind: 'music', media: s.sound, start_ms: 0, duration_ms: Math.min(total, 8000 - 500 - 34), in_ms: 500, volume: 1 });

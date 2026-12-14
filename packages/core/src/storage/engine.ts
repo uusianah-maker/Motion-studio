@@ -24,6 +24,7 @@ import { OVERLAY_DEFAULT, type Overlay, validateOverlay } from './overlay.js';
 import { localDate } from './brandGuard.js';
 import { createLease, releaseLease, setLeaseStatus } from './deps.js';
 import { StorageError } from './errors.js';
+import { POLA_LIMITS, type Pola, validatePola } from './pola.js';
 import { isSafeId } from './ids.js';
 import { isInside } from './paths.js';
 import { lowerPriority } from './priority.js';
@@ -561,20 +562,69 @@ export interface OutfitSettings {
   seed: number;
   /** Tahap rakit: the siapkan job of the same project whose pictures are assembled. */
   siapkan_job?: string;
+  /**
+   * §33.3 mode pola: `pola` = berkas pola di folder job (`pola.json`); `pola_data` = isinya, HANYA dibuat server
+   * (dari `pola_dari`), ditulis ke `pola.json`, tidak masuk `outfit` di job.json dan tidak pernah dari browser.
+   */
+  pola?: 'pola.json';
+  pola_data?: Pola;
+  /** Mode pola: footage per adegan (satu footage boleh dipakai beberapa adegan). `look`/`target`/`kunci` memakai id adegan. */
+  adegan?: { id: string; footage: string }[];
+  /** Mode pola: id adegan yang produknya dikunci tim (wajib punya look atasan dan bawahan tertulis). */
+  kunci?: string[];
+  logo_pola?: LogoPola;
+  penutup?: PenutupPola;
+  /** Hanya app: `false` = gambar AI belum dibuat sampai tim menekan "Buat gambar" (tidak ditulis ke job.json). */
+  mulai_gambar?: boolean;
 }
 export const OUTFIT_MAKS_FOOTAGE = 5;
+/** §33.4: batas footage mode pola (batas 5 hanya untuk mode lama). */
+export const OUTFIT_MAKS_FOOTAGE_POLA = 15;
+export const LOGO_POLA = ['kiri_tengah_kanan', 'kiri_kanan', 'tetap_kanan', 'mati'] as const;
+export type LogoPola = (typeof LOGO_POLA)[number];
+export const PENUTUP_POLA = ['brand', 'katalog', 'tanpa'] as const;
+export type PenutupPola = (typeof PENUTUP_POLA)[number];
+const ADEGAN_ID = /^a\d{1,2}$/;
 const KATALOG_KEY = /^[a-z0-9][a-z0-9_-]{0,39}\/[a-z0-9][a-z0-9_-]{0,39}$/;
 
 export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettings {
   const o = (x ?? {}) as Record<string, unknown>;
   if (typeof x !== 'object' || x === null || Array.isArray(x)) bad('outfit harus objek');
-  const extra = Object.keys(o).filter((k) => !['tahap', 'sound', 'model_sendiri', 'teks_atas', 'judul_akhir', 'sub_akhir', 'look', 'target', 'seed', 'siapkan_job'].includes(k));
+  const extra = Object.keys(o).filter((k) => !['tahap', 'sound', 'model_sendiri', 'teks_atas', 'judul_akhir', 'sub_akhir', 'look', 'target', 'seed', 'siapkan_job', 'pola', 'pola_data', 'adegan', 'kunci', 'logo_pola', 'penutup', 'mulai_gambar'].includes(k));
   if (extra.length) bad(`outfit: field tidak dikenal ${extra.join(', ')}`);
+  const modePola = o.adegan !== undefined || o.pola !== undefined || o.pola_data !== undefined;
+  if (!modePola) {
+    const pakai = ['kunci', 'logo_pola', 'penutup', 'mulai_gambar'].filter((k) => o[k] !== undefined);
+    if (pakai.length) bad(`outfit.${pakai[0]} hanya untuk Ganti Outfit ikut pola`);
+  }
   const tahap = o.tahap === undefined ? 'siapkan' : o.tahap === 'siapkan' || o.tahap === 'rakit' ? o.tahap : bad('outfit.tahap harus siapkan | rakit');
   if (typeof o.sound !== 'string' || !keys.includes(o.sound)) bad('Sound template wajib dipilih');
   if (o.model_sendiri !== true) bad('AI ganti pakaian hanya untuk footage model/kreator sendiri: centang "model sendiri"');
   const opt = (v: unknown, what: string, max: number) => (v === undefined || v === null || v === '' ? null : str(v, what, max) || null);
-  const fids = new Set(keys.filter((k) => k !== o.sound).map((k) => k.slice(8)));
+  const sumberIds = new Set(keys.filter((k) => k !== o.sound).map((k) => k.slice(8)));
+  let adegan: { id: string; footage: string }[] | undefined;
+  if (modePola) {
+    if (o.pola !== undefined && o.pola !== 'pola.json') bad('outfit.pola harus "pola.json"');
+    if (o.pola === undefined && o.pola_data === undefined) bad('outfit.adegan butuh pola (pola_dari)');
+    if (!Array.isArray(o.adegan) || o.adegan.length < 1 || o.adegan.length > POLA_LIMITS.adegan) bad(`outfit.adegan harus 1–${POLA_LIMITS.adegan} adegan`);
+    const seen = new Set<string>();
+    adegan = (o.adegan as unknown[]).map((a, i) => {
+      const ao = (a ?? {}) as Record<string, unknown>;
+      if (typeof a !== 'object' || a === null || Array.isArray(a) || Object.keys(ao).some((k) => k !== 'id' && k !== 'footage')) bad(`outfit.adegan[${i}] harus { id, footage }`);
+      if (typeof ao.id !== 'string' || !ADEGAN_ID.test(ao.id) || seen.has(ao.id)) bad(`outfit.adegan[${i}].id tidak sah atau kembar`);
+      seen.add(ao.id as string);
+      if (typeof ao.footage !== 'string' || !sumberIds.has(ao.footage)) bad(`Adegan ${i + 1}: footage ${String(ao.footage)} tidak ada di sumber`);
+      return { id: ao.id as string, footage: ao.footage as string };
+    });
+    if (o.pola_data !== undefined) {
+      const pd = validatePola(o.pola_data, 'outfit.pola_data');
+      if (pd.adegan.length !== adegan.length || pd.adegan.some((a, i) => a.id !== adegan![i]!.id)) bad('outfit.adegan harus sama dengan adegan pola (jumlah dan id)');
+    }
+    const dipakai = new Set(adegan.map((a) => a.footage));
+    const nganggur = [...sumberIds].filter((f) => !dipakai.has(f));
+    if (nganggur.length) bad(`Footage ${nganggur[0]} tidak dipakai di adegan manapun: pilih footage untuk tiap adegan atau buang file-nya`);
+  }
+  const fids = modePola ? new Set(adegan!.map((a) => a.id)) : sumberIds;
   function per<T>(v: unknown, what: string, one: (x: unknown, fid: string) => T): Record<string, T> {
     if (v === undefined) return {};
     if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(`outfit.${what} harus objek per footage`);
@@ -597,7 +647,38 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
   const target = per(o.target, 'target', (v, fid) => (v === 'utama' || v === 'semua' ? v : bad(`outfit.target.${fid} harus utama | semua`)));
   const seed = o.seed === undefined ? 1 : Number.isInteger(o.seed) && (o.seed as number) >= 0 && (o.seed as number) < 2 ** 31 ? (o.seed as number) : bad('outfit.seed harus bilangan bulat ≥ 0');
   const siapkan_job = tahap === 'rakit' ? (isJobId(o.siapkan_job) ? (o.siapkan_job as string) : bad('outfit.siapkan_job wajib untuk tahap rakit')) : undefined;
-  return { tahap, sound: o.sound as string, model_sendiri: true, teks_atas: opt(o.teks_atas, 'teks_atas', 120), judul_akhir: opt(o.judul_akhir, 'judul_akhir', 60), sub_akhir: opt(o.sub_akhir, 'sub_akhir', 90), look, target, seed, ...(siapkan_job ? { siapkan_job } : {}) };
+  let kunci: string[] | undefined;
+  let logo_pola: LogoPola | undefined;
+  let penutup: PenutupPola | undefined;
+  let mulai_gambar: boolean | undefined;
+  if (modePola) {
+    if (o.kunci !== undefined) {
+      if (!Array.isArray(o.kunci) || o.kunci.some((k) => typeof k !== 'string' || !fids.has(k)) || new Set(o.kunci).size !== o.kunci.length) bad('outfit.kunci harus daftar id adegan yang ada, tanpa kembar');
+      kunci = (o.kunci as string[]).slice();
+      for (const k of kunci) {
+        const lk = look[k] as Record<string, unknown> | undefined;
+        if (!lk || !('atasan' in lk) || !('bawahan' in lk) || (lk.atasan === null && lk.bawahan === null)) bad(`Adegan ${k} dikunci: pilih atasan dan bawahannya dulu (isi tanpa bila memang tanpa)`);
+        const pa = o.pola_data !== undefined ? (o.pola_data as Pola).adegan.find((a) => a.id === k) : undefined;
+        if (pa && pa.diam_ketukan < 1) bad(`Adegan ${k} tidak ganti baju (diam 0 ketukan): tidak bisa dikunci`);
+      }
+    }
+    if (o.logo_pola !== undefined) logo_pola = (LOGO_POLA as readonly unknown[]).includes(o.logo_pola) ? (o.logo_pola as LogoPola) : bad(`outfit.logo_pola harus salah satu dari ${LOGO_POLA.join(', ')}`);
+    if (o.penutup !== undefined) penutup = (PENUTUP_POLA as readonly unknown[]).includes(o.penutup) ? (o.penutup as PenutupPola) : bad('outfit.penutup harus brand | katalog | tanpa');
+    if (o.mulai_gambar !== undefined) mulai_gambar = typeof o.mulai_gambar === 'boolean' ? o.mulai_gambar : bad('outfit.mulai_gambar harus true atau false');
+  }
+  return {
+    tahap,
+    sound: o.sound as string,
+    model_sendiri: true,
+    teks_atas: opt(o.teks_atas, 'teks_atas', 120),
+    judul_akhir: opt(o.judul_akhir, 'judul_akhir', 60),
+    sub_akhir: opt(o.sub_akhir, 'sub_akhir', 90),
+    look,
+    target,
+    seed,
+    ...(siapkan_job ? { siapkan_job } : {}),
+    ...(modePola ? { pola: 'pola.json' as const, adegan: adegan!, ...(o.pola_data !== undefined ? { pola_data: validatePola(o.pola_data, 'outfit.pola_data') } : {}), ...(kunci ? { kunci } : {}), ...(logo_pola ? { logo_pola } : {}), ...(penutup ? { penutup } : {}), ...(mulai_gambar !== undefined ? { mulai_gambar } : {}) } : {}),
+  };
 }
 
 /** `engine outfit` (contract §29): 1–5 footage of the brand's own model + the template sound. */
@@ -605,7 +686,10 @@ function validateOutfitJob(o: Record<string, unknown>): EngineJobInput {
   const extra = Object.keys(o).filter((k) => !['project_id', 'mode', 'sources', 'outfit'].includes(k));
   if (extra.length) bad(`field tidak dikenal: ${extra.join(', ')}`);
   if (!isSafeId(o.project_id)) bad('project_id tidak valid');
-  if (!Array.isArray(o.sources) || o.sources.length < 2 || o.sources.length > OUTFIT_MAKS_FOOTAGE + 1) bad(`Ganti Outfit butuh 1–${OUTFIT_MAKS_FOOTAGE} footage + 1 sound template`);
+  const ofo = (o.outfit ?? {}) as Record<string, unknown>;
+  const modePola = typeof ofo === 'object' && ofo !== null && (ofo.adegan !== undefined || ofo.pola !== undefined || ofo.pola_data !== undefined);
+  const maks = modePola ? OUTFIT_MAKS_FOOTAGE_POLA : OUTFIT_MAKS_FOOTAGE;
+  if (!Array.isArray(o.sources) || o.sources.length < 2 || o.sources.length > maks + 1) bad(`Ganti Outfit butuh 1–${maks} footage + 1 sound template`);
   const sources = (o.sources as unknown[]).map((s, i) => {
     const so = (s ?? {}) as Record<string, unknown>;
     const r = (so.ref ?? {}) as Record<string, unknown>;
@@ -805,6 +889,8 @@ export async function prepareEngineJob(ws: Workspace, input: EngineJobInput, opt
     // §29 tahap rakit: the siapkan job (same project, finished) whose pictures are assembled.
     const outfitSiapkan = input.outfit?.tahap === 'rakit' ? await outfitSiapkanDir(ws, input.project_id, input.outfit.siapkan_job!) : null;
     if (input.outfit?.tahap === 'siapkan') await writeJsonAtomic(path.join(jdir, 'katalog.json'), await katalogUntukMesin(ws, kit.brand_id, (r) => localPath(ws, r)));
+    // §33.3: pola yang sudah diperiksa server (bukan angka dari browser) ditulis sebagai pola.json di folder job.
+    if (input.outfit?.pola_data) await writeJsonAtomic(path.join(jdir, 'pola.json'), input.outfit.pola_data);
     const brandExport = await exportBrandKit(ws, kit.brand_id, { paths: true });
     await addLearnedKamus(ws, kit, brandExport);
     const penutupRefs: Record<string, MediaRef> = {};
@@ -833,7 +919,7 @@ export async function prepareEngineJob(ws: Workspace, input: EngineJobInput, opt
       ...(input.outfit
         ? {
             ...(input.outfit.tahap === 'siapkan' ? { katalog: 'katalog.json' } : {}),
-            outfit: { ...Object.fromEntries(Object.entries(input.outfit).filter(([k]) => k !== 'siapkan_job')), ...(outfitSiapkan ? { siapkan: outfitSiapkan.replace(/\\/g, '/') } : {}) },
+            outfit: { ...Object.fromEntries(Object.entries(input.outfit).filter(([k]) => k !== 'siapkan_job' && k !== 'pola_data' && k !== 'mulai_gambar')), ...(outfitSiapkan ? { siapkan: outfitSiapkan.replace(/\\/g, '/') } : {}) },
           }
         : {}),
       ...(input.beatspot ? { beatspot: Object.fromEntries(Object.entries(input.beatspot).filter(([k, v]) => !((k === 'ketukan_per_potong' && v === 'auto') || (k === 'bpm' && v === null)))) } : {}),
@@ -1224,7 +1310,10 @@ export async function loadEnginePlan(ws: Workspace, cfg: EngineConfig | null, pr
   const ovFile = await readJson<{ overlay?: unknown }>(path.join(jdir, 'overlay.json'));
   const chosen = ovFile?.overlay !== undefined ? jobOverlayOps(validateJobOverlays(ovFile.overlay), draftEnd(ops as Record<string, unknown>[])) : [];
   const withChosen = [...(ops as Record<string, unknown>[]), ...chosen];
-  const auto = autoLogoOp(await readBrandFor(ws, project?.brand_id), withChosen);
+  // §33.6: Ganti Outfit ikut pola mengatur logonya sendiri (pindah tiap adegan); "mati" = tanpa logo sama sekali.
+  const jobDoc = await readJson<{ mode?: string; outfit?: { logo_pola?: string } }>(path.join(jdir, 'job.json'));
+  const logoDiatur = jobDoc?.mode === 'outfit' && jobDoc.outfit?.logo_pola === 'mati';
+  const auto = logoDiatur ? null : autoLogoOp(await readBrandFor(ws, project?.brand_id), withChosen);
   return { ops: auto ? [...withChosen, auto] : withChosen, rencana, qc, imported };
 }
 

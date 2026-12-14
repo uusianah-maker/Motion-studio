@@ -82,6 +82,11 @@ export {
   validateOutfitSettings,
   outfitSiapkanDir,
   OUTFIT_MAKS_FOOTAGE,
+  OUTFIT_MAKS_FOOTAGE_POLA,
+  LOGO_POLA,
+  PENUTUP_POLA,
+  type LogoPola,
+  type PenutupPola,
   engineJobDir,
   AUDIO_PILIHAN,
   type AudioPilihan,
@@ -185,7 +190,8 @@ export { KATALOG_JENIS, KATALOG_LIMITS, type Katalog, type KatalogJenis, type Ka
 export { type AdeganTampil, POLA_ASAL, POLA_LAMA_444, POLA_LIMITS, type Pola, type PolaAdegan, type PolaAsal, type PolaSemu, type PolaUbah, type Tanda, adaUbah, polaDariBaca, polaDetik, polaKetukan, polaKeTanda, polaTampil, terapkanUbah, validatePola, validateUbah } from './storage/pola.js';
 export { POLA_SIMPAN_LIMITS, type PolaDaftarItem, type PolaSimpanFile, type PolaTersimpan, type SimpanInput, bacaPolaTersimpan, daftarPola, hapusPolaTersimpan, jadikanMediaBersama, readPolaSimpan, simpanPola, ubahPolaTersimpan } from './storage/polaSimpan.js';
 export { type PolaDariJob, polaDariJob } from './storage/polaJob.js';
-export { type GambarStatus, type OutfitAppState, type OutfitItem, type OutfitView, ULANG_MAKS, isOutfitSiapkan, outfitChangeInput, outfitFingerprint, outfitRakitInput, outfitRequest, readOutfitImage, readOutfitState, readOutfitView, readSiapkanDoc, updateOutfitState } from './storage/outfit.js';
+export { type PolaDari, type PolaUntukOutfit, polaUntukOutfit, validatePolaDari } from './storage/outfitPola.js';
+export { type GambarStatus, type OutfitAppState, type OutfitItem, type OutfitView, ULANG_MAKS, isOutfitSiapkan, labelDrafMesin, outfitChangeInput, type OutfitChange, outfitSama, outfitFingerprint, outfitRakitInput, outfitRequest, readOutfitImage, readOutfitState, readOutfitView, readSiapkanDoc, updateOutfitState } from './storage/outfit.js';
 export { type BeatspotCandidate, type BeatspotCut, type BeatspotView, readBeatspotView, rerunBeatspot } from './storage/beatspot.js';
 export { type BackupLocation, listBackupLocations, registerBackupLocation, verifyBackupLocation } from './storage/backup.js';
 export { PRESET_JENIS, examplePresets } from './storage/brand.js';

@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -14,6 +15,9 @@ import {
   outfitChangeInput,
   outfitFingerprint,
   outfitRakitInput,
+  outfitSama,
+  polaUntukOutfit,
+  validatePolaDari,
   outfitRequest,
   prepareEngineJob,
   readEngineStatus,
@@ -215,9 +219,20 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     const st = await readOutfitState(ws, p, j);
     if (st.berhenti) return;
     const jdir = engineJobDir(ws, p, j);
+    const mulai = st.mulai_gambar !== false;
     for (const it of doc.items) {
       const g = st.gambar[it.footage];
-      const ada = await fsp.stat(path.join(jdir, 'out', it.hasil)).then(() => true, () => false);
+      // §33.4: ganti footage tanpa ganti baju tidak butuh gambar: langsung dianggap siap.
+      if (it.perlu_gambar === false) {
+        if (g?.status !== 'siap') {
+          await updateOutfitState(ws, p, j, (x) => {
+            x.gambar[it.footage] = { status: 'siap', ulang: 0, alasan: null, model: null, at: now(), dipakai_ulang: false };
+          });
+        }
+        continue;
+      }
+      if (!mulai) continue; // gambar menunggu tim menekan "Buat gambar"
+      const ada = await fsp.stat(path.join(jdir, 'out', it.hasil!)).then(() => true, () => false);
       if (g?.status === 'siap' && ada) continue;
       if (g?.status === 'gagal') continue; // the team decides (Ulang) — no silent retries that cost money
       if (g?.status === 'membuat' && queued(p, j, it.footage)) continue;
@@ -228,9 +243,9 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const li = lama?.items.find((x) => x.footage === it.footage);
         const fpBaru = await outfitFingerprint(ws, p, j, it.footage);
         const fpLama = li ? await outfitFingerprint(ws, p, st.salin_dari, it.footage) : null;
-        const fileLama = li ? path.join(engineJobDir(ws, p, st.salin_dari), 'out', li.hasil) : null;
+        const fileLama = li?.hasil ? path.join(engineJobDir(ws, p, st.salin_dari), 'out', li.hasil) : null;
         if (fpBaru && fpBaru === fpLama && fileLama && (await fsp.stat(fileLama).then(() => true, () => false))) {
-          await fsp.copyFile(fileLama, path.join(jdir, 'out', it.hasil));
+          await fsp.copyFile(fileLama, path.join(jdir, 'out', it.hasil!));
           const lst = await readOutfitState(ws, p, st.salin_dari);
           await updateOutfitState(ws, p, j, (x) => {
             x.gambar[it.footage] = { status: 'siap', ulang: lst.gambar[it.footage]?.ulang ?? 0, alasan: null, model: lst.gambar[it.footage]?.model ?? null, at: now(), dipakai_ulang: true };
@@ -252,6 +267,41 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     void (async () => {
       if (await isOutfitSiapkan(ws, s.project_id, s.job_id)) await ensure(s.project_id, s.job_id);
     })().catch((e: unknown) => deps.onError?.(e));
+  };
+
+  /**
+   * §33.4: `pola_dari` → pola.json oleh SERVER. Angka pola dari browser ditolak. Sound = video contoh pola
+   * kalau browser tidak mengirim sendiri.
+   */
+  const bentukPola = async (projectId: string, sourcesIn: unknown, outfitIn: unknown) => {
+    if (outfitIn === undefined) return { sources: sourcesIn, outfit: { tahap: 'siapkan' } };
+    if (typeof outfitIn !== 'object' || outfitIn === null || Array.isArray(outfitIn)) throw new ApiError(400, 'BAD_REQUEST', 'outfit harus objek');
+    const { pola_dari, ...rest } = outfitIn as Record<string, unknown>;
+    for (const k of ['pola', 'pola_data', 'tahap'] as const) {
+      if (k in rest && k !== 'tahap') throw new ApiError(400, 'BAD_REQUEST', 'Angka pola tidak diterima dari browser: kirim pola_dari (job_id atau tersimpan)');
+    }
+    const outfit: Record<string, unknown> = { ...rest, tahap: 'siapkan' };
+    if (pola_dari === undefined) return { sources: sourcesIn, outfit };
+    const dari = validatePolaDari(pola_dari);
+    const pu = await polaUntukOutfit(ws, projectId, dari);
+    outfit.pola_data = pu.pola;
+    const sources = Array.isArray(sourcesIn) ? [...sourcesIn] : [];
+    if (typeof outfit.sound !== 'string') {
+      const sama = sources.find((s) => (s as { ref?: { version_id?: unknown } } | null)?.ref?.version_id === pu.sound.version_id) as { kunci?: unknown } | undefined;
+      if (sama && typeof sama.kunci === 'string') outfit.sound = sama.kunci;
+      else {
+        if (sources.some((s) => (s as { kunci?: unknown } | null)?.kunci === '$sumber:sound')) throw new ApiError(400, 'BAD_REQUEST', 'Kunci $sumber:sound sudah dipakai: sebut sound lewat outfit.sound');
+        sources.push({ kunci: '$sumber:sound', ref: pu.sound });
+        outfit.sound = '$sumber:sound';
+      }
+    }
+    return { sources, outfit };
+  };
+
+  /** Perkiraan biaya gambar AI: jumlah gambar × harga per gambar (null bila harga belum diisi). */
+  const perkiraanBiaya = async (jumlah: number) => {
+    const u = await usage();
+    return { jumlah_gambar: jumlah, harga_per_gambar: u.harga_per_gambar, total: u.harga_per_gambar === null ? null : Math.round(u.harga_per_gambar * jumlah * 100) / 100, mata_uang: u.mata_uang, batas: u.batas, terpakai: u.biaya };
   };
 
   const needSiapkan = async (p: string, j: string) => {
@@ -289,9 +339,21 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin');
         const body = await readJsonBody(req);
         onlyKeys(body, ['sources', 'outfit']);
-        const input = validateEngineJob({ mode: 'outfit', project_id: params.project_id, sources: body.sources, outfit: { ...((body.outfit as object) ?? {}), tahap: 'siapkan' } });
-        if (!deps.imageAi.raw().sealed_key) throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → AI gambar)');
-        const job = await deps.engine.enqueue(input.project_id, () => prepareEngineJob(ws, input));
+        const { sources, outfit } = await bentukPola(params.project_id!, body.sources, body.outfit);
+        const input = validateEngineJob({ mode: 'outfit', project_id: params.project_id, sources, outfit });
+        const tahan = input.outfit?.mulai_gambar === false;
+        // Gambar belum dimulai (langkah 3): kunci AI baru dicek di "Buat gambar".
+        if (!tahan && !deps.imageAi.raw().sealed_key) throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → AI gambar)');
+        const job = await deps.engine.enqueue(input.project_id, () =>
+          prepareEngineJob(ws, input).then(async (s) => {
+            if (tahan) {
+              await updateOutfitState(ws, input.project_id, s.job_id, (x) => {
+                x.mulai_gambar = false;
+              });
+            }
+            return s;
+          }),
+        );
         return { job };
       },
     },
@@ -304,7 +366,8 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         await needSiapkan(p, j);
         const s = await readEngineStatus(ws, p, j);
         if (s.state === 'siap') await ensure(p, j).catch((e: unknown) => deps.onError?.(e));
-        return { outfit: await readOutfitView(ws, p, j), ulang_maks: ULANG_MAKS };
+        const view = await readOutfitView(ws, p, j);
+        return { outfit: { ...view, perkiraan_biaya: await perkiraanBiaya(view.perkiraan_gambar) }, ulang_maks: ULANG_MAKS };
       },
     },
     {
@@ -333,6 +396,8 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const doc = await readSiapkanDoc(ws, p, j);
         if (!fid || !doc?.items.some((i) => i.footage === fid)) throw new ApiError(400, 'BAD_REQUEST', 'footage tidak ada di job ini');
         const st = await readOutfitState(ws, p, j);
+        if (doc.items.find((i) => i.footage === fid)?.perlu_gambar === false) throw new ApiError(400, 'BAD_REQUEST', 'Adegan ini tidak ganti baju: tidak ada gambar untuk diulang');
+        if (st.mulai_gambar === false) throw new ApiError(409, 'BUSY', 'Gambar belum dimulai: tekan "Buat gambar" dulu');
         const g = st.gambar[fid];
         if (g?.status === 'membuat' || g?.status === 'menunggu') throw new ApiError(409, 'BUSY', 'Gambar ini sedang dibuat');
         const hitung = g?.status === 'siap';
@@ -358,17 +423,85 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const j = jobParam(params.job_id);
         await needSiapkan(p, j);
         const body = await readJsonBody(req);
-        onlyKeys(body, ['look', 'target', 'teks_atas', 'judul_akhir', 'sub_akhir']);
+        onlyKeys(body, ['look', 'target', 'teks_atas', 'judul_akhir', 'sub_akhir', 'kunci', 'logo_pola', 'penutup']);
         const input = await outfitChangeInput(ws, p, j, body);
+        const lama = await readOutfitState(ws, p, j);
         const job = await deps.engine.enqueue(p, () =>
           prepareEngineJob(ws, input).then(async (s) => {
             await updateOutfitState(ws, p, s.job_id, (x) => {
               x.salin_dari = j;
+              if (lama.mulai_gambar === false) x.mulai_gambar = false;
             });
             return s;
           }),
         );
         return { job };
+      },
+    },
+    {
+      // §33.4 langkah 3 "Buat gambar": mulai gambar AI. Isi sama dengan job ini → job ini jalan; beda → job siapkan baru
+      // (gambar dengan sidik sama dipakai lagi). Kunci AI gambar dan anggaran dicek SEBELUM mulai.
+      method: 'POST',
+      path: '/api/projects/:project_id/outfit/:job_id/buat-gambar',
+      handle: async ({ req, params, actor }) => {
+        if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin');
+        const p = params.project_id!;
+        const j = jobParam(params.job_id);
+        await needSiapkan(p, j);
+        const body = await readJsonBody(req);
+        onlyKeys(body, ['look', 'kunci', 'logo_pola', 'penutup', 'teks_atas']);
+        if (!deps.imageAi.raw().sealed_key) throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → AI gambar)');
+        const input = await outfitChangeInput(ws, p, j, { ...body, mulai_gambar: true });
+        const jumlah = (await readSiapkanDoc(ws, p, j))?.items.filter((i) => i.perlu_gambar !== false).length ?? 0;
+        try {
+          await checkBudget();
+          const u = await usage();
+          if (u.batas !== null && u.harga_per_gambar !== null && jumlah > 0 && u.biaya + u.harga_per_gambar * jumlah > u.batas) {
+            throw new ImageGenError(`Perkiraan biaya ${jumlah} gambar (${Math.round(u.harga_per_gambar * jumlah * 100) / 100} ${u.mata_uang}) melewati batas bulan ini (terpakai ${u.biaya} dari ${u.batas} ${u.mata_uang})`, 'quota');
+          }
+        } catch (e) {
+          if (e instanceof ImageGenError) throw new ApiError(409, 'BUSY', e.message);
+          throw e;
+        }
+        if (await outfitSama(ws, p, j, input)) {
+          await updateOutfitState(ws, p, j, (x) => {
+            x.mulai_gambar = true;
+            x.berhenti = false;
+          });
+          await audit(ws, { op: 'outfit.buat_gambar', actor, outcome: 'ok', project_id: p, job_id: j, baru: false });
+          await ensure(p, j).catch((e: unknown) => deps.onError?.(e));
+          return { job: await readEngineStatus(ws, p, j), baru: false };
+        }
+        const job = await deps.engine.enqueue(p, () =>
+          prepareEngineJob(ws, input).then(async (s) => {
+            await updateOutfitState(ws, p, s.job_id, (x) => {
+              x.salin_dari = j;
+              x.mulai_gambar = true;
+            });
+            return s;
+          }),
+        );
+        await audit(ws, { op: 'outfit.buat_gambar', actor, outcome: 'ok', project_id: p, job_id: job.job_id, baru: true });
+        return { job, baru: true };
+      },
+    },
+    {
+      // Pratinjau kasar klip jalan satu adegan (hanya out/outfit/<id>_jalan.mp4 job ini).
+      method: 'GET',
+      path: '/api/projects/:project_id/outfit/:job_id/klip/:footage',
+      handle: async ({ req, res, params }) => {
+        const p = params.project_id!;
+        const j = jobParam(params.job_id);
+        await needSiapkan(p, j);
+        const fid = params.footage ?? '';
+        const doc = await readSiapkanDoc(ws, p, j);
+        if (!FID.test(fid) || !doc?.items.some((i) => i.footage === fid)) throw new ApiError(404, 'NOT_FOUND', 'Adegan tidak ada di job ini');
+        const dir = await fsp.realpath(path.join(engineJobDir(ws, p, j), 'out', 'outfit')).catch(() => null);
+        const file = dir ? await fsp.realpath(path.join(dir, `${fid}_jalan.mp4`)).catch(() => null) : null;
+        if (!dir || !file || path.dirname(file) !== dir) throw new ApiError(404, 'NOT_FOUND', 'Klip belum ada');
+        const st = await fsp.stat(file);
+        await sendBytes(req, res, { size: st.size, mime: 'video/mp4', open: async (range) => createReadStream(file, range ? { start: range.start, end: range.end } : {}) });
+        return undefined;
       },
     },
     {

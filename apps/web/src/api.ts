@@ -449,7 +449,17 @@ export interface OutfitSettingsInput {
   look?: Record<string, { atasan?: string | null; bawahan?: string | null }>;
   target?: Record<string, 'utama' | 'semua'>;
   seed?: number;
+  /** §33.4 mode pola: pola diambil SERVER (job pola yang sah atau Pola tersimpan); browser tidak pernah mengirim angka pola. */
+  pola_dari?: { job_id: string } | { tersimpan: string };
+  /** id adegan (a1, a2, …) → id footage sumber; look / target / kunci memakai id adegan. */
+  adegan?: { id: string; footage: string }[];
+  kunci?: string[];
+  logo_pola?: LogoPola;
+  penutup?: 'brand' | 'katalog' | 'tanpa';
+  /** `false` = gambar AI baru dibuat sesudah "Buat gambar" (langkah 3). */
+  mulai_gambar?: boolean;
 }
+export type LogoPola = 'kiri_tengah_kanan' | 'kiri_kanan' | 'tetap_kanan' | 'mati';
 export interface OutfitLook {
   id: string;
   produk: string;
@@ -465,6 +475,20 @@ export interface OutfitItem {
   look: { atasan: OutfitLook | null; bawahan: OutfitLook | null; dipilih: 'tim' | 'otomatis' };
   gambar: { status: 'menunggu' | 'membuat' | 'siap' | 'gagal'; ulang: number; ulang_sisa: number; alasan: string | null; dipakai_ulang: boolean };
   qc: { lulus: boolean; cek: { cek: string; lulus: boolean; ket: string }[] } | null;
+  adegan: string | null;
+  sumber_footage: string;
+  diam_ketukan: number | null;
+  perlu_gambar: boolean;
+  terkunci: boolean;
+  logo_posisi: 'kiri' | 'tengah' | 'kanan' | null;
+}
+export interface OutfitPerkiraanBiaya {
+  jumlah_gambar: number;
+  harga_per_gambar: number | null;
+  total: number | null;
+  mata_uang: 'IDR' | 'USD';
+  batas: number | null;
+  terpakai: number;
 }
 export interface OutfitView {
   job_id: string;
@@ -475,8 +499,14 @@ export interface OutfitView {
   teks_atas: string | null;
   peringatan: string[];
   items: OutfitItem[];
-  tahap: 'menyiapkan' | 'membuat_gambar' | 'merakit' | 'siap' | 'ditolak' | 'gagal' | 'berhenti';
+  tahap: 'menyiapkan' | 'menunggu_gambar' | 'membuat_gambar' | 'merakit' | 'siap' | 'ditolak' | 'gagal' | 'berhenti';
   pengaturan: (OutfitSettingsInput & { look: Record<string, { atasan?: string | null; bawahan?: string | null }>; target: Record<string, 'utama' | 'semua'> }) | null;
+  pola: { asal: string | null; adegan: number; bpm: number | null } | null;
+  penutup: { jenis: 'brand' | 'katalog' | 'tanpa'; ketukan: number; detik: number | null; peringatan: string[] } | null;
+  logo: { pola: LogoPola; posisi: ('kiri' | 'tengah' | 'kanan' | null)[] } | null;
+  mulai_gambar: boolean;
+  perkiraan_gambar: number;
+  perkiraan_biaya?: OutfitPerkiraanBiaya;
 }
 export interface ImageAiUsage {
   bulan: string;
@@ -1205,8 +1235,13 @@ export function createApi(token: string | null, base = '') {
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit`, { json: { sources, outfit } }).then((r) => r.job),
     outfit: (id: string, jobId: string) => call<{ outfit: OutfitView; ulang_maks: number }>('GET', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}`),
     outfitUlang: (id: string, jobId: string, footage: string) => call<{ outfit: OutfitView }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ulang`, { json: { footage } }).then((r) => r.outfit),
-    outfitUbah: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; target?: OutfitSettingsInput['target']; teks_atas?: string | null; judul_akhir?: string | null; sub_akhir?: string | null }) =>
+    outfitUbah: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; target?: OutfitSettingsInput['target']; teks_atas?: string | null; judul_akhir?: string | null; sub_akhir?: string | null; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa' }) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ubah`, { json: change }).then((r) => r.job),
+    /** §33.4 langkah 3: mulai membuat gambar AI (isi sama = job ini jalan; beda = job siapkan baru). */
+    outfitBuatGambar: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa'; teks_atas?: string | null } = {}) =>
+      call<{ job: EngineJob; baru: boolean }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/buat-gambar`, { json: change }),
+    /** Alamat klip jalan satu adegan (pratinjau kasar). */
+    outfitKlipUrl: (id: string, jobId: string, adegan: string) => `${base}/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/klip/${encodeURIComponent(adegan)}`,
     outfitBerhenti: (id: string, jobId: string) => call<{ outfit: OutfitView }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/berhenti`, { json: {} }).then((r) => r.outfit),
     /** A Ganti Outfit picture as a Blob (frame | hasil | diam | end). */
     outfitImage: async (id: string, jobId: string, footage: string, jenis: 'frame' | 'hasil' | 'diam' | 'end'): Promise<Blob> => {

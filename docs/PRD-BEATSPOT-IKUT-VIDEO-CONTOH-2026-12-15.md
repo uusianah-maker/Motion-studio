@@ -117,7 +117,7 @@ Katalog Produk sudah ada sejak 25 Nov (per brand, atasan/bawahan, 1 foto = 1 war
 |---|---|---|
 | H1 | Susunan akhir: jalan → diam per adegan, lalu **video penutup brand dari Brand Kit** (owner 15 Des), mulai tepat di ketukan, dengan sound video contoh. Brand belum punya video penutup → peringatan + tautan ke Brand Kit. Potongan ≤ 1 frame dari ketukan. | Diukur ulang dari hasil. |
 | H1b | **Logo brand pindah-pindah** (owner 15 Des): logo dari Brand Kit tampil di atas, posisinya berganti tiap adegan, bawaan **kiri → tengah → kanan** (pilihan lain: kiri ↔ kanan, tetap di kanan). Pindahnya tepat di ketukan saat adegan berganti. | Posisi per adegan sesuai pilihan, terlihat di langkah 4. |
-| H1c | **Penutup pas ketukan**: video penutup brand (ending2, aslinya 1,37 dtk) dipasang selama kelipatan ketukan terdekat yang tidak melebihi panjang video, mis. 1,5 dtk = 3 ketukan di 120. Durasi di Brand Kit (2 dtk) tidak perlu diubah owner. | Tidak ada frame diam/hitam di akhir. |
+| H1c | **Penutup pas ketukan**: video penutup brand (ending2, aslinya 1,37 dtk) dipasang selama kelipatan ketukan terbesar yang tidak melebihi panjang videonya, mis. 1,37 dtk = 2 ketukan (1,0 dtk) di 120 BPM. Durasi di Brand Kit (2 dtk) tidak perlu diubah owner. | Tidak ada frame diam/hitam di akhir. |
 | H2 | Tidak ada render sebelum disetujui di langkah 5. | Sesuai aturan "tunjukkan rencana, tahan render". |
 | H3 | Ganti baju AI hanya untuk footage yang dicentang "model/kreator sendiri". | Tanpa centang, tombol tidak aktif dan mesin menolak. |
 | H4 | Mesin berjalan dengan prioritas rendah di PC kantor (maks 2 pekerja). | Situs tidak melambat saat membaca video contoh. |

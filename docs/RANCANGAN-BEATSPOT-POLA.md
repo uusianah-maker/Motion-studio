@@ -357,3 +357,21 @@ Terpasang 15 Des 2026. Yang berbeda dari rancangan di atas:
   - *Biaya*: `ApiError.spent_usd` dari router dijumlahkan ke `ai.biaya_usd` saat semua koneksi gagal, sehingga biaya job = jumlah di buku biaya. Perkiraan gambar 1900 token (lembar 1080x1280: w*h/750 = 1840).
   - *Label sisa*: `ai.sisa_periksa` = jatah panggilan AI yang masih ada (3 di awal); `ai.sisa_ulang` = berapa kali tombol "Periksa ulang" masih boleh (maks 2, tidak pernah lebih dari 2). PK-5 memakai `sisa_ulang` untuk tombol.
   - *Kesehatan koneksi*: `router.call(..., {images: true})` tidak menandai koneksi `error` bila model menjawab 400 (tidak menerima gambar); failover tetap jalan.
+
+---
+
+## 10. Catatan pemasangan PK-4 (Ganti Outfit membaca pola, sisi app)
+
+Terpasang 15 Des 2026 (mesin: KONTRAK-ENGINE §33.3-33.6 di repo mesin). Yang berbeda dari rancangan di atas:
+
+- **`pola_dari`** `{job_id}` atau `{tersimpan}` dibaca server (`storage/outfitPola.ts`: `validatePolaDari`, `polaUntukOutfit`). Job: harus `sah` (pola akhir hasil pilihan tim), sound = `$sumber:contoh` job itu. Tersimpan: pola dan sound brand proyek (proyek tanpa brand memakai brand bawaan seperti mesin). `lama-444` tidak lewat jalur ini (jalur lama tanpa `pola_dari`).
+- **Angka pola dari browser ditolak** 400: `outfit.pola`, `outfit.pola_data`, dan `pola_dari` dengan field selain `job_id`/`tersimpan`. Server menulis `pola.json` di folder job (`prepareEngineJob` dari `outfit.pola_data`, isian internal yang tidak masuk `outfit` di job.json); `outfit.pola = "pola.json"` di job.json.
+- **Sound**: bila `outfit.sound` tidak dikirim, server memakai sumber yang sama dengan video contoh, atau menambah `$sumber:sound`.
+- **`validateOutfitSettings` mode pola** (mode pola = ada `adegan`/`pola`/`pola_data`): `adegan` sama dengan pola (jumlah dan id), footage harus id sumber selain sound dan semua footage dipakai paling sedikit satu adegan, `look`/`target`/`kunci` memakai id adegan, adegan terkunci wajib punya look atasan dan bawahan tertulis (`null` boleh, keduanya `null` tidak) dan tidak boleh diam 0, `logo_pola` 4 nilai, `penutup` `brand|katalog|tanpa`, `mulai_gambar` boolean. `OUTFIT_MAKS_FOOTAGE_POLA = 15`; mode lama tetap 5. Field pola di mode lama ditolak.
+- **`mulai_gambar: false`**: disimpan di `outfit_app.json` (`OutfitAppState.mulai_gambar`), tidak di job.json. `ensureOnce` tidak mengantre gambar selama `false`; tahap tampilan `menunggu_gambar`. Item `perlu_gambar: false` (diam 0) langsung `siap` tanpa gambar dan tanpa panggilan AI, jadi rakit tetap jalan. Ulang gambar ditolak 409 selama belum dimulai.
+- **`POST …/outfit/:job/buat-gambar`** `{look?, kunci?, logo_pola?, penutup?, teks_atas?}`: kunci AI gambar dan anggaran (jumlah gambar x harga, terhadap batas bulan ini) dicek SEBELUM apa pun; isi sama dengan job (`outfitSama`) = job ini jalan (`baru: false`), beda = job siapkan baru dengan `salin_dari` (gambar dengan sidik sama dipakai lagi) dan `mulai_gambar` true (`baru: true`). `POST …/ubah` ikut menerima `kunci`, `logo_pola`, `penutup`.
+- **`GET …/outfit/:job/klip/:adegan`**: hanya `out/outfit/<id>_jalan.mp4` job itu (realpath harus tepat di folder itu), dengan rentang byte.
+- **`OutfitView`** bertambah `pola`, `penutup`, `logo`, `mulai_gambar`, `perkiraan_gambar`, per item `adegan`, `sumber_footage`, `diam_ketukan`, `perlu_gambar`, `terkunci`, `logo_posisi`; nama item "Adegan N · nama file". Respons GET menambah `perkiraan_biaya {jumlah_gambar, harga_per_gambar, total, mata_uang, batas, terpakai}` (hanya dihitung server dari harga yang diisi owner).
+- **Label draf**: `labelDrafMesin` (core): pola = "Beat Spot", jalur lama tetap "Beat Spot Ganti Outfit"; pola "Spot" ganda dibuang. Logo: mesin memasang klip `$logo` per adegan; `autoLogoOp` tidak menambah logo kedua karena sudah ada klip logo yang sama, dan `logo_pola: "mati"` mematikan logo otomatis juga.
+- **Tes**: `packages/core/test/pk4-outfit-pola.test.ts`, `apps/server/test/pk4-outfit-pola.test.ts` (mesin palsu `fake-engine.mjs` mode pola, AI gambar palsu: pola_dari job dan tersimpan, tahan gambar, buat gambar sama/beda, klip, peran, mode lama tetap). Halaman 5 langkah: PK-5.
+
