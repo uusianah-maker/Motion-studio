@@ -2,6 +2,7 @@ import type { TextStyle } from '../../../packages/core/dist/storage/textStyle.js
 import type { Adjust, ClipExtras, Denoise, Depan, FitMode, LookId, Transition } from '../../../packages/core/dist/storage/clipLook.js';
 import type { Keyframe } from '../../../packages/core/dist/storage/keyframes.js';
 import type { Overlay } from '../../../packages/core/dist/storage/overlay.js';
+import { createMt2Api } from './mt2Api';
 /**
  * Typed client for the server API (apps/server). Local mode: URL token (memory/sessionStorage only).
  * Google mode (W09): no token at all; the HttpOnly session cookie travels by itself, and every call
@@ -1394,6 +1395,23 @@ export function createApi(token: string | null, base = '') {
     engineSetExcluded: (batch: string, shots: string[]) => call<{ kecualikan: string[] }>('POST', `/api/engine/batches/${encodeURIComponent(batch)}/kecualikan`, { json: { shots } }).then((r) => r.kecualikan),
     outputUrl: (id: string, name: string, download = false) =>
       call<{ url: string; expires_at: number }>('GET', `/api/projects/${encodeURIComponent(id)}/output-url?${new URLSearchParams({ name, ...(download ? { download: '1' } : {}) })}`),
+    /** Motion Transfer v2 (mt2Api.ts, DESAIN-TEKNIS §5). */
+    mt2: createMt2Api({
+      call,
+      blob: async (path: string): Promise<Blob> => {
+        let res: Response;
+        try {
+          res = await fetch(`${base}${path}`, { headers: authHeaders(), cache: 'no-store' });
+        } catch {
+          throw new ApiError(0, 'NETWORK', 'Server tidak bisa dihubungi. Pastikan server masih jalan.');
+        }
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string } };
+          throw new ApiError(res.status, data.error?.code ?? 'NOT_FOUND', data.error?.message ?? 'File tidak bisa dimuat');
+        }
+        return res.blob();
+      },
+    }),
   };
   // Des 2026: extras kept beside the client (not in the Api shape, so test / demo clients need nothing new).
   const extra: ApiExtra = {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AiCatalogItem, AiConnection, AiLogEntry, AiSettings, AiUsage, Api, Capability, ImageAiUsage, ImageAiView, ProviderId } from '../api';
 import { formatDate, parseDecimal } from '../lib';
 import { ErrorNotice } from '../ui';
+import { KunciApi } from './mt2/KunciApi';
 
 const MODE_TEXT: Record<AiSettings['mode'], string> = {
   local: 'Lokal saja: hanya perintah yang dikenali aturan. Tidak pernah memanggil AI, tanpa biaya API.',
@@ -83,6 +84,8 @@ export function AiView({ api }: { api: Api }) {
       )}
 
       <TempelKunci api={api} conns={conns} onDone={() => load().catch(setError)} />
+
+      <KunciApi api={api} />
 
       <details className="card aiSection" aria-label="Pengaturan lanjutan AI">
       <summary>

@@ -1,0 +1,113 @@
+import { useState } from 'react';
+import { DaftarTugas, Kaki, VideoBlob, simpanBerkas } from './pieces';
+import type { Mt2Ctx } from './konteks';
+import { detik, nomorVariasi, skorRataVariasi } from './helpers';
+
+const MUSIK_TEKS = { contoh: 'musik dari video contoh', upload: 'musik unggahan sendiri', pustaka: 'musik dari pustaka brand', tanpa: 'tanpa musik' } as const;
+
+/** Step 8: join the approved clips + music into one 9:16 video per variation; download one / all (ZIP) / open in the Editor. */
+export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
+  const { mt2, readOnly, busy, jalankan, proyek } = ctx;
+  const pid = ctx.projectId;
+  const aktif = proyek.variasi.filter((v) => v.aktif);
+  const [vidPilih, setVid] = useState('');
+  const vid = aktif.some((v) => v.variasi_id === vidPilih) ? vidPilih : (aktif[0]?.variasi_id ?? '');
+  const hasilDari = (id: string) => proyek.hasil.find((h) => h.variasi_id === id);
+  const h = hasilDari(vid);
+  const jadi = aktif.filter((v) => hasilDari(v.variasi_id)?.status === 'siap');
+  const klip = proyek.potongan.filter((p) => p.variasi_id === vid).sort((a, b) => Number(/\d+/.exec(a.kunci)?.[0] ?? 0) - Number(/\d+/.exec(b.kunci)?.[0] ?? 0));
+  const setuju = klip.filter((p) => p.keputusan === 'setuju').length;
+  const tugas = proyek.tugas.filter((t) => t.jenis === 'gabung');
+  const skor = h?.skor_rata ?? skorRataVariasi(proyek.potongan, vid);
+  const gabung = (ids?: string[]) => void jalankan(() => mt2.gabung(pid, ids)).then((r) => {
+    if (!r) return;
+    ctx.setProyek(r.proyek);
+    if (r.ditolak?.length) ctx.catat(r.ditolak.map((d) => `${nomorVariasi(d.variasi_id)}: ${d.alasan}`).join(' · '));
+  });
+  const unduh = () =>
+    void jalankan(async () => {
+      const b = await mt2.hasilUnduh(pid, vid);
+      simpanBerkas(b, h?.nama_file ?? `${vid}.mp4`);
+    });
+  const unduhZip = () =>
+    void jalankan(async () => {
+      const b = await mt2.hasilZip(pid);
+      simpanBerkas(b, `motion-transfer-${pid}.zip`);
+    });
+
+  return (
+    <>
+      <h2>8. Gabung &amp; unduh</h2>
+      <p className="lead">Potongan yang disetujui disambung + musik, semua variasi jadi video 9:16.</p>
+      {aktif.length === 0 ? (
+        <div className="notice info">Belum ada variasi yang dicentang (langkah 4).</div>
+      ) : (
+        <>
+          {!readOnly && (
+            <div className="row wrap mt2Gap">
+              <button className="btn primary" disabled={busy || aktif.length === jadi.length} onClick={() => gabung()}>
+                Gabung semua variasi ({aktif.length - jadi.length} belum)
+              </button>
+              {vid && h?.status !== 'siap' && (
+                <button className="btn small" disabled={busy} onClick={() => gabung([vid])}>
+                  Gabung {nomorVariasi(vid)} saja
+                </button>
+              )}
+              <span className="mt2Meta">Menggabung gratis, dikerjakan di PC ini.</span>
+            </div>
+          )}
+          <DaftarTugas tugas={tugas} judul="Menggabung" readOnly />
+          <div className="mt2Grid mt2Side2 mt2Gap">
+            <div>
+              <div className="mt2Player">
+                {h?.status === 'siap' ? <VideoBlob muat={() => mt2.hasilUnduh(pid, vid)} versi={String(h.dibuat_at ?? 0)} label={`hasil ${nomorVariasi(vid)}`} /> : <span>{h?.status === 'menggabung' ? 'menggabung…' : h?.status === 'gagal' ? 'gagal' : '▶'}</span>}
+              </div>
+            </div>
+            <div className="card">
+              <label className="mt2Field">
+                Variasi
+                <select aria-label="Variasi hasil" value={vid} onChange={(e) => setVid(e.target.value)}>
+                  {aktif.map((v) => (
+                    <option key={v.variasi_id} value={v.variasi_id}>
+                      {nomorVariasi(v.variasi_id)} · {ctx.karakter.find((k) => k.karakter_id === v.karakter_id)?.nama ?? v.karakter_id} · {[v.atasan_id, v.bawahan_id, v.lain_id].filter(Boolean).map((id) => proyek.produk.find((p) => p.produk_id === id)?.nama ?? id).join(' + ')} · {ctx.pustaka?.lokasi.find((l) => l.lokasi_id === v.lokasi_id)?.nama ?? v.lokasi_id}
+                      {hasilDari(v.variasi_id)?.status === 'siap' ? ' ✓' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div style={{ height: 10 }} />
+              <b>Urutan potongan</b>
+              <div className="mt2Tl">
+                {klip.map((p, i) => (
+                  <span key={p.kunci} className={`mt2Klip ${p.keputusan === 'setuju' ? 'siap' : p.keputusan === 'belum' ? 'membuat' : 'gagal'}`} title={p.qc ? `skor ${p.qc.total}` : undefined}>
+                    {i + 1}
+                  </span>
+                ))}
+                {klip.length === 0 && <span className="mt2Klip antre">belum ada potongan</span>}
+              </div>
+              {klip.length > 0 && setuju < klip.length && <p className="mt2Meta mt2Warn">{klip.length - setuju} potongan belum disetujui di langkah 7. Server hanya menyambung yang disetujui.</p>}
+              <p className="mt2Meta">
+                {h?.durasi ? `${detik(h.durasi)} · ` : ''}
+                {skor !== null ? `skor rata-rata ${skor} · ` : ''}
+                {MUSIK_TEKS[proyek.musik.pilihan]}
+              </p>
+              {h?.status === 'gagal' && <p className="mt2Meta mt2Warn">{h.alasan ?? 'Gagal menggabung.'}</p>}
+              <div className="row wrap" style={{ marginTop: 16 }}>
+                <button className="btn primary" disabled={busy || h?.status !== 'siap'} onClick={unduh}>
+                  ⬇ Unduh variasi ini
+                </button>
+                <button className="btn primary" disabled={busy || jadi.length === 0} onClick={unduhZip}>
+                  ⬇ Unduh semua (ZIP, {jadi.length} video)
+                </button>
+                <button className="btn" disabled={h?.status !== 'siap'} title="Buka proyek ini di Edit" onClick={() => (ctx.bukaProyek ? ctx.bukaProyek(pid) : ctx.catat(`Video sudah masuk Media proyek ini (${pid}). Buka proyek itu dari daftar di menu Edit.`))}>
+                  ✎ Buka di Editor
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+      <Kaki nomor={8} pindah={ctx.pindah} />
+    </>
+  );
+}

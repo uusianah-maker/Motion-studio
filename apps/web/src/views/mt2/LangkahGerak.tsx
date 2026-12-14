@@ -1,0 +1,87 @@
+import { DaftarTugas, Kaki, PerkiraanBox } from './pieces';
+import type { Mt2Ctx } from './konteks';
+import { nomorVariasi, ringkasGerak } from './helpers';
+
+const WARNA_KLIP: Record<string, string> = { siap: 'siap', membuat: 'membuat', antre: 'antre', gagal: 'gagal', batal: 'gagal', kosong: 'antre' };
+const TANDA_KLIP: Record<string, string> = { siap: '✓', membuat: '⏳', antre: '…', gagal: '✕', batal: '■', kosong: '…' };
+
+/** Step 6: Omni Flash moves each approved scene picture. Estimate first, progress with ■ Batalkan. */
+export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
+  const { mt2, readOnly, busy, proyek, jalankan } = ctx;
+  const pid = ctx.projectId;
+  const aktif = proyek.variasi.filter((v) => v.aktif);
+  const ids = aktif.map((v) => v.variasi_id);
+  const r = ringkasGerak(proyek.potongan, ids);
+  const setuju = proyek.adegan.filter((a) => ids.includes(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap').length;
+  const tugas = proyek.tugas.filter((t) => t.jenis === 'gerak');
+  const kunci = `${setuju}:${r.siap}:${r.membuat}:${r.antre}:${r.gagal}`;
+  const order = (k: string): number => Number(/\d+/.exec(k)?.[0] ?? 0);
+  return (
+    <>
+      <h2>6. Gerakkan</h2>
+      <p className="lead">Omni Flash 1.2 menggerakkan tiap gambar mengikuti gerakan adegan di video contoh.</p>
+      {setuju === 0 && r.total === 0 ? (
+        <div className="notice info">
+          Belum ada gambar adegan yang disetujui. Setujui gambarnya dulu di langkah 5.{' '}
+          <button className="btn small" onClick={() => ctx.pindah(5)}>
+            ← Ke langkah 5
+          </button>
+        </div>
+      ) : (
+        !readOnly && (
+          <PerkiraanBox
+            otomatis
+            kunci={kunci}
+            ambil={() => mt2.gerakPerkiraan(pid, {})}
+            setuju={async (token) => {
+              const x = await mt2.gerakBuat(pid, {}, token);
+              ctx.setProyek(x.proyek);
+            }}
+            labelSetuju="Setuju, gerakkan"
+            disabled={busy}
+          />
+        )
+      )}
+      <p className="mt2Meta" style={{ marginTop: 6 }}>
+        Antre maksimal 2 potongan sekaligus supaya server tidak lambat.
+      </p>
+      {r.total > 0 && (
+        <div className="card mt2Gap" aria-label="Kemajuan gerak">
+          <div className="mt2Qrow">
+            <b>Proses</b>
+            <span>
+              {r.siap} dari {r.total} selesai
+              {r.membuat ? ` · ${r.membuat} sedang dibuat` : ''}
+              {r.antre ? ` · ${r.antre} antre` : ''}
+              {r.gagal ? ` · ${r.gagal} gagal` : ''}
+            </span>
+          </div>
+          <div className="bar" style={{ height: 10 }} aria-label={`Progres ${r.persen}%`}>
+            <span style={{ width: `${r.persen}%` }} />
+          </div>
+          {aktif.map((v) => {
+            const klip = proyek.potongan.filter((p) => p.variasi_id === v.variasi_id).sort((a, b) => order(a.kunci) - order(b.kunci));
+            if (!klip.length) return null;
+            return (
+              <div key={v.variasi_id}>
+                <div className="mt2Meta" style={{ marginTop: 8 }}>
+                  {nomorVariasi(v.variasi_id)}
+                </div>
+                <div className="mt2Tl">
+                  {klip.map((p, i) => (
+                    <span key={p.kunci} className={`mt2Klip ${WARNA_KLIP[p.status] ?? 'antre'}`} title={p.alasan ?? undefined}>
+                      {i + 1} {TANDA_KLIP[p.status] ?? '…'}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          {proyek.potongan.some((p) => p.status === 'gagal' && p.alasan) && <p className="mt2Meta mt2Warn">{proyek.potongan.find((p) => p.status === 'gagal')?.alasan}</p>}
+        </div>
+      )}
+      <DaftarTugas tugas={tugas} judul="Antrean gerak" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid)).then((x) => x && ctx.setProyek(x.proyek))} />
+      <Kaki nomor={6} pindah={ctx.pindah} lanjut="Lanjut: Cek mutu" />
+    </>
+  );
+}
