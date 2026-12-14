@@ -94,12 +94,14 @@ export function PolaTimeline({ adegan, bpm, warna }: { adegan: AdeganBaris[]; bp
 }
 
 /** Tabel adegan: gambar sebelum / sesudah, titik ganti, jalan (geser ±1 ketukan), diam, cek. */
-export function PolaTabel({ api, projectId, jobId, adegan, bpm, warna, geser, onGeser, bisaGeser, tambah }: {
+export function PolaTabel({ api, projectId, jobId, adegan, bpm, awal = 0, warna, geser, onGeser, bisaGeser, tambah }: {
   api: Api;
   projectId: string | null;
   jobId: string | null;
   adegan: AdeganBaris[];
   bpm: number;
+  /** Detik ketukan pertama di video contoh: waktu ganti baju dihitung dari sini. */
+  awal?: number;
   warna: (no: number) => Warna | null;
   geser: Record<string, number>;
   onGeser: (id: string, delta: -1 | 1) => void;
@@ -151,7 +153,7 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, warna, geser, on
                 <td>
                   {a.diam_ketukan > 0 ? (
                     <>
-                      {dtk(detikKetukan(a.ketukan_ganti, bpm), 2)}
+                      {dtk(awal + detikKetukan(a.ketukan_ganti, bpm), 2)}
                       <div className="small muted bpUnit">ketukan ke-{a.ketukan_ganti + 1}</div>
                     </>
                   ) : (

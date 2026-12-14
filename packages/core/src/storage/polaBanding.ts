@@ -397,8 +397,17 @@ export function bandingkanPola(baca: PolaBaca, ai: AiPola | null, opts: { piliha
   const lihat = ai && batasLihat !== null ? ` · AI hanya memeriksa 0–${Math.round(batasLihat * 10) / 10} dtk` : '';
   const teks = !ai
     ? 'AI tidak memeriksa; memakai hasil sistem'
-    : `Sepakat di ${ringkasan.sepakat} dari ${ringkasan.total_titik_ganti} titik${ringkasan.perlu_dipilih ? ` · ${ringkasan.perlu_dipilih} perlu dipilih` : ''}${lihat}`;
+    : `${teksSepakat(ringkasan.sepakat, ringkasan.total_titik_ganti)}${teksPerlu(ringkasan.perlu_dipilih, butir.filter((b) => b.warna === 'kuning' && b.jenis === 'ganti_baju').length)}${lihat}`;
   return { ai_aktif: !!ai, butir, ringkasan, terlihat_sampai: ai ? batasLihat : null, teks };
+}
+
+/** Kalimat kartu "Dicek AI": jelas kapan semua titik ganti baju sepakat dan yang perlu dipilih adalah butir lain. */
+function teksSepakat(sepakat: number, total: number): string {
+  return sepakat === total ? `Sepakat di ${total} titik ganti baju` : `Sepakat di ${sepakat} dari ${total} titik ganti baju`;
+}
+function teksPerlu(perlu: number, kuningGanti: number): string {
+  if (perlu <= 0) return '';
+  return kuningGanti === 0 ? ` · ${perlu} potongan lain perlu dipilih` : ` · ${perlu} perlu dipilih`;
 }
 
 /** Adegan (1-berbasis) tempat ketukan k jatuh, untuk teks kartu. */

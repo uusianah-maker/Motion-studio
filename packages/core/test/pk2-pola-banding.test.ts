@@ -111,7 +111,7 @@ describe('bandingkanPola', () => {
     for (const id of ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'f1', 'f2', 'f3', 'f4', 'f5']) expect(r[id], id).toBe('sepakat/hijau/sistem');
     expect(r.s1).toBe('hanya_sistem/kuning/ai');
     expect(g.ringkasan).toEqual({ sepakat: 6, perlu_dipilih: 1, total_titik_ganti: 6 });
-    expect(g.teks).toBe('Sepakat di 6 dari 6 titik · 1 perlu dipilih');
+    expect(g.teks).toBe('Sepakat di 6 titik ganti baju · 1 potongan lain perlu dipilih');
     const akhir = polaAkhir(baca(), g);
     expect(akhir.masalah).toEqual([]);
     // sama persis dengan pola dari hasil baca (potongan semu digabung)

@@ -881,6 +881,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                   jobId={bacaCur?.job_id ?? null}
                   adegan={adegan}
                   bpm={bpm}
+                  awal={lama ? 0 : view?.baca?.ketukan_pertama ?? 0}
                   warna={warnaAdegan}
                   geser={tim.geser}
                   onGeser={geserTitik}
@@ -1098,21 +1099,21 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                     <div className="small muted">
                       {penutup === 'brand'
                         ? brandPenutup
-                          ? `Dari Brand Kit ${brand?.name ?? ''} · ${dtk(brand?.outro.detik ?? 0)} · mulai tepat di ketukan sesudah adegan ${adegan.length}`
+                          ? `Dari Brand Kit ${brand?.name ?? ''}${penutupInfo && penutupInfo.jenis === 'brand' && penutupInfo.detik ? ` · video penutup ${dtk(penutupInfo.detik, 2)}` : ''} · mulai tepat di ketukan sesudah adegan ${adegan.length}`
                           : 'Brand Kit belum punya video penutup.'
                         : penutup === 'katalog'
                           ? 'Kartu foto katalog asli di akhir video.'
                           : 'Video berakhir di adegan terakhir.'}
-                      {penutupInfo && penutupInfo.jenis === penutup && penutupInfo.ketukan > 0 ? ` · ${penutupInfo.ketukan} ketukan` : ''}
+                      {penutupInfo && penutupInfo.jenis === penutup && penutupInfo.ketukan > 0 ? ` · dipakai ${penutupInfo.ketukan} ketukan (${dtk(penutupInfo.ketukan * 60 / (ovView?.bpm ?? bpm))})` : ''}
                     </div>
                     <button type="button" className="btn small" style={{ marginTop: 6 }} onClick={() => onBukaBrand?.()}>Ganti di Brand Kit →</button>
                     {penutup === 'brand' && !brandPenutup && <div className="small" style={{ color: 'var(--gold)' }}>Isi video penutup di Brand Kit, atau pilih jenis penutup lain di bawah.</div>}
                     {penutupPeringatan.map((p) => (
                       <div key={p} className="small" style={{ color: 'var(--gold)' }}>{p}</div>
                     ))}
-                    <label className="row small" style={{ gap: 6, marginTop: 6 }}>
+                    <label className="small" style={{ display: 'block', marginTop: 6 }}>
                       Jenis penutup
-                      <select aria-label="Jenis penutup" value={penutup} disabled={readOnly} onChange={(e) => setPenutup(e.target.value as typeof penutup)} style={{ width: 'auto' }}>
+                      <select aria-label="Jenis penutup" value={penutup} disabled={readOnly} onChange={(e) => setPenutup(e.target.value as typeof penutup)} style={{ display: 'block', width: '100%', maxWidth: 360, marginTop: 4 }}>
                         {PENUTUP_PILIHAN.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.label}

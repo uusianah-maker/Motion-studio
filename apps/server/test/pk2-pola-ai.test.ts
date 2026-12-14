@@ -162,7 +162,7 @@ describe('PK-2 AI pemeriksa: sepakat', () => {
     const r = ids(v.gabungan.butir);
     for (const id of ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'f1', 'f2', 'f3', 'f4', 'f5']) expect(r[id], id).toBe('sepakat/hijau/sistem');
     expect(r.s1).toBe('hanya_sistem/kuning/ai'); // potongan semu: AI tidak mendukung -> satu adegan (ikut AI), tim boleh memilih
-    expect(v.gabungan.teks).toBe('Sepakat di 6 dari 6 titik · 1 perlu dipilih');
+    expect(v.gabungan.teks).toBe('Sepakat di 6 titik ganti baju · 1 potongan lain perlu dipilih');
     expect(v.sah).toBe(true);
     expect(v.pola_akhir.adegan.map((a: { jalan_ketukan: number; diam_ketukan: number }) => `${a.jalan_ketukan}-${a.diam_ketukan}`).join(' ')).toBe('2-4 4-3 5-3 5-3 5-4 4-3');
     expect(v.adegan).toHaveLength(6);

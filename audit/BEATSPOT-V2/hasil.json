@@ -24,6 +24,26 @@
   "ok": true
  },
  {
+  "id": "desktop 1-video-contoh semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "desktop 1-video-contoh seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "desktop 1-video-contoh terlihat utuh: Waktu ganti baju",
+  "ok": true
+ },
+ {
+  "id": "desktop 1-video-contoh terlihat utuh: Simpan sebagai pola tersimpan",
+  "ok": true
+ },
+ {
+  "id": "desktop 1-video-contoh terlihat utuh: Sepakat di 6 titik ganti baju",
+  "ok": true
+ },
+ {
   "id": "desktop L1 pecah jadi 7 adegan",
   "ok": true
  },
@@ -44,6 +64,22 @@
   "ok": true
  },
  {
+  "id": "desktop 2-footage semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "desktop 2-footage seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "desktop 2-footage terlihat utuh: Adegan 1",
+  "ok": true
+ },
+ {
+  "id": "desktop 2-footage terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
   "id": "desktop L3 kartu produk per adegan",
   "ok": true
  },
@@ -52,7 +88,51 @@
   "ok": true
  },
  {
+  "id": "desktop L3 teks penutup jelas",
+  "ok": true
+ },
+ {
   "id": "desktop 3-produk tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk terlihat utuh: Adegan 1",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk terlihat utuh: Adegan 2",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk terlihat utuh: Adegan 5",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk terlihat utuh: Terkunci, tidak diganti usulan otomatis",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk terlihat utuh: Penutup:",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk terlihat utuh: Jenis penutup",
+  "ok": true
+ },
+ {
+  "id": "desktop 3-produk terlihat utuh: Pengaturan lain",
   "ok": true
  },
  {
@@ -64,11 +144,39 @@
   "ok": true
  },
  {
-  "id": "desktop L5 durasi tidak melebihi sound 23,4 dtk",
+  "id": "desktop 4-cek-hasil semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "desktop 4-cek-hasil seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "desktop 4-cek-hasil terlihat utuh: Adegan 1",
+  "ok": true
+ },
+ {
+  "id": "desktop 4-cek-hasil terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
+  "id": "desktop L5 durasi tidak melebihi sound 23,43 dtk",
   "ok": true
  },
  {
   "id": "desktop 5-setujui tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
+  "id": "desktop 5-setujui semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "desktop 5-setujui seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "desktop 5-setujui terlihat utuh: Setujui & buka di Edit",
   "ok": true
  },
  {
@@ -80,6 +188,18 @@
   "ok": true
  },
  {
+  "id": "desktop 5b-sudah-disetujui semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "desktop 5b-sudah-disetujui seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "desktop 5b-sudah-disetujui terlihat utuh: Draf sudah masuk ke timeline",
+  "ok": true
+ },
+ {
   "id": "desktop tab lama tanpa sakelar AI",
   "ok": true
  },
@@ -88,11 +208,31 @@
   "ok": true
  },
  {
+  "id": "desktop 6-tab-potong semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "desktop 6-tab-potong seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
   "id": "desktop katalog tiga produk",
   "ok": true
  },
  {
   "id": "desktop 7-katalog tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
+  "id": "desktop 7-katalog semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "desktop 7-katalog seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "desktop 7-katalog terlihat utuh: Tambah produk baru",
   "ok": true
  },
  {
@@ -124,6 +264,26 @@
   "ok": true
  },
  {
+  "id": "hp 1-video-contoh semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "hp 1-video-contoh seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "hp 1-video-contoh terlihat utuh: Waktu ganti baju",
+  "ok": true
+ },
+ {
+  "id": "hp 1-video-contoh terlihat utuh: Simpan sebagai pola tersimpan",
+  "ok": true
+ },
+ {
+  "id": "hp 1-video-contoh terlihat utuh: Sepakat di 6 titik ganti baju",
+  "ok": true
+ },
+ {
   "id": "hp L1 pecah jadi 7 adegan",
   "ok": true
  },
@@ -144,6 +304,22 @@
   "ok": true
  },
  {
+  "id": "hp 2-footage semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "hp 2-footage seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "hp 2-footage terlihat utuh: Adegan 1",
+  "ok": true
+ },
+ {
+  "id": "hp 2-footage terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
   "id": "hp L3 kartu produk per adegan",
   "ok": true
  },
@@ -152,7 +328,51 @@
   "ok": true
  },
  {
+  "id": "hp L3 teks penutup jelas",
+  "ok": true
+ },
+ {
   "id": "hp 3-produk tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk terlihat utuh: Adegan 1",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk terlihat utuh: Adegan 2",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk terlihat utuh: Adegan 5",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk terlihat utuh: Terkunci, tidak diganti usulan otomatis",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk terlihat utuh: Penutup:",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk terlihat utuh: Jenis penutup",
+  "ok": true
+ },
+ {
+  "id": "hp 3-produk terlihat utuh: Pengaturan lain",
   "ok": true
  },
  {
@@ -164,11 +384,39 @@
   "ok": true
  },
  {
-  "id": "hp L5 durasi tidak melebihi sound 23,4 dtk",
+  "id": "hp 4-cek-hasil semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "hp 4-cek-hasil seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "hp 4-cek-hasil terlihat utuh: Adegan 1",
+  "ok": true
+ },
+ {
+  "id": "hp 4-cek-hasil terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
+  "id": "hp L5 durasi tidak melebihi sound 23,43 dtk",
   "ok": true
  },
  {
   "id": "hp 5-setujui tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
+  "id": "hp 5-setujui semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "hp 5-setujui seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "hp 5-setujui terlihat utuh: Setujui & buka di Edit",
   "ok": true
  },
  {
@@ -180,6 +428,18 @@
   "ok": true
  },
  {
+  "id": "hp 5b-sudah-disetujui semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "hp 5b-sudah-disetujui seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "hp 5b-sudah-disetujui terlihat utuh: Draf sudah masuk ke timeline",
+  "ok": true
+ },
+ {
   "id": "hp tab lama tanpa sakelar AI",
   "ok": true
  },
@@ -188,11 +448,31 @@
   "ok": true
  },
  {
+  "id": "hp 6-tab-potong semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "hp 6-tab-potong seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
   "id": "hp katalog tiga produk",
   "ok": true
  },
  {
   "id": "hp 7-katalog tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
+  "id": "hp 7-katalog semua foto termuat",
+  "ok": true
+ },
+ {
+  "id": "hp 7-katalog seluruh isi ada di gambar",
+  "ok": true
+ },
+ {
+  "id": "hp 7-katalog terlihat utuh: Tambah produk baru",
   "ok": true
  },
  {

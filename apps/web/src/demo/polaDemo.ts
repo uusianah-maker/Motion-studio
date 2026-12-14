@@ -16,6 +16,8 @@ const SPB = 60 / BPM;
 const JALAN = [2, 4, 5, 5, 5, 4];
 const DIAM = [4, 3, 3, 3, 4, 3];
 const SOUND_DTK = 23.43;
+/** Ketukan pertama video contoh (hasil baca asli): pola mulai di sini, jadi sound yang terpakai = 23,43 - 0,54 dtk. */
+const KETUKAN_PERTAMA = 0.54;
 const PENUTUP_BRAND_DTK = 1.37;
 const SEMU = { id: 's1', ketukan: 22, detik: 11.67, adegan: 4 };
 const kid = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -142,7 +144,7 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
     const tampil = adegan.map((a, i) => {
       const m = k;
       k += a.jalan_ketukan + a.diam_ketukan;
-      return { id: a.id, no: i + 1, jalan_ketukan: a.jalan_ketukan, diam_ketukan: a.diam_ketukan, ketukan_mulai: m, ketukan_ganti: m + a.jalan_ketukan, ketukan_akhir: k, detik_ganti: Math.round((m + a.jalan_ketukan) * SPB * 1000) / 1000 };
+      return { id: a.id, no: i + 1, jalan_ketukan: a.jalan_ketukan, diam_ketukan: a.diam_ketukan, ketukan_mulai: m, ketukan_ganti: m + a.jalan_ketukan, ketukan_akhir: k, detik_ganti: Math.round((KETUKAN_PERTAMA + (m + a.jalan_ketukan) * SPB) * 1000) / 1000 };
     });
     return { id, nama, catatan: '', bawaan: false, pola: { schema: 'beatspot-pola/1', asal: 'tersimpan', bpm: BPM, ketukan_mulai: 0, adegan }, adegan: tampil, ketukan: k, detik: Math.round(k * SPB * 1000) / 1000, sound: { media_id: 'm_00000000000000a1', version_id: 'v_00000000000000a1' }, nama_sound: 'kata siapa cowok item.mp4', durasi_sound: 23.43, sampul: null, dibuat_at: Date.now() - 86_400_000, ringkas: `${adegan.length} adegan` };
   };
@@ -160,7 +162,7 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
     const baris = adeg.map((a, i) => {
       const m = k;
       k += a.jalan + a.diam;
-      return { id: `a${i + 1}`, no: i + 1, jalan_ketukan: a.jalan, diam_ketukan: a.diam, ketukan_mulai: m, ketukan_ganti: m + a.jalan, ketukan_akhir: k, detik_ganti: Math.round((m + a.jalan) * SPB * 1000) / 1000, gambar: null as { sebelum: string; sesudah: string } | null };
+      return { id: `a${i + 1}`, no: i + 1, jalan_ketukan: a.jalan, diam_ketukan: a.diam, ketukan_mulai: m, ketukan_ganti: m + a.jalan, ketukan_akhir: k, detik_ganti: Math.round((KETUKAN_PERTAMA + (m + a.jalan) * SPB) * 1000) / 1000, gambar: null as { sebelum: string; sesudah: string } | null };
     });
     const dipecahAtauUbah = b.app.hapus.length > 0 || b.app.tambah > 0 || (b.app.pilihan.s1 ?? 'ai') === 'sistem';
     if (!dipecahAtauUbah) baris.forEach((a) => (a.gambar = { sebelum: `titik_g${a.no}_sebelum`, sesudah: `titik_g${a.no}_sesudah` }));
@@ -168,14 +170,14 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
     const starts = [0, 6, 13, 21, 29, 38];
     const butir: ButirBanding[] = JALAN.map((j, i): ButirBanding => {
       const kk = starts[i]! + j;
-      return { id: `g${i + 1}`, jenis: 'ganti_baju', status: aiBerjalan ? 'sepakat' : 'tanpa_ai', warna: aiBerjalan ? 'hijau' : 'abu', sistem: { detik: Math.round(kk * SPB * 100) / 100 + 0.54, k: kk }, ai: aiBerjalan ? { detik: Math.round(kk * SPB * 100) / 100 + 0.55, k: kk, alasan: 'orangnya diam seperti foto, bajunya sudah beda' } : null, bawaan: 'sistem', pilihan: b.app.pilihan[`g${i + 1}`] ?? 'sistem', adegan: i + 1, gambar: { sebelum: `titik_g${i + 1}_sebelum`, sesudah: `titik_g${i + 1}_sesudah` } };
+      return { id: `g${i + 1}`, jenis: 'ganti_baju', status: aiBerjalan ? 'sepakat' : 'tanpa_ai', warna: aiBerjalan ? 'hijau' : 'abu', sistem: { detik: Math.round((KETUKAN_PERTAMA + kk * SPB) * 100) / 100, k: kk }, ai: aiBerjalan ? { detik: Math.round((KETUKAN_PERTAMA + kk * SPB + 0.01) * 100) / 100, k: kk, alasan: 'orangnya diam seperti foto, bajunya sudah beda' } : null, bawaan: 'sistem', pilihan: b.app.pilihan[`g${i + 1}`] ?? 'sistem', adegan: i + 1, gambar: { sebelum: `titik_g${i + 1}_sebelum`, sesudah: `titik_g${i + 1}_sesudah` } };
     });
     butir.push({ id: 's1', jenis: 'potongan_semu', status: aiBerjalan ? 'hanya_sistem' : 'tanpa_ai', warna: aiBerjalan ? 'kuning' : 'abu', sistem: { detik: SEMU.detik, k: SEMU.ketukan }, ai: null, bawaan: 'ai', pilihan: b.app.pilihan.s1 ?? 'ai', adegan: SEMU.adegan, gambar: { sebelum: 'titik_g4_sebelum', sesudah: 'titik_g4_sesudah' } });
     const view: PolaView = {
       job: { schema: 'engine-status/1', job_id: b.job_id, project_id: b.project_id, mode: 'pola', state: jobSiap ? 'siap' : 'berjalan', tahap: 'baca', persen: jobSiap ? 100 : Math.min(95, Math.round((t / 1600) * 100)), pesan: jobSiap ? 'selesai' : 'membaca ketukan dan bagian diam', created_at: b.mulai, started_at: b.mulai, finished_at: jobSiap ? b.mulai + 1600 : null, exit_code: jobSiap ? 0 : null, alasan: null, lease_id: null },
-      baca: jobSiap ? { durasi: 23.43, bpm: 119.93, ketukan_pertama: 0.54, jumlah_adegan: 6, ketukan_mulai: 0, ketukan_akhir: 45, peringatan: [], lembar: [], sampul: false, diam: [] } : null,
+      baca: jobSiap ? { durasi: 23.43, bpm: 119.93, ketukan_pertama: KETUKAN_PERTAMA, jumlah_adegan: 6, ketukan_mulai: 0, ketukan_akhir: 45, peringatan: [], lembar: [], sampul: false, diam: [] } : null,
       ai: { status: aiStatus, alasan: !b.ai ? 'dimatikan tim' : null, provider: null, model: null, biaya_usd: 0, percobaan: b.ai ? 1 + b.app.periksa : 0, mulai_at: null, selesai_at: null, gambar_dibuang: 0, terlihat_sampai: null, sisa_periksa: aiStatus === 'memeriksa' ? 0 : Math.max(0, 3 - (b.ai ? 1 + b.app.periksa : 0)), sisa_ulang: aiStatus === 'memeriksa' ? 0 : Math.max(0, 2 - b.app.periksa), pesan: !b.ai ? 'AI tidak memeriksa: dimatikan tim' : null },
-      gabungan: jobSiap ? { ai_aktif: aiBerjalan, butir, ringkasan: { sepakat: aiBerjalan ? 6 : 0, perlu_dipilih: aiBerjalan ? 1 : 0, total_titik_ganti: 6 }, terlihat_sampai: null, teks: aiBerjalan ? 'Sepakat di 6 dari 6 titik · 1 perlu dipilih' : 'AI tidak memeriksa; memakai hasil sistem' } : null,
+      gabungan: jobSiap ? { ai_aktif: aiBerjalan, butir, ringkasan: { sepakat: aiBerjalan ? 6 : 0, perlu_dipilih: aiBerjalan ? 1 : 0, total_titik_ganti: 6 }, terlihat_sampai: null, teks: aiBerjalan ? 'Sepakat di 6 titik ganti baju · 1 potongan lain perlu dipilih' : 'AI tidak memeriksa; memakai hasil sistem' } : null,
       adegan: jobSiap ? baris : [],
       pola_akhir: jobSiap ? { schema: 'beatspot-pola/1', asal: 'video_contoh', bpm: 119.93, ketukan_mulai: 0, adegan: adeg.map((a, i) => ({ id: `a${i + 1}`, jalan_ketukan: a.jalan, diam_ketukan: a.diam })) } : null,
       sah: jobSiap,
@@ -222,7 +224,7 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
     // Penutup pas ketukan: kelipatan ketukan terbesar yang tidak melebihi panjangnya (ending2 1,37 dtk = 2 ketukan).
     // Total harus muat di dalam sound (23,43 dtk): kalau lebih, diam adegan terakhir dipangkas (tidak di bawah 1 ketukan).
     const brandKetukan = o.penutup === 'brand' ? Math.floor(PENUTUP_BRAND_DTK / SPB + 1e-6) : o.penutup === 'katalog' ? 4 : 0;
-    const kapasitas = Math.floor(SOUND_DTK / SPB + 1e-6);
+    const kapasitas = Math.floor((SOUND_DTK - KETUKAN_PERTAMA) / SPB + 1e-6);
     const sebelumTotal = o.adegan.reduce((n, a) => n + a.jalan + a.diam, 0);
     let lebih = Math.max(0, sebelumTotal + brandKetukan - kapasitas);
     const adegSesuai = o.adegan.map((a, i) => {
@@ -269,7 +271,7 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
       tahap,
       pengaturan: null,
       pola: { asal: o.lama ? null : 'video_contoh', adegan: o.adegan.length, bpm: o.bpm },
-      penutup: { jenis: o.penutup, ketukan: brandKetukan, detik: brandKetukan ? Math.round(brandKetukan * SPB * 100) / 100 : null, peringatan: [] },
+      penutup: { jenis: o.penutup, ketukan: brandKetukan, detik: o.penutup === 'brand' ? PENUTUP_BRAND_DTK : brandKetukan ? Math.round(brandKetukan * SPB * 100) / 100 : null, peringatan: [] },
       logo: { pola: o.logo_pola as LogoPola, posisi: items.map((x) => x.logo_posisi) },
       mulai_gambar: o.mulaiGambar,
       perkiraan_gambar: perlu.length,
