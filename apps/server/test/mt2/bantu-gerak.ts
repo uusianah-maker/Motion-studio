@@ -33,26 +33,45 @@ import {
 } from '../../src/mt2/simpan.js';
 import type { Mt2Uji } from './bantu.js';
 
+/**
+ * Tiny media is the same every time, so each one is made by FFmpeg only once per test process and then
+ * copied from memory. Under low priority and many parallel test files, a fresh FFmpeg run per test is what
+ * made the suites slow enough to hit the time limit.
+ */
+const ingat = new Map<string, Promise<Buffer>>();
+async function sekali(kunci: string, file: string, buat: () => Promise<unknown>): Promise<Buffer> {
+  let b = ingat.get(kunci);
+  if (!b) {
+    b = (async () => {
+      await buat();
+      return fsp.readFile(file);
+    })();
+    ingat.set(kunci, b);
+    b.catch(() => ingat.delete(kunci));
+  }
+  const bytes = await b;
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  await fsp.writeFile(file, bytes);
+  return Buffer.from(bytes);
+}
+
 const ffmpeg = (cwd: string, args: string[]) => runFfmpeg(['-hide_banner', '-nostdin', '-v', 'error', '-y', ...args], { cwd });
 
 /** A real MP4 (H.264, 9:16-ish small, no audio) of `detik` seconds. */
 export async function buatMp4(file: string, detik = 1.5, o: { warna?: string; pola?: 'testsrc' | 'hitam' } = {}): Promise<Buffer> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   const src = o.pola === 'hitam' ? `color=c=black:s=144x256:r=15:d=${detik}` : `testsrc=s=144x256:r=15:d=${detik}`;
-  await ffmpeg(path.dirname(file), ['-f', 'lavfi', '-i', src, '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '1', '-pix_fmt', 'yuv420p', file]);
-  return fsp.readFile(file);
+  return sekali(`mp4|${src}`, file, () => ffmpeg(path.dirname(file), ['-f', 'lavfi', '-i', src, '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '1', '-pix_fmt', 'yuv420p', file]));
 }
 /** A real AAC audio file of `detik` seconds. */
 export async function buatM4a(file: string, detik = 6): Promise<Buffer> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  await ffmpeg(path.dirname(file), ['-f', 'lavfi', '-i', `sine=frequency=440:duration=${detik}`, '-c:a', 'aac', '-threads', '1', file]);
-  return fsp.readFile(file);
+  return sekali(`m4a|${detik}`, file, () => ffmpeg(path.dirname(file), ['-f', 'lavfi', '-i', `sine=frequency=440:duration=${detik}`, '-c:a', 'aac', '-threads', '1', file]));
 }
 /** A real PNG filled with one colour ("0xRRGGBB"). */
 export async function buatPng(file: string, warna = '0x808080', ukuran = '96x96'): Promise<Buffer> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  await ffmpeg(path.dirname(file), ['-f', 'lavfi', '-i', `color=c=${warna}:s=${ukuran}`, '-frames:v', '1', file]);
-  return fsp.readFile(file);
+  return sekali(`png|${warna}|${ukuran}`, file, () => ffmpeg(path.dirname(file), ['-f', 'lavfi', '-i', `color=c=${warna}:s=${ukuran}`, '-frames:v', '1', file]));
 }
 
 /** Run a GET route with custom request headers (e.g. Range) and read the streamed answer. */
@@ -86,7 +105,7 @@ export async function ambil(t: Mt2Uji, url: string, headers: Record<string, stri
 }
 
 /** Poll until `cek` is true (max `ms`). */
-export async function tunggu(cek: () => Promise<boolean> | boolean, ms = 20_000): Promise<void> {
+export async function tunggu(cek: () => Promise<boolean> | boolean, ms = 45_000): Promise<void> {
   const akhir = Date.now() + ms;
   while (Date.now() < akhir) {
     if (await cek()) return;

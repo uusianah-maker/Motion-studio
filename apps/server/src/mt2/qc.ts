@@ -4,7 +4,7 @@ import { type Workspace, readTransferView } from '../core.js';
 import { ApiError } from '../errors.js';
 import { probeFile } from '../../../../packages/core/dist/storage/probe.js';
 import { bodyJson, pilihanDariBody, sedangJalan, urutItem, wajibInti } from './gerak.js';
-import { type Mt2Deps, type Mt2Keputusan, type Mt2Qc, MT2_NILAI_QC, SUDUT_MUKA, VARIASI_ID_RE, KUNCI_ADEGAN_RE } from './kontrak.js';
+import { type Mt2Deps, type Mt2Keputusan, type Mt2Potongan, type Mt2Qc, MT2_NILAI_QC, SUDUT_MUKA, VARIASI_ID_RE, KUNCI_ADEGAN_RE } from './kontrak.js';
 import {
   type Bingkai,
   ambilBingkai,
@@ -196,7 +196,7 @@ export function antreQc(ws: Workspace, deps: Mt2Deps, projectId: string, variasi
     .catch((e) => deps.onError?.(e));
 }
 
-const KEPUTUSAN = new Set<string>(['setuju', 'ulang', 'ganti']);
+const KEPUTUSAN = new Set<string>(['setuju', 'ulang', 'ganti', 'belum']);
 
 export const qcRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
   const b = '/api/mt2/proyek/:project_id/qc';
@@ -233,7 +233,7 @@ export const qcRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         if (!VARIASI_ID_RE.test(variasiId) || !KUNCI_ADEGAN_RE.test(kunci)) throw new ApiError(400, 'BAD_REQUEST', 'variasi / adegan tidak valid');
         const inti = await wajibInti(ws, projectId);
         const body = await bodyJson(req);
-        if (typeof body.keputusan !== 'string' || !KEPUTUSAN.has(body.keputusan)) throw new ApiError(400, 'BAD_REQUEST', 'keputusan harus setuju, ulang, atau ganti');
+        if (typeof body.keputusan !== 'string' || !KEPUTUSAN.has(body.keputusan)) throw new ApiError(400, 'BAD_REQUEST', 'keputusan harus setuju, ulang, ganti, atau belum');
         if (body.catatan !== undefined && (typeof body.catatan !== 'string' || body.catatan.length > 500)) throw new ApiError(400, 'BAD_REQUEST', 'catatan harus teks (maks 500 huruf)');
         const keputusan = body.keputusan as Mt2Keputusan;
         const catatan = typeof body.catatan === 'string' && body.catatan.trim() ? body.catatan.trim() : null;
@@ -250,6 +250,13 @@ export const qcRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           const dulu = keputusan === 'ulang' ? (lama?.keputusan === 'ulang' ? lama.dulu : (lama?.keputusan ?? 'belum')) : undefined;
           f[k] = { versi: pot.versi, qc: lama?.qc ?? null, keputusan, catatan, diubah_at: deps.now(), ...(dulu && dulu !== 'ulang' ? { dulu } : {}) };
         });
+        // Approving a clip means the team accepted it as it is: the note of an earlier redo that did not finish is no longer news.
+        if (keputusan === 'setuju' && pot.alasan) {
+          await ubahJson<Mt2Potongan[]>(fileProyek(ws, projectId, 'potongan'), [], (daftar) => {
+            const q = daftar.find((x) => x.variasi_id === variasiId && x.kunci === kunci);
+            if (q && q.status === 'siap' && q.versi === pot.versi) q.alasan = null;
+          });
+        }
         await catatKeputusan(ws, { oleh: user?.email ?? null, project_id: projectId, brand_id: inti.brand_id, apa: `qc.${keputusan}`, sasaran: sasaranItem(variasiId, kunci), dari: { keputusan: dari }, jadi: { keputusan, catatan }, skor });
         return { proyek: await susunProyekView(ws, projectId, deps.antrean) };
       },

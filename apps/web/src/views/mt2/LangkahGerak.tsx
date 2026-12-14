@@ -90,7 +90,14 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
               </div>
             );
           })}
-          {proyek.potongan.some((p) => (p.status === 'gagal' || p.status === 'siap') && p.alasan) && <p className="mt2Meta mt2Warn">{proyek.potongan.find((p) => (p.status === 'gagal' || p.status === 'siap') && p.alasan)?.alasan}</p>}
+          {proyek.potongan
+            .filter((p) => (p.status === 'gagal' || p.status === 'siap') && p.alasan)
+            .sort((a, b) => a.variasi_id.localeCompare(b.variasi_id, undefined, { numeric: true }) || order(a.kunci) - order(b.kunci))
+            .map((p) => (
+              <p key={`${p.variasi_id}/${p.kunci}`} className="mt2Meta mt2Warn" data-catatan-potongan={`${p.variasi_id}/${p.kunci}`}>
+                {nomorVariasi(p.variasi_id)} potongan {order(p.kunci)}: {p.alasan}
+              </p>
+            ))}
         </div>
       )}
       <DaftarTugas tugas={tugas} judul="Antrean gerak" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid)).then((x) => x && ctx.setProyek(x.proyek))} />

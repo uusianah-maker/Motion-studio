@@ -23,3 +23,16 @@ describe('langkah 6: potongan dari gambar adegan yang sudah dibuat ulang', () =>
     expect(renderToStaticMarkup(<LangkahGerak ctx={ctxDengan(3, undefined)} />)).not.toContain('masih menggerakkan gambar lama');
   });
 });
+
+describe('langkah 6: catatan tiap potongan', () => {
+  it('semua catatan tampil dengan nama variasi dan potongannya', () => {
+    const c = ctxDengan(1, 1);
+    const p = (c.proyek as unknown as { potongan: Record<string, unknown>[] }).potongan;
+    p[0] = { ...p[0], alasan: 'Buat ulang dibatalkan, potongan lama masih dipakai.' };
+    p.push({ ...p[0], kunci: 'a2', adegan_id: '2', status: 'gagal', alasan: 'Terhenti karena server mulai ulang.' });
+    const html = renderToStaticMarkup(<LangkahGerak ctx={c} />);
+    expect(html).toContain('data-catatan-potongan="v1/a1"');
+    expect(html).toContain('data-catatan-potongan="v1/a2"');
+    expect(html).toContain('Terhenti karena server mulai ulang.');
+  });
+});

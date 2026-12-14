@@ -132,7 +132,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
                 </b>
                 <span className="mt2Tag w">sedang dibuat ulang…</span>
               </div>
-              <p className="mt2Meta">{p.status === 'antre' ? 'Menunggu giliran dibuat ulang.' : 'Sedang dibuat ulang.'} Potongan yang lama dipakai sampai yang baru jadi. Kalau pembuatan ulang dibatalkan atau gagal, yang lama dan keputusanmu tetap dipakai.</p>
+              <p className="mt2Meta">{p.status === 'antre' ? 'Menunggu giliran dibuat ulang.' : 'Sedang dibuat ulang.'} Selama menunggu, potongan ini belum ikut digabung di langkah 8. Kalau pembuatan ulang dibatalkan atau gagal, potongan yang lama dan keputusanmu kembali dipakai.</p>
             </div>
           </div>
         ))}
@@ -152,8 +152,12 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
               const x = await mt2.gerakBuat(pid, { item: [item] }, token);
               ctx.setProyek(x.proyek);
             } catch (e) {
-              // Refused after all: put the earlier decision back (a clip that was never judged has none to restore).
-              if (ulang.dulu !== 'belum') ctx.setProyek(await mt2.qcPutuskan(pid, item.variasi_id, item.kunci, ulang.dulu));
+              // Refused after all: put the earlier decision back (a clip never decided goes back to 'belum').
+              try {
+                ctx.setProyek(await mt2.qcPutuskan(pid, item.variasi_id, item.kunci, ulang.dulu));
+              } catch {
+                /* the refusal below is the message to show */
+              }
               throw e;
             }
             setUlang(null);

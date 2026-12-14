@@ -48,7 +48,11 @@ export function LangkahLokasi({ ctx }: { ctx: Mt2Ctx }) {
   const toggle = async (l: Mt2Lokasi) => {
     if (readOnly || !lokasiSiap(l)) return;
     const p = await jalankan(() => mt2.proyekAtur(ctx.projectId, { expected_revision: proyek.inti.revision, lokasi_ids: aturLokasiPakai(dipakai, l.lokasi_id, !dipakai.includes(l.lokasi_id)) }));
-    if (p) ctx.setProyek(p);
+    if (p) {
+      ctx.setProyek(p);
+      // the library's "dipakai" count lives on the server: reload it, or the delete button keeps its old state
+      await ctx.muatLokasi();
+    }
   };
   const mulaiBuat = (p: Mt2LokasiPilihan) => setRencana(p);
   const rev = pustaka?.revision ?? 0;

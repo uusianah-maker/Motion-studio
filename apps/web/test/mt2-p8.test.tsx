@@ -57,3 +57,11 @@ describe('langkah 3: hapus lokasi', () => {
     expect(t).not.toContain('title=');
   });
 });
+
+describe('putaran 9: keterangan potongan dibuat ulang dan catatan langkah 6', () => {
+  it('langkah 7 tidak bilang potongan lama dipakai sampai yang baru jadi (langkah 8 belum menggabungnya)', () => {
+    const html = renderToStaticMarkup(<LangkahQc ctx={ctxQc([klip('a1'), klip('a2', { status: 'membuat' })])} />);
+    expect(html).not.toContain('dipakai sampai yang baru jadi');
+    expect(html).toContain('belum ikut digabung');
+  });
+});

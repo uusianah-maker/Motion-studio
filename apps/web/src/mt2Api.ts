@@ -137,7 +137,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
 
     // ---- step 7: quality check
     qcNilai: (projectId: string, variasi_ids?: string[]) => call<PT>('POST', `${pp(projectId)}/qc/nilai`, { json: variasi_ids ? { variasi_ids } : {} }),
-    qcPutuskan: (projectId: string, variasiId: string, kunci: string, keputusan: Exclude<Mt2Keputusan, 'belum'>, catatan?: string) =>
+    qcPutuskan: (projectId: string, variasiId: string, kunci: string, keputusan: Mt2Keputusan, catatan?: string) =>
       call<P>('POST', `${pp(projectId)}/qc/${e(variasiId)}/${e(kunci)}/putuskan`, { json: { keputusan, ...(catatan ? { catatan } : {}) } }).then((r) => r.proyek),
 
     // ---- step 8: join + download
