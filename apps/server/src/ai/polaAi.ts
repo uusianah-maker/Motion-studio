@@ -113,11 +113,11 @@ export function createPolaAi(store: AiStore, router: AiRouter, fetchImpl: typeof
       const provider = { connection_id: r.connection.connection_id, provider: r.connection.provider, model: r.connection.model };
       try {
         const ai = validateAiPola(parseJsonObject(r.value), terlihat_sampai ?? input.baca.durasi);
-        return { ok: true, ai, provider, cost_usd: r.cost_usd, gambar_dibuang: dibuang, terlihat_sampai };
+        return { ok: true, ai, provider, cost_usd: r.spent_usd, gambar_dibuang: dibuang, terlihat_sampai };
       } catch (e) {
         // The paid answer is unusable: the cost stays recorded, the team gets the system's result.
         const why = e instanceof AiCallError ? e.message : e instanceof Error ? e.message : 'jawaban tidak bisa dibaca';
-        return { ok: false, alasan: `jawaban AI tidak bisa dipakai (${why})`, provider, cost_usd: r.cost_usd, gambar_dibuang: dibuang, terlihat_sampai };
+        return { ok: false, alasan: `jawaban AI tidak bisa dipakai (${why})`, provider, cost_usd: r.spent_usd, gambar_dibuang: dibuang, terlihat_sampai };
       }
     },
   };

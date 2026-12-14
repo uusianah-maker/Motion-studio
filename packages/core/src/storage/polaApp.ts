@@ -158,7 +158,8 @@ export function ubahDariApp(app: Pick<PolaApp, 'geser' | 'hapus' | 'tambah'>): P
 
 /** Hitung gabungan + pola akhir dari hasil baca, jawaban AI dan pilihan. Tidak melempar untuk pilihan tidak sah. */
 export function hitungPola(baca: PolaBaca, app: PolaApp, opts: { durasiSound?: number | null } = {}): { gabungan: PolaGabungan; pola: Pola | null; masalah: string[]; peringatan: string[] } {
-  const ai = app.ai.status === 'selesai' ? app.ai_jawaban : null;
+  // Jawaban AI yang sah dan sudah dibayar tetap dipakai walau periksa ulang gagal / AI dimatikan sesudahnya.
+  const ai = app.ai_jawaban;
   const gabungan = bandingkanPola(baca, ai, { pilihan: app.pilihan, terlihatSampai: app.ai.terlihat_sampai });
   const dasar = polaAkhir(baca, gabungan);
   if (!dasar.pola) return { gabungan, pola: null, masalah: dasar.masalah, peringatan: dasar.peringatan };
@@ -195,7 +196,8 @@ export async function readPolaView(ws: Workspace, projectId: string, jobId: stri
     ...app.ai,
     sisa_periksa: app.ai.status === 'memeriksa' ? 0 : sisa,
     sisa_ulang: app.ai.status === 'memeriksa' ? 0 : sisaUlang,
-    pesan: app.ai.status === 'selesai' ? lihat : app.ai.status === 'menunggu' ? null : `AI tidak memeriksa${app.ai.alasan ? `: ${app.ai.alasan}` : ''}`,
+    pesan:
+      app.ai.status === 'selesai' ? lihat : app.ai.status === 'menunggu' ? null : app.ai_jawaban ? `Periksa ulang AI gagal${app.ai.alasan ? `: ${app.ai.alasan}` : ''}; memakai jawaban AI sebelumnya` : `AI tidak memeriksa${app.ai.alasan ? `: ${app.ai.alasan}` : ''}`,
   };
   if (!baca) return { job: { ...status, alasan: status.alasan ? scrubPaths(status.alasan) : null }, baca: null, ai, gabungan: null, adegan: [], pola_akhir: null, sah: false, masalah: [], peringatan: [], revisi: app.revisi };
   const h = hitungPola(baca, app);
@@ -237,8 +239,13 @@ export async function pilihPola(ws: Workspace, projectId: string, jobId: string,
     (s) => {
       if (input.expected_revisi !== s.revisi) throw new StorageError('CONFLICT', 'Pilihan sudah diubah orang lain; muat ulang dulu', { revisi: s.revisi });
       const next: PolaApp = { ...s, pilihan: { ...s.pilihan, ...(input.pilihan ?? {}) }, geser: { ...s.geser, ...(input.geser ?? {}) }, hapus: input.hapus ?? s.hapus, tambah: input.tambah ?? s.tambah };
-      const ada = new Set(bandingkanPola(baca, s.ai.status === 'selesai' ? s.ai_jawaban : null, {}).butir.map((b) => b.id));
-      for (const id of Object.keys(input.pilihan ?? {})) if (!ada.has(id)) throw new StorageError('EDIT_INVALID', `Butir ${id} tidak ada`);
+      const ada = new Map(bandingkanPola(baca, s.ai_jawaban, { terlihatSampai: s.ai.terlihat_sampai }).butir.map((b) => [b.id, b]));
+      for (const [id, pihak] of Object.entries(input.pilihan ?? {})) {
+        const b = ada.get(id);
+        if (!b) throw new StorageError('EDIT_INVALID', `Butir ${id} tidak ada`);
+        // "Ikut AI" hanya untuk butir yang AI-nya punya jawaban; kecuali "hanya sistem" (AI tidak menemukannya = dibuang) dan potongan semu (satu adegan).
+        if (pihak === 'ai' && !b.ai && b.status !== 'hanya_sistem' && b.jenis !== 'potongan_semu') throw new StorageError('EDIT_INVALID', `Butir ${id} tidak punya jawaban AI, pilih hasil sistem`);
+      }
       const h = hitungPola(baca, next);
       if (!h.pola) throw new StorageError('EDIT_INVALID', h.masalah[0] ?? 'Pilihan ini membuat pola tidak sah');
       s.pilihan = next.pilihan;

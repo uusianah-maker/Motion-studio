@@ -294,7 +294,12 @@ export function bandingkanPola(baca: PolaBaca, ai: AiPola | null, opts: { piliha
     const p = opts.pilihan?.[id];
     return p === 'sistem' || p === 'ai' ? p : bawaan;
   };
-  const pakai = (b: Omit<ButirBanding, 'pilihan'>): void => void butir.push({ ...b, pilihan: pilih(b.id, b.bawaan) });
+  const pakai = (b: Omit<ButirBanding, 'pilihan'>): void => {
+    let pilihan = pilih(b.id, b.bawaan);
+    // "Ikut AI" tanpa jawaban AI untuk butir ini (AI mati / gagal / di luar gambar yang dilihat) tidak boleh membuang titik sistem.
+    if (pilihan === 'ai' && !b.ai && b.sistem && b.jenis !== 'potongan_semu' && b.status !== 'hanya_sistem') pilihan = 'sistem';
+    butir.push({ ...b, pilihan });
+  };
   const gambarDari = (id: string) => titikById.get(id)?.gambar ?? null;
 
   const aiK = (list: AiTemuan[]) => list.map((t) => ({ ...t, k: ketukanTerdekat(baca, t.detik) }));

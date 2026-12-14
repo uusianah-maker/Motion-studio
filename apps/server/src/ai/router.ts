@@ -89,7 +89,7 @@ export function createRouter(opts: RouterOptions) {
     cap: Capability,
     meta: { project_id: string | null; estimate: (c: Connection) => number; skip?: (c: Connection) => string | null; /** The request carries pictures: a 400 (model without picture support) says nothing about the connection's health. */ images?: boolean },
     fn: (target: CallTarget, signal: AbortSignal, connection: Connection) => Promise<{ value: T; usage: Usage; request_id: string | null }>,
-  ): Promise<{ value: T; connection: Connection; cost_usd: number; usage: Usage; attempts: number }> {
+  ): Promise<{ value: T; connection: Connection; cost_usd: number; /** Total of this logical request: failed attempts that may have been billed + the successful call. */ spent_usd: number; usage: Usage; attempts: number }> {
     const settings = opts.store.settings();
     const { list, reasons } = eligible(cap);
     if (!list.length) throw new ApiError(503, 'AI_UNAVAILABLE', available(cap) ?? reasons.join('; '));
@@ -183,7 +183,7 @@ export function createRouter(opts: RouterOptions) {
           await opts.store.touch().catch(() => undefined);
         }
         await audit(opts.ws, { op: 'ai.call', actor: 'ai', outcome: 'ok', capability: cap, connection_id: c.connection_id, provider: c.provider, model: c.model, attempt, request_id: out.request_id, input_tokens: out.usage.input_tokens, output_tokens: out.usage.output_tokens, audio_seconds: out.usage.audio_seconds, cost_usd: cost, project_id: meta.project_id }).catch(() => undefined);
-        return { value: out.value, connection: c, cost_usd: cost, usage: out.usage, attempts };
+        return { value: out.value, connection: c, cost_usd: cost, spent_usd: spent, usage: out.usage, attempts };
       }
       if (!settings.failover) break;
     }

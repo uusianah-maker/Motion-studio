@@ -144,6 +144,8 @@ async function pastikanKunciTidakBocor(t: T, job: string) {
   await t.ledger.flush();
   expect(await fsp.readFile(t.ledger.file, 'utf8').catch(() => '')).not.toContain('RAHASIA');
   for (const r of t.respons) expect(r).not.toContain('RAHASIA');
+  // log server (galat yang ditangkap onError, yang di produksi ke stderr) juga bersih
+  expect(JSON.stringify(t.errors.map((e) => (e instanceof Error ? `${e.name}: ${e.message}\n${e.stack ?? ''}` : String(e))))).not.toContain('RAHASIA');
   // dan memang terkirim ke penyedia (di header), bukan hilang
   expect(t.fake.state.requests.some((r) => JSON.stringify(r.headers).includes('RAHASIA'))).toBe(true);
 }
@@ -488,6 +490,75 @@ describe('PK-2 gambar dalam format tiap penyedia', () => {
     expect(parts[parts.length - 1]!.text).toBeTruthy();
     expect(rg.headers['x-goog-api-key']).toBe(KEY);
     expect(JSON.stringify(rg.body)).not.toContain('RAHASIA');
+  });
+});
+
+describe('PK-2 ronde 3: jawaban AI lama tidak hilang, biaya total, pilihan tanpa AI', () => {
+  it('pilih AI untuk g3, periksa ulang gagal (500): pola akhir tetap memakai jawaban AI lama, ganti baju tidak hilang', async () => {
+    const t = await setup();
+    const ai = aiSama();
+    ai.ganti_baju[2] = { detik: 9.47 + 2 * SPB, alasan: 'baju berubah agak lambat' };
+    t.fake.state.planJson = ai;
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['selesai']);
+    expect(ids(v.gabungan.butir).g3).toBe('beda_waktu/kuning/sistem');
+    const pilih = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { pilihan: { g3: 'ai' }, expected_revisi: v.revisi });
+    expect(pilih.status, JSON.stringify(pilih.json)).toBe(200);
+    const sesudahPilih = pilih.json.pola.pola_akhir.adegan[2];
+    expect(sesudahPilih).toMatchObject({ jalan_ketukan: 7, diam_ketukan: 1 });
+    // periksa ulang gagal terus
+    t.fake.queue('anthropic.messages', ...Array.from({ length: 3 }, () => ({ status: 500, body: { error: { type: 'api_error', message: 'galat' } } })));
+    await t.store.update(t.store.connections()[0]!.connection_id, { cooldown_until: 0, status: 'ok' });
+    const ulang = await t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {});
+    expect(ulang.status, JSON.stringify(ulang.json)).toBe(200);
+    const g = await t.tunggu(job, ['gagal']);
+    expect(g.sah).toBe(true);
+    expect(g.masalah).toEqual([]);
+    expect(g.gabungan.ai_aktif).toBe(true); // jawaban AI yang sah tidak dibuang
+    expect(g.ai.pesan).toMatch(/memakai jawaban AI sebelumnya/);
+    expect(g.pola_akhir.adegan[2]).toMatchObject({ jalan_ketukan: 7, diam_ketukan: 1 });
+    expect(g.pola_akhir.adegan).toHaveLength(6);
+    await pastikanKunciTidakBocor(t, job);
+  });
+
+  it('AI mati: pilihan "ikut AI" untuk titik sistem ditolak 422; titik tidak pernah hilang', async () => {
+    const t = await setup();
+    const job = await t.mulai({ ai: false });
+    const v = await t.tunggu(job, ['mati']);
+    expect(v.gabungan.ai_aktif).toBe(false);
+    const tolak = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { pilihan: { g1: 'ai' }, expected_revisi: v.revisi });
+    expect(tolak.status).toBe(422);
+    const ok = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { pilihan: { g1: 'sistem' }, expected_revisi: v.revisi });
+    expect(ok.status).toBe(200);
+    expect(ok.json.pola.pola_akhir.adegan[0]).toMatchObject({ jalan_ketukan: 2, diam_ketukan: 4 });
+  });
+
+  it('pilihan "ai" yang sudah tersimpan dan jawaban AI tidak ada (berkas diubah tangan) tidak membuang titik ganti baju', async () => {
+    const t = await setup();
+    const job = await t.mulai({ ai: false });
+    const v = await t.tunggu(job, ['mati']);
+    const file = path.join(engineJobDir(t.ws, 'b', job), 'pola_app.json');
+    const app = JSON.parse(await fsp.readFile(file, 'utf8'));
+    app.pilihan = { g3: 'ai' };
+    await fsp.writeFile(file, JSON.stringify(app));
+    const w = (await t.lihat(job)).json.pola;
+    expect(w.sah).toBe(true);
+    expect(w.pola_akhir.adegan[2]).toMatchObject({ jalan_ketukan: 5, diam_ketukan: 3 });
+    expect(w.pola_akhir.adegan).toHaveLength(v.pola_akhir.adegan.length);
+  });
+
+  it('500 sekali lalu berhasil: biaya di job = total buku biaya (panggilan gagal ikut dihitung)', async () => {
+    const t = await setup();
+    t.fake.queue('anthropic.messages', { status: 500, body: { error: { type: 'api_error', message: 'sebentar' } } });
+    t.fake.state.planJson = aiSama();
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['selesai']);
+    expect(t.fake.count('anthropic.messages')).toBe(2);
+    await t.ledger.flush();
+    const buku = t.ledger.summary().month.usd;
+    expect(buku).toBeGreaterThan(0);
+    expect(v.ai.biaya_usd).toBeCloseTo(buku, 6);
+    await pastikanKunciTidakBocor(t, job);
   });
 });
 
