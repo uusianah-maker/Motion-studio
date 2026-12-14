@@ -200,6 +200,7 @@ async function pilihItem(ws: Workspace, deps: Mt2Deps, projectId: string, piliha
   const [variasi, adegan, potongan, qc] = await Promise.all([bacaVariasi(ws, projectId), bacaAdegan(ws, projectId), bacaPotongan(ws, projectId), bacaQc(ws, projectId)]);
   const aktif = new Set(variasi.filter((v) => v.aktif).map((v) => v.variasi_id));
   const siap = (a: Mt2GambarAdegan) => aktif.has(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap';
+  const nama = (it: Mt2ItemAdegan) => `${it.variasi_id.toUpperCase()} adegan ${Number(/\d+/.exec(it.kunci)?.[0] ?? 0)}`;
   const berjalan = (v: string, k: string) => sedangJalan(deps, projectId, 'gerak', sasaranItem(v, k));
 
   let hasil: Mt2GambarAdegan[];
@@ -207,8 +208,8 @@ async function pilihItem(ws: Workspace, deps: Mt2Deps, projectId: string, piliha
     hasil = [];
     for (const it of pilihan.item) {
       const a = adegan.find((x) => x.variasi_id === it.variasi_id && x.kunci === it.kunci);
-      if (!a || !aktif.has(a.variasi_id)) throw new ApiError(400, 'BAD_REQUEST', `Adegan ${it.variasi_id.toUpperCase()}/${it.kunci} tidak ada di variasi yang aktif`);
-      if (!siap(a)) throw new ApiError(409, 'PRECONDITION', `Gambar adegan ${it.variasi_id.toUpperCase()}/${it.kunci} belum disetujui, jadi belum bisa digerakkan`);
+      if (!a || !aktif.has(a.variasi_id)) throw new ApiError(400, 'BAD_REQUEST', `${nama(it)} tidak ada di variasi yang aktif`);
+      if (!siap(a)) throw new ApiError(409, 'PRECONDITION', `Gambar ${nama(it)} belum disetujui, jadi belum bisa digerakkan. Setujui dulu gambarnya di langkah 5.`);
       if (!hasil.includes(a)) hasil.push(a);
     }
   } else {

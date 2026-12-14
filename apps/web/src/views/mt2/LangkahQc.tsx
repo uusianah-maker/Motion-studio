@@ -10,7 +10,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
   const pid = ctx.projectId;
   const aktifIds = proyek.variasi.filter((v) => v.aktif).map((v) => v.variasi_id);
   const [saring, setSaring] = useState('semua');
-  const [ulang, setUlang] = useState<Mt2ItemAdegan | null>(null);
+  const [ulang, setUlang] = useState<(Mt2ItemAdegan & { dulu: Mt2Potongan['keputusan'] }) | null>(null);
   const urut = (k: string) => Number(/\d+/.exec(k)?.[0] ?? 0);
   const semua = proyek.potongan.filter((p) => aktifIds.includes(p.variasi_id)).sort((a, b) => a.variasi_id.localeCompare(b.variasi_id, undefined, { numeric: true }) || urut(a.kunci) - urut(b.kunci));
   const siap = semua.filter((p) => p.status === 'siap');
@@ -96,11 +96,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
                       className="btn small"
                       disabled={busy}
                       aria-label={`Ulang ${nomorVariasi(p.variasi_id)} potongan ${nomor}`}
-                      onClick={() =>
-                        void put(p, 'ulang').then((x) => {
-                          if (x) setUlang({ variasi_id: p.variasi_id, kunci: p.kunci });
-                        })
-                      }
+                      onClick={() => setUlang({ variasi_id: p.variasi_id, kunci: p.kunci, dulu: p.keputusan })}
                     >
                       ↻ Ulang
                     </button>
@@ -129,13 +125,24 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
           otomatis
           judul={`Gerakkan ulang ${nomorVariasi(ulang.variasi_id)} · potongan ${ulang.kunci.slice(1)}`}
           kunci={`${ulang.variasi_id}/${ulang.kunci}`}
-          ambil={() => mt2.gerakPerkiraan(pid, { item: [ulang] })}
+          ambil={() => mt2.gerakPerkiraan(pid, { item: [{ variasi_id: ulang.variasi_id, kunci: ulang.kunci }] })}
           setuju={async (token) => {
-            const x = await mt2.gerakBuat(pid, { item: [ulang] }, token);
-            ctx.setProyek(x.proyek);
+            // The "redo" decision is written only now, once the cost is approved; closing the box changes nothing.
+            const item = { variasi_id: ulang.variasi_id, kunci: ulang.kunci };
+            const dicatat = await mt2.qcPutuskan(pid, item.variasi_id, item.kunci, 'ulang');
+            ctx.setProyek(dicatat);
+            try {
+              const x = await mt2.gerakBuat(pid, { item: [item] }, token);
+              ctx.setProyek(x.proyek);
+            } catch (e) {
+              // Refused after all: put the earlier decision back (a clip that was never judged has none to restore).
+              if (ulang.dulu !== 'belum') ctx.setProyek(await mt2.qcPutuskan(pid, item.variasi_id, item.kunci, ulang.dulu));
+              throw e;
+            }
             setUlang(null);
           }}
           labelSetuju="Setuju, gerakkan ulang"
+          gulir
           onBatal={() => setUlang(null)}
         />
       )}

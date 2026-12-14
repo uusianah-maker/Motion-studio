@@ -87,7 +87,12 @@ export function VideoBlob({ muat, versi, label }: { muat: () => Promise<Blob>; v
  * The cost box before anything paid (PRD §5): "6 variasi × 5 adegan = 30 gambar · ± Rp 39.000" + ✓ Setuju.
  * The server refuses to start without the token this box sends back.
  */
-export function PerkiraanBox({ ambil, setuju, labelSetuju, otomatis = false, kunci = '', disabled = false, children, judul = 'Sebelum mulai', onBatal }: { ambil: () => Promise<Mt2Perkiraan>; setuju: (token: string) => Promise<unknown>; labelSetuju: string; otomatis?: boolean; kunci?: string; disabled?: boolean; children?: ReactNode; judul?: string; onBatal?: () => void }) {
+export function PerkiraanBox({ ambil, setuju, labelSetuju, otomatis = false, kunci = '', disabled = false, children, judul = 'Sebelum mulai', onBatal, gulir = false }: { ambil: () => Promise<Mt2Perkiraan>; setuju: (token: string) => Promise<unknown>; labelSetuju: string; otomatis?: boolean; kunci?: string; disabled?: boolean; children?: ReactNode; judul?: string; onBatal?: () => void; gulir?: boolean }) {
+  const kotakRef = useRef<HTMLDivElement>(null);
+  // A box opened from a button far above (step 5 / 7) lands below the fold: bring it into view once.
+  useEffect(() => {
+    if (gulir) kotakRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [gulir]);
   const [p, setP] = useState<Mt2Perkiraan | null>(null);
   const [memuat, setMemuat] = useState(false);
   const [jalan, setJalan] = useState(false);
@@ -133,7 +138,7 @@ export function PerkiraanBox({ ambil, setuju, labelSetuju, otomatis = false, kun
     }
   };
   return (
-    <div className="mt2Confirm" role="group" aria-label="Perkiraan biaya">
+    <div className="mt2Confirm" role="group" aria-label="Perkiraan biaya" ref={kotakRef}>
       <div className="mt2ConfirmMain">
         <div className="mt2Meta">{judul}</div>
         {p ? (

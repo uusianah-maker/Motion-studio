@@ -134,6 +134,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
                 setUlang(null);
               }}
               labelSetuju="Setuju, buat ulang"
+              gulir
               onBatal={() => setUlang(null)}
             />
           )}
