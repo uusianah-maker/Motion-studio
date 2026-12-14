@@ -232,6 +232,8 @@ export interface Mt2QcEntri {
   keputusan: Mt2Keputusan;
   catatan: string | null;
   diubah_at: number;
+  /** Set while the decision is 'ulang': what it was before the redo was asked, put back if the redo does not finish. */
+  dulu?: Mt2Keputusan;
 }
 export type Mt2QcFile = Record<string, Mt2QcEntri>;
 

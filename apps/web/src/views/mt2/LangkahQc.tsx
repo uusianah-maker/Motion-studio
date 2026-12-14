@@ -15,6 +15,8 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
   const semua = proyek.potongan.filter((p) => aktifIds.includes(p.variasi_id)).sort((a, b) => a.variasi_id.localeCompare(b.variasi_id, undefined, { numeric: true }) || urut(a.kunci) - urut(b.kunci));
   const siap = semua.filter((p) => p.status === 'siap');
   const tampil = saring === 'semua' ? siap : siap.filter((p) => p.variasi_id === saring);
+  // A clip being made again is not "gone": the old one is replaced when the new one arrives.
+  const sedangUlang = semua.filter((p) => (p.status === 'antre' || p.status === 'membuat') && p.versi > 0 && (saring === 'semua' || p.variasi_id === saring));
   const belumNilai = siap.filter((p) => !p.qc).length;
   const tugas = proyek.tugas.filter((t) => t.jenis === 'qc');
   const frameDari = (p: Mt2Potongan): string | undefined => {
@@ -52,10 +54,11 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
         )}
         <span className="mt2Meta">
           {siap.length} potongan jadi · {ratakan} sudah dinilai
+          {sedangUlang.length > 0 && ` · ${sedangUlang.length} sedang dibuat ulang`}
         </span>
       </div>
       <DaftarTugas tugas={tugas} judul="Menilai" readOnly />
-      {siap.length === 0 && (
+      {siap.length === 0 && sedangUlang.length === 0 && (
         <div className="notice info">
           Belum ada potongan video yang jadi. Gerakkan gambarnya dulu di langkah 6.{' '}
           <button className="btn small" onClick={() => ctx.pindah(6)}>
@@ -86,6 +89,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
                 {potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)) && (
                   <p className="mt2Meta mt2Warn">Potongan ini dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6 (kalau gambar barunya belum disetujui, setujui dulu di langkah 5).</p>
                 )}
+                {p.alasan && <p className="mt2Meta mt2Warn">{p.alasan}</p>}
                 {p.sumber === 'manual' && <p className="mt2Meta">Video ini diganti manual.</p>}
                 {!readOnly && (
                   <div className="row wrap" style={{ marginTop: 8, gap: 4 }}>
@@ -119,6 +123,19 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
             </div>
           );
         })}
+        {sedangUlang.map((p) => (
+          <div key={`ulang-${p.variasi_id}/${p.kunci}`} className="mt2Scene" data-potongan-ulang={`${p.variasi_id}/${p.kunci}`}>
+            <div className="mt2SceneBody">
+              <div className="mt2Qrow">
+                <b>
+                  {nomorVariasi(p.variasi_id)} · potongan {urut(p.kunci)}
+                </b>
+                <span className="mt2Tag w">sedang dibuat ulang…</span>
+              </div>
+              <p className="mt2Meta">{p.status === 'antre' ? 'Menunggu giliran dibuat ulang.' : 'Sedang dibuat ulang.'} Potongan yang lama dipakai sampai yang baru jadi. Kalau pembuatan ulang dibatalkan atau gagal, yang lama dan keputusanmu tetap dipakai.</p>
+            </div>
+          </div>
+        ))}
       </div>
       {ulang && !readOnly && (
         <PerkiraanBox

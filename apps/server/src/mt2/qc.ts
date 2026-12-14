@@ -247,7 +247,8 @@ export const qcRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           const lama: Mt2QcEntri | undefined = f[k]?.versi === pot.versi ? f[k] : undefined;
           dari = lama?.keputusan ?? 'belum';
           skor = lama?.qc?.total ?? null;
-          f[k] = { versi: pot.versi, qc: lama?.qc ?? null, keputusan, catatan, diubah_at: deps.now() };
+          const dulu = keputusan === 'ulang' ? (lama?.keputusan === 'ulang' ? lama.dulu : (lama?.keputusan ?? 'belum')) : undefined;
+          f[k] = { versi: pot.versi, qc: lama?.qc ?? null, keputusan, catatan, diubah_at: deps.now(), ...(dulu && dulu !== 'ulang' ? { dulu } : {}) };
         });
         await catatKeputusan(ws, { oleh: user?.email ?? null, project_id: projectId, brand_id: inti.brand_id, apa: `qc.${keputusan}`, sasaran: sasaranItem(variasiId, kunci), dari: { keputusan: dari }, jadi: { keputusan, catatan }, skor });
         return { proyek: await susunProyekView(ws, projectId, deps.antrean) };

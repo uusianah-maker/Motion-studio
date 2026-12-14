@@ -256,6 +256,8 @@ export interface Mt2Lokasi {
   created_at: number;
   /** True only while the very first picture of a new entry is still being made: a cancel then removes the entry (back to how it was). */
   baru?: boolean;
+  /** How many MT2 projects use this location (filled in by the server when it answers; never stored). */
+  dipakai?: number;
 }
 export interface Mt2PustakaLokasi {
   schema: 'mt2-lokasi/1';

@@ -30,6 +30,7 @@ import {
   bacaVariasi,
   catatKeputusan,
   dirProyek,
+  type Mt2QcFile,
   fileProyek,
   gambarAdeganPath,
   kirimBerkas,
@@ -149,11 +150,28 @@ function ubahPotongan(ws: Workspace, projectId: string, adegan: { variasi_id: st
 function kembaliSemulaKlip(p: Mt2Potongan, hasil: 'batal' | 'gagal', alasan: string): void {
   if (p.versi > 0) {
     p.status = 'siap';
-    p.alasan = hasil === 'batal' ? null : `Buat ulang gagal, potongan lama masih dipakai. ${alasan}`.slice(0, 300);
+    p.alasan = hasil === 'batal' ? 'Buat ulang dibatalkan, potongan lama masih dipakai.' : `Buat ulang gagal, potongan lama masih dipakai. ${alasan}`.slice(0, 300);
   } else {
     p.status = hasil;
     p.alasan = alasan;
   }
+}
+
+/**
+ * A redo that did not finish leaves the old clip in use, so the team's earlier decision on it comes back
+ * (the 'ulang' written when they approved the cost would otherwise keep a good clip out of the join).
+ */
+async function pulihkanKeputusanUlang(ws: Workspace, projectId: string, item: { variasi_id: string; kunci: string }[]): Promise<void> {
+  if (!item.length) return;
+  await ubahJson<Mt2QcFile>(fileProyek(ws, projectId, 'qc'), {}, (f) => {
+    for (const it of item) {
+      const e = f[sasaranItem(it.variasi_id, it.kunci)];
+      if (e && e.keputusan === 'ulang' && e.dulu) {
+        e.keputusan = e.dulu;
+        delete e.dulu;
+      }
+    }
+  }).catch(() => undefined);
 }
 
 const aktifDi = (deps: Mt2Deps, projectId: string, jenis: 'gerak' | 'qc' | 'gabung', sasaran: string) => deps.antrean.daftar({ project_id: projectId, jenis }).some((t) => (t.state === 'antre' || t.state === 'jalan') && t.sasaran === sasaran);
@@ -169,13 +187,16 @@ export async function tandaiTerhentiProyek(ws: Workspace, deps: Mt2Deps, project
   const file = fileProyek(ws, projectId, 'potongan');
   const ada = await fsp.stat(file).then(() => true, () => false);
   if (!ada) return;
+  const lama: { variasi_id: string; kunci: string }[] = [];
   await ubahJson<Mt2Potongan[]>(file, [], (daftar) => {
     for (const p of daftar) {
       if ((p.status === 'antre' || p.status === 'membuat') && !aktifDi(deps, projectId, 'gerak', sasaranItem(p.variasi_id, p.kunci))) {
+        if (p.versi > 0) lama.push({ variasi_id: p.variasi_id, kunci: p.kunci });
         kembaliSemulaKlip(p, 'gagal', 'Terhenti karena server mulai ulang. Buat ulang potongan ini.');
       }
     }
   });
+  await pulihkanKeputusanUlang(ws, projectId, lama);
 }
 /** Sweep every project once (server start). Never throws. */
 export async function tandaiTerhentiSemua(ws: Workspace, deps: Mt2Deps): Promise<void> {
@@ -352,11 +373,14 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       const dibatalkan = signal.aborted || (e instanceof Mt2MesinError && e.kind === 'batal');
       // A failed call costs nothing; it is written down only when the engine was actually asked.
       if (dipanggil && !dibatalkan) await deps.biaya.catat({ jenis: 'gerak', project_id: projectId, brand_id: inti.brand_id, mesin: 'omni', model: null, ok: false, biaya: 0 }).catch(() => undefined);
+      let adaKlipLama = false;
       await ubahPotongan(ws, projectId, adegan, (p) => {
+        adaKlipLama = p.versi > 0;
         if (dibatalkan) kembaliSemulaKlip(p, 'batal', 'Dibatalkan');
         else kembaliSemulaKlip(p, 'gagal', pesanAman(e));
         p.diubah_at = deps.now();
       }).catch(() => undefined);
+      if (adaKlipLama) await pulihkanKeputusanUlang(ws, projectId, [{ variasi_id: adegan.variasi_id, kunci: adegan.kunci }]);
       if (dibatalkan) return;
       throw e;
     }
@@ -418,14 +442,17 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const projectId = params.project_id!;
         await wajibInti(ws, projectId);
         const dibatalkan = deps.antrean.batalSemua({ project_id: projectId, jenis: 'gerak' });
+        const lama: { variasi_id: string; kunci: string }[] = [];
         await ubahJson<Mt2Potongan[]>(fileProyek(ws, projectId, 'potongan'), [], (daftar) => {
           for (const p of daftar) {
             if (p.status === 'antre' || p.status === 'membuat') {
+              if (p.versi > 0) lama.push({ variasi_id: p.variasi_id, kunci: p.kunci });
               kembaliSemulaKlip(p, 'batal', 'Dibatalkan');
               p.diubah_at = deps.now();
             }
           }
         }).catch(() => undefined);
+        await pulihkanKeputusanUlang(ws, projectId, lama);
         return { proyek: await tampil(projectId), dibatalkan };
       },
     },

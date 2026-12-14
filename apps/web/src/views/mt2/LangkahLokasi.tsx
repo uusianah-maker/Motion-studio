@@ -99,7 +99,12 @@ export function LangkahLokasi({ ctx }: { ctx: Mt2Ctx }) {
                     </button>
                   )}
                   <TombolBerkas teks="⬆" aria={`Ganti foto ${t.l.nama}`} disabled={busy} onPilih={(f) => void ubah(() => mt2.lokasiGanti(brandId, t.l.lokasi_id, f))} />
-                  <button className="mt2Mini" aria-label={`Hapus ${t.l.nama}`} disabled={busy} onClick={() => window.confirm(`Hapus lokasi "${t.l.nama}" dari pustaka?`) && void ubah(() => mt2.lokasiHapus(brandId, t.l.lokasi_id, rev))}>
+                  <button
+                    className="mt2Mini"
+                    aria-label={`Hapus ${t.l.nama}`}
+                    disabled={busy || dipakai.includes(t.l.lokasi_id) || (t.l.dipakai ?? 0) > 0}
+                    title={dipakai.includes(t.l.lokasi_id) || (t.l.dipakai ?? 0) > 0 ? 'Sudah dipakai proyek, tidak bisa dihapus' : undefined}
+                    onClick={() => window.confirm(`Hapus lokasi "${t.l.nama}" dari pustaka?`) && void ubah(() => mt2.lokasiHapus(brandId, t.l.lokasi_id, rev))}>
                     ✕
                   </button>
                 </span>

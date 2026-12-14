@@ -89,10 +89,10 @@ export function VideoBlob({ muat, versi, label }: { muat: () => Promise<Blob>; v
  */
 export function PerkiraanBox({ ambil, setuju, labelSetuju, otomatis = false, kunci = '', disabled = false, children, judul = 'Sebelum mulai', onBatal, gulir = false }: { ambil: () => Promise<Mt2Perkiraan>; setuju: (token: string) => Promise<unknown>; labelSetuju: string; otomatis?: boolean; kunci?: string; disabled?: boolean; children?: ReactNode; judul?: string; onBatal?: () => void; gulir?: boolean }) {
   const kotakRef = useRef<HTMLDivElement>(null);
-  // A box opened from a button far above (step 5 / 7) lands below the fold: bring it into view once.
+  // A box opened from a button far above (step 5 / 7) lands below the fold: bring it into view when it opens and again when it switches to another item.
   useEffect(() => {
     if (gulir) kotakRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }, [gulir]);
+  }, [gulir, kunci]);
   const [p, setP] = useState<Mt2Perkiraan | null>(null);
   const [memuat, setMemuat] = useState(false);
   const [jalan, setJalan] = useState(false);

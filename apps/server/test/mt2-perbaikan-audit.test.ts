@@ -44,7 +44,7 @@ describe('MT2 perbaikan audit: gerak ulang yang batal / gagal', () => {
     await t.panggil('POST', `${U}/gerak/batal`, {});
     await t.diam();
     const p = (await bacaPotongan(t.ws, PROYEK))[0]!;
-    expect(p).toMatchObject({ status: 'siap', versi: 1, alasan: null });
+    expect(p).toMatchObject({ status: 'siap', versi: 1, alasan: 'Buat ulang dibatalkan, potongan lama masih dipakai.' });
     await expect(fsp.stat(klipPath(t.ws, PROYEK, 'v1', 'a1'))).resolves.toBeTruthy();
     const v = await t.panggil<{ proyek: Mt2ProyekView }>('GET', U);
     expect(v.proyek.potongan[0]!.status).toBe('siap');

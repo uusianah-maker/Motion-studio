@@ -97,6 +97,12 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
     return p;
   };
 
+  /** How many projects use each location (derived, never stored), so the screen can switch the delete button off like for characters. */
+  const denganPemakaian = async (brandId: string, p: Mt2PustakaLokasi): Promise<Mt2PustakaLokasi> => {
+    const pakai = (await pemakaianBrand(ws, brandId)).lokasi;
+    return { ...p, lokasi: p.lokasi.map((l) => ({ ...l, dipakai: pakai.get(l.lokasi_id) ?? 0 })) };
+  };
+
   const cekRevisi = (p: Mt2PustakaLokasi, expected: unknown) => {
     if (typeof expected !== 'number' || !Number.isInteger(expected)) throw bad('expected_revision wajib (angka)');
     if (expected !== p.revision) throw new ApiError(409, 'CONFLICT', 'Pustaka lokasi sudah diubah orang lain. Muat ulang lalu coba lagi.');
@@ -228,7 +234,7 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
   };
 
   return [
-    { method: 'GET', path: b, handle: async ({ params }) => ({ pustaka: await muat(params.brand_id!), preset: MT2_LOKASI_PRESET }) },
+    { method: 'GET', path: b, handle: async ({ params }) => ({ pustaka: await denganPemakaian(params.brand_id!, await muat(params.brand_id!)), preset: MT2_LOKASI_PRESET }) },
     {
       method: 'POST',
       path: `${b}/perkiraan`,
@@ -277,7 +283,7 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
               p.revision += 1;
             });
           });
-          return { pustaka, tugas };
+          return { pustaka: await denganPemakaian(brandId, pustaka), tugas };
         });
       },
     },
@@ -291,7 +297,7 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const dibatalkan = deps.antrean.batalSemua({ brand_id: brandId, jenis: 'lokasi' });
         // Yang masih antre tidak pernah jalan: kembalikan sekarang sebagai dibatalkan (bukan "terhenti"/gagal).
         await ubahP(brandId, (p) => void pulihkanMacet(p, true));
-        return { pustaka: await muat(brandId), dibatalkan };
+        return { pustaka: await denganPemakaian(brandId, await muat(brandId)), dibatalkan };
       },
     },
     {
@@ -313,7 +319,7 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           p.lokasi.push({ lokasi_id: id, nama, jenis, asal: 'upload', preset_id: null, prompt: '', gambar: { ...MT2_GAMBAR_KOSONG, status: 'siap', sumber: 'manual', versi: 1, diubah_at: t }, favorit: false, created_at: t });
           p.revision += 1;
         });
-        return { pustaka };
+        return { pustaka: await denganPemakaian(brandId, pustaka) };
       },
     },
     {
@@ -336,7 +342,7 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           if (body.favorit !== undefined) l.favorit = body.favorit as boolean;
           p.revision += 1;
         });
-        return { pustaka };
+        return { pustaka: await denganPemakaian(brandId, pustaka) };
       },
     },
     {
@@ -358,7 +364,7 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           p.revision += 1;
         });
         await fsp.rm(gambarLokasiPath(ws, brandId, id), { force: true });
-        return { pustaka };
+        return { pustaka: await denganPemakaian(brandId, pustaka) };
       },
     },
     {
@@ -389,7 +395,7 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           p.revision += 1;
         });
         await catatKeputusan(ws, { oleh: user?.email ?? null, project_id: null, brand_id: brandId, apa: 'lokasi.ganti', sasaran: sasaranOf(id), dari, jadi: { sumber: 'manual' }, skor: null });
-        return { pustaka };
+        return { pustaka: await denganPemakaian(brandId, pustaka) };
       },
     },
   ];
