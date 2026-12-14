@@ -162,9 +162,12 @@ export function MotionTransferView({ api, role = 'owner', active = true, onProje
   const pindah = useCallback(
     (n: number) => {
       setLangkah(n);
+      setError(null); // galat milik langkah sebelumnya tidak ikut pindah
+      setCatatan(null);
+      void muatMesin();
       if (typeof window !== 'undefined') window.scrollTo?.(0, 0);
     },
-    [setLangkah],
+    [setLangkah, muatMesin],
   );
   const dasar: Mt2Dasar = { api, mt2, readOnly, brandId, brand, busy, jalankan, catat: setCatatan, pindah, bukaProyek: onOpenProject };
   const ctx: Mt2Ctx | null = proyek && projectId ? { ...dasar, projectId, proyek, mesin, karakter, pustaka, preset, transfer: transferData.view, frames: transferData.frames, muat, muatKarakter, muatLokasi, setProyek } : null;
@@ -217,7 +220,7 @@ export function MotionTransferView({ api, role = 'owner', active = true, onProje
             )}
             {bukaKunci ? (
               <>
-                <KunciApi api={api} readOnly={readOnly} judulBesar />
+                <KunciApi api={api} readOnly={readOnly} judulBesar onUbah={() => void muatMesin()} />
                 <div className="mt2Foot">
                   <button className="btn" onClick={() => pindah(1)}>
                     ← Kembali ke Motion Transfer

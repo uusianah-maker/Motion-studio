@@ -148,10 +148,17 @@ export const karakterRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
     });
 
   /** An item left antre/membuat with no running task (restart / cancel) goes back: old picture stays 'siap', else 'gagal'. */
-  const pulihkanMacet = (k: Mt2Karakter): boolean => {
+  const pulihkanMacet = (k: Mt2Karakter, dibatalkan = false): boolean => {
     let ubah = false;
     const cek = (g: Mt2Gambar, sasaran: string) => {
       if ((g.status === 'antre' || g.status === 'membuat') && !deps.antrean.sedangDibuat(sasaran)) {
+        if (dibatalkan) {
+          // Batalkan oleh tim bukan kegagalan: kembali seperti semula, tanpa pesan gagal.
+          g.status = g.versi > 0 ? 'siap' : 'kosong';
+          g.alasan = null;
+          ubah = true;
+          return;
+        }
         g.status = g.versi > 0 ? 'siap' : 'gagal';
         g.alasan = g.versi > 0 ? 'Pembuatan ulang terhenti (dibatalkan atau server mulai ulang); gambar lama dipakai' : 'Pembuatan terhenti (dibatalkan atau server mulai ulang)';
         ubah = true;
@@ -226,8 +233,14 @@ export const karakterRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
     ubahK(brandId, id, (k) => ubah((bagian === 'muka' ? k.muka[sudut as SudutMuka] : k.badan[sudut as ArahBadan]) as Mt2Gambar & { kemiripan?: number | null }));
 
   const kerjakan = (brandId: string, id: string, bagian: BagianKarakter, sudut: string, mesin: Mt2MesinGambar, harga: number | null) => async (signal: AbortSignal) => {
-    const pulih = async (alasan: string) =>
+    const pulih = async (alasan: string, dibatalkan = false) =>
       tulisHasil(brandId, id, bagian, sudut, (g) => {
+        if (dibatalkan) {
+          // Batalkan oleh tim bukan kegagalan: kembali seperti semula (gambar lama tetap, atau kosong), tanpa pesan gagal.
+          g.status = g.versi > 0 ? 'siap' : 'kosong';
+          g.alasan = null;
+          return;
+        }
         g.status = g.versi > 0 ? 'siap' : 'gagal';
         g.alasan = g.versi > 0 ? `Buat ulang gagal: ${alasan}` : alasan;
       }).catch(() => undefined);
@@ -283,7 +296,7 @@ export const karakterRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       });
     } catch (e) {
       const batal = signal.aborted || (e instanceof Mt2MesinError && e.kind === 'batal');
-      await pulih(batal ? 'Dibatalkan' : e instanceof ApiError || e instanceof Mt2MesinError ? e.message : 'Gagal karena kesalahan di server');
+      await pulih(batal ? 'Dibatalkan' : e instanceof ApiError || e instanceof Mt2MesinError ? e.message : 'Gagal karena kesalahan di server', batal);
       throw e;
     }
   };
@@ -498,6 +511,8 @@ export const karakterRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         onlyKeys(await readJsonBody(req), []);
         await muat(brandId, id);
         const dibatalkan = deps.antrean.batalSemua({ brand_id: brandId, sasaranAwalan: `karakter/${id}/` });
+        // Yang masih antre tidak pernah jalan: kembalikan sekarang sebagai dibatalkan (bukan "terhenti"/gagal).
+        await ubahK(brandId, id, (k) => void pulihkanMacet(k, true));
         return { karakter: await muat(brandId, id), dibatalkan };
       },
     },

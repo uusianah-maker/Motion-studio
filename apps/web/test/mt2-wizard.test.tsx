@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createDemoMt2 } from '../src/demo/mockMt2';
-import { SkorQc } from '../src/views/mt2/pieces';
+import { DaftarTugas, SkorQc } from '../src/views/mt2/pieces';
 import {
   KELOMPOK_LANGKAH,
   MT2_MAKS_VARIASI,
@@ -254,5 +254,14 @@ describe('putaran 2: pesan galat tanpa kode teknis', () => {
     expect(pesanTenang(new ApiError(500, 'INTERNAL', 'x'))).toBeNull();
     expect(pesanTenang(new Error('x'))).toBeNull();
     expect(pesanTenang(null)).toBeNull();
+  });
+});
+
+describe('ringkasan proses', () => {
+  it('menyebut tugas yang dibatalkan, supaya jelas kenapa tidak semua selesai', () => {
+    const t = (i: number, state: string) => ({ tugas_id: `t${i}`, label: `Adegan ${i}`, state, alasan: null }) as never;
+    const html = renderToStaticMarkup(<DaftarTugas tugas={[t(1, 'siap'), t(2, 'siap'), t(3, 'batal')]} judul="Proses gambar adegan" />);
+    expect(html).toContain('2 dari 3 selesai');
+    expect(html).toContain('1 dibatalkan');
   });
 });

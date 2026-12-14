@@ -302,9 +302,37 @@ describe('MT2 karakter', () => {
     expect(b.dibatalkan).toBe(8);
     await t.diam();
     const k = await ambil(t, id);
-    expect(Object.values(k.muka).every((m) => m.status === 'gagal' && /batal/i.test(m.alasan ?? ''))).toBe(true);
+    // Batalkan oleh tim bukan kegagalan: kembali kosong, tanpa pesan gagal
+    expect(Object.values(k.muka).every((m) => m.status === 'kosong' && m.alasan === null)).toBe(true);
     expect(mulai).toBe(2);
     expect((await fsp.readFile(path.join(t.stateDir, 'mt2-pakai.jsonl'), 'utf8').catch(() => '')).trim()).toBe(''); // nothing billed
+  });
+
+  it('Batalkan saat buat ulang: gambar lama dan versinya tetap, tanpa pesan gagal', async () => {
+    let tahan = false;
+    let mulai = 0;
+    const t = await siapkanMt2({
+      mesin: mesinWajah([], {
+        buatGambar: (i) => {
+          if (!tahan) return Promise.resolve({ bytes: wajahPng(0), mime: 'image/png', model: 'gpt-image-1' });
+          mulai++;
+          return new Promise((_res, rej) => i.signal?.addEventListener('abort', () => rej(new Mt2MesinError('Dibatalkan', 'batal'))));
+        },
+      }),
+    });
+    const { karakter_id: id } = await buatKarakter(t);
+    await unggahFoto(t, id);
+    await setuju(t, id, { bagian: 'muka', sudut: ['depan'] });
+    await t.diam();
+    const sebelum = (await ambil(t, id)).muka.depan;
+    expect(sebelum.status).toBe('siap');
+    tahan = true;
+    await setuju(t, id, { bagian: 'muka', sudut: ['depan'] });
+    for (let i = 0; i < 100 && mulai < 1; i++) await new Promise((r) => setTimeout(r, 20));
+    await t.panggil('POST', `${B}/${id}/batal`, {});
+    await t.diam();
+    const sesudah = (await ambil(t, id)).muka.depan;
+    expect(sesudah).toMatchObject({ status: 'siap', versi: sebelum.versi, alasan: null });
   });
 
   it('after a server restart an item left "membuat" is not stuck: back to ready (old picture) or failed', async () => {

@@ -189,6 +189,7 @@ export function DaftarTugas({ tugas, judul = 'Proses', onBatalSemua, readOnly = 
           {r.selesai} dari {r.total} selesai{r.jalan ? ` · ${r.jalan} sedang dibuat` : ''}
           {r.antre ? ` · ${r.antre} antre` : ''}
           {r.gagal ? ` · ${r.gagal} gagal` : ''}
+          {r.batal ? ` · ${r.batal} dibatalkan` : ''}
         </span>
       </div>
       <div className="bar" aria-label={`Progres ${persen}%`}>

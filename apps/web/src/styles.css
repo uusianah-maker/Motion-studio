@@ -737,4 +737,4 @@ kbd { font-size: 10px; border: 1px solid #ffffff44; border-radius: 4px; padding:
 }
 .mt2Main .transferGrid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 .mt2Main .transferImg { max-height: 300px; }
-@media (max-width: 600px) { .mt2Pill { font-size: 10px; padding: 2px 7px; } .mt2Top h1 { font-size: 14px; } }
+@media (max-width: 600px) { .mt2Faces { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mt2Pill { font-size: 10px; padding: 2px 7px; } .mt2Top h1 { font-size: 14px; } }

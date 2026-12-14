@@ -157,7 +157,7 @@ function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotView; on
  * "Motion Transfer — Kunci API": four slots, paste a key → saved sealed + tested at once. Used by the
  * AI menu and by the wizard's ⚙ button (the same component, not a copy).
  */
-export function KunciApi({ api, readOnly = false, judulBesar = false }: { api: Api; readOnly?: boolean; judulBesar?: boolean }) {
+export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: { api: Api; readOnly?: boolean; judulBesar?: boolean; onUbah?: () => void }) {
   const [d, setD] = useState<Mt2SlotDaftar | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [batas, setBatas] = useState('');
@@ -177,7 +177,10 @@ export function KunciApi({ api, readOnly = false, judulBesar = false }: { api: A
   useEffect(() => {
     void muat();
   }, [muat]);
-  const ganti = (v: Mt2SlotView) => setD((cur) => (cur ? { ...cur, slot: cur.slot.map((x) => (x.slot === v.slot ? v : x)) } : cur));
+  const ganti = (v: Mt2SlotView) => {
+    setD((cur) => (cur ? { ...cur, slot: cur.slot.map((x) => (x.slot === v.slot ? v : x)) } : cur));
+    onUbah?.(); // tanda mesin di kepala halaman ikut diperbarui
+  };
   const simpanBatas = async () => {
     const n = parseDecimal(batas);
     if (batas.trim() && (n === null || n < 0)) return setError(new Error('Batas biaya harus angka, Rp 0 atau lebih (kosong = tanpa batas).'));
