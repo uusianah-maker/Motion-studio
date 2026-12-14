@@ -1,0 +1,483 @@
+// PK-2 AI pemeriksa video contoh over HTTP, dengan AI PALSU (tidak ada panggilan API berbayar):
+// mesin palsu membaca video contoh -> AI memeriksa gambar kecil -> banding sistem vs AI
+// (sepakat hijau, beda kuning, AI mati / gagal / batas biaya habis = abu, alur tetap jalan),
+// biaya tercatat, periksa ulang maksimal 2 kali, dan kunci AI tidak pernah keluar.
+import { promises as fsp } from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { type FakeAi, startFakeAi } from '../../../scripts/fake-ai.mjs';
+import { createPolaAi } from '../src/ai/polaAi.js';
+import { openSpendGate } from '../src/ai/budget.js';
+import { createRouter } from '../src/ai/router.js';
+import { type AiStore, openAiStore } from '../src/ai/store.js';
+import { HOST, createApp } from '../src/app.js';
+import { createCopilot } from '../src/copilot.js';
+import { type EngineConfig, StorageService, createProject, engineJobDir, initWorkspace, readAudit } from '../src/core.js';
+import { createEngine } from '../src/engine.js';
+import { createPola } from '../src/pola.js';
+import type { Role } from '../src/roles.js';
+import { apiRoutes } from '../src/routes.js';
+
+const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'packages', 'core', 'test', 'fixtures', 'fake-engine.mjs');
+const KEY = 'sk-ant-PK2-RAHASIA-7f3a9c1d2b';
+const PRICES = { input_per_mtok: 4, output_per_mtok: 20, per_audio_minute: 0 };
+const cleanup: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  while (cleanup.length) await cleanup.pop()!();
+});
+
+const gDetik = [1.47, 5.43, 9.47, 13.4, 17.43, 21.5];
+const fDetik = [3.7, 7.2, 10.9, 15.07, 19.73];
+const SPB = 0.5003;
+/** Jawaban AI yang sama dengan sistem (potongan semu tidak disebut). */
+const aiSama = () => ({
+  ganti_baju: gDetik.map((detik) => ({ detik, alasan: 'baju berubah, gambar berhenti' })),
+  ganti_footage: fDetik.map((detik) => ({ detik, alasan: 'orang dan tempat berbeda' })),
+  potongan_semu: [] as { detik: number; alasan: string }[],
+  diam: [{ dari: 1.47, sampai: 3.7 }],
+  catatan: '',
+});
+const anthropicReply = (text: string, usage = { input_tokens: 9000, output_tokens: 400 }) => ({ status: 200, headers: { 'request-id': 'req_x' }, body: { id: 'm', type: 'message', role: 'assistant', content: [{ type: 'text', text }], stop_reason: 'end_turn', usage } });
+
+interface Opts {
+  koneksi?: boolean | 'openai' | 'gemini';
+  budget?: { daily_usd: number; monthly_usd: number; per_request_usd: number };
+}
+async function setup(opts: Opts = {}) {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-pola-ai-'));
+  cleanup.push(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const fake: FakeAi = await startFakeAi();
+  cleanup.push(() => fake.close());
+  fake.state.usage = { input: 9000, output: 400 };
+  const ws = await initWorkspace(path.join(dir, 'ws'));
+  const svc = new StorageService(ws);
+  await svc.createBrand({ kit: { name: 'Aysilla Factory', kode: 'AYS' }, actor: 'user' });
+  await createProject(ws, { project_id: 'b', name: 'Beat Spot' });
+  const f = path.join(dir, 'contoh.mp4');
+  await fsp.writeFile(f, 'isi-video-contoh');
+  const imp = await svc.importMedia({ sourcePath: f, scope: { kind: 'project', project_id: 'b' }, actor: 'user' });
+  const sources = [{ kunci: '$sumber:contoh', ref: { media_id: imp.media.media_id, version_id: imp.version.version_id } }];
+  const stateDir = path.join(dir, 'state');
+  const store: AiStore = await openAiStore(stateDir, '22'.repeat(32));
+  if (opts.budget) await store.setSettings({ ...store.settings(), budget: opts.budget });
+  const provider = opts.koneksi === 'openai' ? 'openai' : opts.koneksi === 'gemini' ? 'gemini' : 'anthropic';
+  if (opts.koneksi !== false) await store.add({ provider, label: 'Copilot palsu', model: 'model-uji', capabilities: ['planner'], base_url: fake.url, priority: 1, enabled: true, prices: PRICES, api_key: KEY });
+  const ledger = await openSpendGate({ ws, store, stateDir });
+  const router = createRouter({ ws, store, gate: ledger.gate, sleep: async () => undefined });
+  let role: Role = 'editor';
+  const copilot = createCopilot(ws);
+  let settled: (s: Parameters<NonNullable<Parameters<typeof createEngine>[1]['onSettled']>>[0]) => void = () => undefined;
+  const config: EngineConfig = { root: path.join(dir, 'engine'), command: process.execPath, script: FAKE, timeout_ms: 60_000 };
+  await fsp.mkdir(config.root, { recursive: true });
+  const engine = createEngine(ws, { copilot, config, onSettled: (s) => settled(s) });
+  const errors: unknown[] = [];
+  const pola = createPola(ws, { engine: { enqueue: engine.enqueue, tersedia: true }, ai: createPolaAi(store, router), onError: (e) => errors.push(e) });
+  settled = pola.onSettled;
+  const app = createApp({ ws, roleOf: () => role, routes: [...apiRoutes({ tmpDir: dir }), ...copilot.routes, ...engine.routes, ...pola.routes] });
+  const port = await app.listen(0);
+  cleanup.push(async () => {
+    await pola.idle();
+    await engine.stopAll();
+    await app.close();
+  });
+  /** Semua isi respons API dikumpulkan: kunci tidak boleh ada di sana. */
+  const respons: string[] = [];
+  const call = (m: string, p: string, body?: unknown) =>
+    new Promise<{ status: number; json: ReturnType<typeof JSON.parse>; bytes: number; type: string }>((resolve, reject) => {
+      const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
+      const r = http.request({ host: HOST, port, path: p, method: m, headers: { host: `${HOST}:${port}`, authorization: `Bearer ${app.token}`, ...(data ? { 'content-type': 'application/json', 'content-length': String(data.length) } : {}) } }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          const b = Buffer.concat(chunks);
+          const type = String(res.headers['content-type'] ?? '');
+          if (type.includes('json')) respons.push(b.toString('utf8'));
+          resolve({ status: res.statusCode ?? 0, json: type.includes('json') ? JSON.parse(b.toString('utf8') || 'null') : null, bytes: b.length, type });
+        });
+      });
+      r.on('error', reject);
+      r.end(data);
+    });
+  const lihat = (job: string) => call('GET', `/api/projects/b/pola/${job}`);
+  /** Tunggu sampai job mesin selesai dan status AI salah satu dari `want`. */
+  const tunggu = async (job: string, want: string[]) => {
+    for (let i = 0; i < 400; i++) {
+      const r = await lihat(job);
+      if (r.status === 200 && r.json.pola.job.state === 'siap' && want.includes(r.json.pola.ai.status)) return r.json.pola;
+      if (r.status === 200 && ['gagal', 'ditolak'].includes(r.json.pola.job.state)) throw new Error(`job ${r.json.pola.job.state}: ${r.json.pola.job.alasan}`);
+      await new Promise((ok) => setTimeout(ok, 25));
+    }
+    throw new Error('tidak selesai');
+  };
+  const mulai = async (extra: Record<string, unknown> = {}) => {
+    const r = await call('POST', '/api/projects/b/pola', { sources, ...extra });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    return r.json.job.job_id as string;
+  };
+  return { dir, ws, fake, store, ledger, call, lihat, tunggu, mulai, pola, errors, respons, asRole: (r: Role) => (role = r), stateDir, sources };
+}
+
+type T = Awaited<ReturnType<typeof setup>>;
+const ids = (g: { id: string; status: string; warna: string; bawaan: string }[]) => Object.fromEntries(g.map((b) => [b.id, `${b.status}/${b.warna}/${b.bawaan}`]));
+
+/** Kunci tidak boleh ada di berkas job mana pun, audit, buku biaya, maupun respons API. */
+async function pastikanKunciTidakBocor(t: T, job: string) {
+  const baca = async (d: string): Promise<string[]> => {
+    const out: string[] = [];
+    for (const e of await fsp.readdir(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) out.push(...(await baca(p)));
+      else if (!/\.(jpg|mp4)$/.test(e.name)) out.push(await fsp.readFile(p, 'utf8'));
+    }
+    return out;
+  };
+  const berkas = await baca(engineJobDir(t.ws, 'b', job));
+  expect(berkas.length).toBeGreaterThan(4);
+  for (const isi of berkas) expect(isi).not.toContain('RAHASIA');
+  expect(JSON.stringify(await readAudit(t.ws))).not.toContain('RAHASIA');
+  await t.ledger.flush();
+  expect(await fsp.readFile(t.ledger.file, 'utf8').catch(() => '')).not.toContain('RAHASIA');
+  for (const r of t.respons) expect(r).not.toContain('RAHASIA');
+  // dan memang terkirim ke penyedia (di header), bukan hilang
+  expect(t.fake.state.requests.some((r) => JSON.stringify(r.headers).includes('RAHASIA'))).toBe(true);
+}
+
+describe('PK-2 AI pemeriksa: sepakat', () => {
+  it('mesin membaca, AI memeriksa gambar kecil, sepakat = hijau; gambar terkirim, biaya tercatat, kunci aman', async () => {
+    const t = await setup();
+    t.fake.state.planJson = aiSama();
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['selesai']);
+    expect(v.ai).toMatchObject({ status: 'selesai', alasan: null, provider: 'anthropic', model: 'model-uji', percobaan: 1, sisa_ulang: 2 });
+    expect(v.ai.biaya_usd).toBeCloseTo((9000 * 4 + 400 * 20) / 1e6, 6);
+    const r = ids(v.gabungan.butir);
+    for (const id of ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'f1', 'f2', 'f3', 'f4', 'f5']) expect(r[id], id).toBe('sepakat/hijau/sistem');
+    expect(r.s1).toBe('hanya_sistem/kuning/ai'); // potongan semu: AI tidak mendukung -> satu adegan (ikut AI), tim boleh memilih
+    expect(v.gabungan.teks).toBe('Sepakat di 6 dari 6 titik · 1 perlu dipilih');
+    expect(v.sah).toBe(true);
+    expect(v.pola_akhir.adegan.map((a: { jalan_ketukan: number; diam_ketukan: number }) => `${a.jalan_ketukan}-${a.diam_ketukan}`).join(' ')).toBe('2-4 4-3 5-3 5-3 5-4 4-3');
+    expect(v.adegan).toHaveLength(6);
+    expect(v.adegan[0].gambar).toEqual({ sebelum: 'titik_g1_sebelum', sesudah: 'titik_g1_sesudah' });
+
+    // Yang sampai ke penyedia: gambar kecil (lembar kontak + lembar titik) dalam format Anthropic, tanpa path lokal.
+    const req = t.fake.state.requests.filter((x) => x.key === 'anthropic.messages');
+    expect(req).toHaveLength(1);
+    const content = (req[0]!.body as { messages: { content: unknown }[] }).messages[0]!.content as { type: string; source?: { type: string; media_type: string; data: string }; text?: string }[];
+    const gambar = content.filter((c) => c.type === 'image');
+    expect(gambar).toHaveLength(5); // lembar_01..04 + lembar_titik
+    expect(gambar[0]!.source).toMatchObject({ type: 'base64', media_type: 'image/jpeg' });
+    expect(content[content.length - 1]!.type).toBe('text');
+    const teks = content[content.length - 1]!.text!;
+    expect(teks).not.toMatch(/[A-Za-z]:[\\/]|\\\\|VIBECODING|motion-/);
+    expect(JSON.parse(teks).hasil_sistem.ganti_baju).toHaveLength(6);
+    expect(req[0]!.headers['x-api-key']).toBe(KEY);
+    expect(JSON.stringify(req[0]!.body)).not.toContain('RAHASIA');
+
+    // Biaya tercatat seperti fitur AI lain (buku biaya + audit ai.call, tanpa isi permintaan).
+    await t.ledger.flush();
+    const sum = t.ledger.summary();
+    expect(sum.month.calls).toBe(1);
+    expect(sum.recent[0]).toMatchObject({ capability: 'planner', project_id: 'b', outcome: 'ok', input_tokens: 9000, output_tokens: 400 });
+    expect((await readAudit(t.ws, (e) => e.op === 'ai.call')).length).toBe(1);
+    await pastikanKunciTidakBocor(t, job);
+    expect(t.errors).toEqual([]);
+  });
+});
+
+describe('PK-2 AI pemeriksa: beda pendapat', () => {
+  it('beda 2 ketukan = kuning (bawaan sistem); tim memilih AI -> pola berubah; revisi bentrok 409; pilihan tidak sah 422', async () => {
+    const t = await setup();
+    const ai = aiSama();
+    ai.ganti_baju[1] = { detik: 5.43 + 2 * SPB, alasan: 'baju berubah agak lambat' };
+    ai.ganti_baju[0] = { detik: 1.47 + SPB, alasan: 'satu ketukan saja' }; // masih sepakat
+    t.fake.state.planJson = ai;
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['selesai']);
+    const r = ids(v.gabungan.butir);
+    expect(r.g1).toBe('sepakat/hijau/sistem');
+    expect(r.g2).toBe('beda_waktu/kuning/sistem');
+    expect(v.gabungan.ringkasan).toEqual({ sepakat: 5, perlu_dipilih: 2, total_titik_ganti: 6 });
+    expect(v.pola_akhir.adegan[1]).toMatchObject({ jalan_ketukan: 4, diam_ketukan: 3 });
+
+    const dipilih = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { pilihan: { g2: 'ai', s1: 'sistem' }, expected_revisi: v.revisi });
+    expect(dipilih.status, JSON.stringify(dipilih.json)).toBe(200);
+    const p = dipilih.json.pola;
+    expect(p.pola_akhir.adegan[1]).toMatchObject({ jalan_ketukan: 6, diam_ketukan: 1 });
+    expect(p.pola_akhir.adegan).toHaveLength(7); // potongan semu dipecah
+    expect(p.revisi).toBe(v.revisi + 1);
+
+    // revisi lama -> 409, tidak ada yang berubah
+    const lama = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { pilihan: { g2: 'sistem' }, expected_revisi: v.revisi });
+    expect(lama.status).toBe(409);
+    expect((await t.lihat(job)).json.pola.pola_akhir.adegan).toHaveLength(7);
+    // id asing / nilai asing / kunci asing / hapus adegan yang tidak ada
+    const rev = p.revisi as number;
+    expect((await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { pilihan: { g99: 'ai' }, expected_revisi: rev })).status).toBe(422);
+    expect((await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { pilihan: { g2: 'lain' }, expected_revisi: rev })).status).toBe(400);
+    expect((await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { path: 'C:/x', expected_revisi: rev })).status).toBe(400);
+    expect((await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { hapus: ['a99'], expected_revisi: rev })).status).toBe(422);
+    const sah = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { geser: { g1: 1 }, tambah: 1, expected_revisi: rev });
+    expect(sah.status, JSON.stringify(sah.json)).toBe(200);
+    expect(sah.json.pola.pola_akhir.adegan[0]).toMatchObject({ jalan_ketukan: 3, diam_ketukan: 3 });
+    expect(sah.json.pola.pola_akhir.adegan).toHaveLength(8);
+  });
+
+  it('titik yang hanya dilihat AI = kuning (hanya_ai), tidak dipakai kecuali dipilih; yang hanya dilihat sistem = kuning', async () => {
+    const t = await setup();
+    const ai = aiSama();
+    ai.ganti_footage.push({ detik: 4.9, alasan: 'orang lain muncul' }); // jauh dari semua titik f dan potongan semu
+    ai.ganti_baju.splice(3, 1); // AI tidak melihat g4
+    t.fake.state.planJson = ai;
+    const v = await t.tunggu(await t.mulai(), ['selesai']);
+    const r = ids(v.gabungan.butir);
+    expect(r.g4).toBe('hanya_sistem/kuning/sistem');
+    const aiOnly = v.gabungan.butir.filter((b: { status: string }) => b.status === 'hanya_ai');
+    expect(aiOnly).toHaveLength(1);
+    expect(aiOnly[0]).toMatchObject({ jenis: 'ganti_footage', warna: 'kuning', bawaan: 'sistem', sistem: null });
+    expect(v.pola_akhir.adegan).toHaveLength(6); // bawaan = hasil sistem
+  });
+});
+
+type Tampil = { gabungan: { butir: { warna: string }[]; teks: string; ai_aktif: boolean }; ai: { pesan: string }; sah: boolean; pola_akhir: { adegan: unknown[] } };
+describe('PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (alur tetap jalan)', () => {
+  const alurJalan = async (t: T, v: Tampil, job: string) => {
+    expect(v.gabungan.ai_aktif).toBe(false);
+    expect(v.gabungan.butir.every((b) => b.warna === 'abu')).toBe(true);
+    expect(v.ai.pesan).toMatch(/^AI tidak memeriksa/);
+    expect(v.sah).toBe(true);
+    expect(v.pola_akhir.adegan).toHaveLength(6);
+    // tim tetap bisa memilih dan melanjutkan
+    const rev = (await t.lihat(job)).json.pola.revisi as number;
+    expect((await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { geser: { g1: 1 }, expected_revisi: rev })).status).toBe(200);
+  };
+
+  it('belum ada koneksi AI -> status mati + pesan, tidak ada panggilan', async () => {
+    const t = await setup({ koneksi: false });
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['mati']);
+    expect(v.ai.alasan).toMatch(/Belum ada koneksi AI/);
+    expect(v.ai.percobaan).toBe(0);
+    await alurJalan(t, v, job);
+    expect(t.fake.state.requests).toHaveLength(0);
+    // periksa manual tanpa koneksi: 503 jelas
+    expect((await t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {})).status).toBe(503);
+  });
+
+  it('tim mematikan AI (ai:false) -> tidak pernah memanggil AI', async () => {
+    const t = await setup();
+    const job = await t.mulai({ ai: false });
+    const v = await t.tunggu(job, ['mati']);
+    expect(v.ai.alasan).toBe('dimatikan tim');
+    await alurJalan(t, v, job);
+    await t.pola.idle();
+    expect(t.fake.state.requests).toHaveLength(0);
+  });
+
+  it('penyedia error terus (500) -> gagal setelah percobaan ulang, alur jalan; lalu periksa ulang berhasil', async () => {
+    const t = await setup();
+    t.fake.queue('anthropic.messages', ...Array.from({ length: 3 }, () => ({ status: 500, body: { error: { type: 'api_error', message: 'kunci sk-ant-PK2-RAHASIA-7f3a9c1d2b salah' } } })));
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['gagal']);
+    expect(v.ai.alasan).toMatch(/Semua koneksi AI gagal/);
+    expect(v.ai.alasan).not.toContain('RAHASIA');
+    expect(v.ai.alasan).not.toMatch(/[A-Za-z]:[\\/]/);
+    expect(t.fake.count('anthropic.messages')).toBe(3);
+    await alurJalan(t, v, job);
+    // periksa ulang (sekarang penyedia normal; jeda sesudah gagal dilewati)
+    await t.store.update(t.store.connections()[0]!.connection_id, { cooldown_until: 0, status: 'ok' });
+    t.fake.state.planJson = aiSama();
+    const ulang = await t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {});
+    expect(ulang.status, JSON.stringify(ulang.json)).toBe(200);
+    expect(ulang.json.pola.ai.status).toBe('memeriksa');
+    const ok = await t.tunggu(job, ['selesai']);
+    expect(ok.ai.percobaan).toBe(2);
+    expect(ok.gabungan.ai_aktif).toBe(true);
+    expect(ok.gabungan.ringkasan.sepakat).toBe(6);
+    await pastikanKunciTidakBocor(t, job);
+  });
+
+  it('kunci ditolak (401) -> gagal "perlu tindakan admin"; jawaban bukan JSON -> gagal tetapi biaya tetap tercatat', async () => {
+    const a = await setup();
+    a.fake.queue('anthropic.messages', { status: 401, body: { error: { type: 'authentication_error' } } });
+    const ja = await a.mulai();
+    const va = await a.tunggu(ja, ['gagal']);
+    expect(va.ai.alasan).toMatch(/API key ditolak/);
+    expect(a.fake.count('anthropic.messages')).toBe(1);
+
+    const b = await setup();
+    b.fake.queue('anthropic.messages', anthropicReply('Maaf, saya tidak bisa membaca gambarnya.'));
+    const jb = await b.mulai();
+    const vb = await b.tunggu(jb, ['gagal']);
+    expect(vb.ai.alasan).toMatch(/jawaban AI tidak bisa dipakai/);
+    expect(vb.ai.biaya_usd).toBeGreaterThan(0);
+    await b.ledger.flush();
+    expect(b.ledger.summary().month.usd).toBeGreaterThan(0); // biaya tetap tercatat di buku biaya
+    await alurJalan(b, vb, jb);
+
+    const c = await setup();
+    c.fake.queue('anthropic.messages', anthropicReply(JSON.stringify({ catatan: 'tidak ada daftar' })));
+    const vc = await c.tunggu(await c.mulai(), ['gagal']);
+    expect(vc.ai.alasan).toMatch(/jawaban AI tidak bisa dipakai/);
+  });
+
+  it('batas biaya habis -> ditolak SEBELUM memanggil, status gagal "batas biaya AI", percobaan tidak terpakai', async () => {
+    const t = await setup({ budget: { daily_usd: 0, monthly_usd: 0, per_request_usd: 0 } });
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['gagal']);
+    expect(v.ai.alasan).toMatch(/^batas biaya AI/);
+    expect(v.ai.percobaan).toBe(0);
+    expect(v.ai.sisa_ulang).toBe(3);
+    expect(t.fake.state.requests).toHaveLength(0); // tidak ada yang dikirim
+    await alurJalan(t, v, job);
+  });
+
+  it('harga model belum diisi -> diblokir sebelum memanggil (gerbang biaya yang sama dengan fitur AI lain)', async () => {
+    const t = await setup();
+    await t.store.update(t.store.connections()[0]!.connection_id, { prices: { input_per_mtok: 0, output_per_mtok: 0, per_audio_minute: 0 } });
+    const v = await t.tunggu(await t.mulai(), ['gagal']);
+    expect(v.ai.alasan).toMatch(/batas biaya AI.*Harga/);
+    expect(t.fake.state.requests).toHaveLength(0);
+  });
+});
+
+describe('PK-2 periksa ulang, antrean, pulih, gambar, peran', () => {
+  it('periksa ulang maksimal 2 kali (pemeriksaan ke-4 ditolak)', async () => {
+    const t = await setup();
+    t.fake.state.planJson = aiSama();
+    const job = await t.mulai();
+    await t.tunggu(job, ['selesai']);
+    for (let i = 0; i < 2; i++) {
+      const r = await t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {});
+      expect(r.status, `ulang ${i + 1}: ${JSON.stringify(r.json)}`).toBe(200);
+      await t.pola.idle();
+    }
+    const v = (await t.lihat(job)).json.pola;
+    expect(v.ai).toMatchObject({ status: 'selesai', percobaan: 3, sisa_ulang: 0 });
+    expect(v.ai.biaya_usd).toBeCloseTo(3 * ((9000 * 4 + 400 * 20) / 1e6), 6);
+    const tolak = await t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {});
+    expect(tolak.status).toBe(409);
+    expect(tolak.json.error.message).toMatch(/paling banyak 2 kali/);
+    expect(t.fake.count('anthropic.messages')).toBe(3);
+  });
+
+  it('dua periksa bersamaan: yang kedua 409 (satu pemeriksaan pada satu waktu untuk job yang sama)', async () => {
+    const t = await setup();
+    t.fake.state.planJson = aiSama();
+    const job = await t.mulai();
+    await t.tunggu(job, ['selesai']);
+    t.fake.queue('anthropic.messages', { ...anthropicReply(JSON.stringify(aiSama())), delayMs: 300 });
+    const [a, b] = await Promise.all([t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {}), new Promise((ok) => setTimeout(ok, 50)).then(() => t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {}))]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(409);
+    await t.pola.idle();
+  });
+
+  it('status "memeriksa" yang menggantung (server mati di tengah jalan) dianggap gagal "terputus, periksa ulang"', async () => {
+    const t = await setup({ koneksi: false });
+    const job = await t.mulai();
+    await t.tunggu(job, ['mati']);
+    const file = path.join(engineJobDir(t.ws, 'b', job), 'pola_app.json');
+    const app = JSON.parse(await fsp.readFile(file, 'utf8'));
+    app.ai.status = 'memeriksa';
+    await fsp.writeFile(file, JSON.stringify(app));
+    const v = (await t.lihat(job)).json.pola;
+    expect(v.ai).toMatchObject({ status: 'gagal', alasan: 'terputus, periksa ulang' });
+  });
+
+  it('pola_app.json yang diubah tangan tetap dipulihkan ke bentuk sah (jawaban AI diperiksa ulang saat dibaca)', async () => {
+    const t = await setup({ koneksi: false });
+    const job = await t.mulai();
+    await t.tunggu(job, ['mati']);
+    const file = path.join(engineJobDir(t.ws, 'b', job), 'pola_app.json');
+    const app = JSON.parse(await fsp.readFile(file, 'utf8'));
+    app.ai.status = 'selesai';
+    app.ai_jawaban = { ganti_baju: [{ detik: 1.47, alasan: 'D:\\rahasia\\kunci.txt' }], catatan: 5 };
+    app.pilihan = { '../../x': 'ai', g1: 'lain' };
+    await fsp.writeFile(file, JSON.stringify(app));
+    const v = (await t.lihat(job)).json.pola;
+    expect(JSON.stringify(v)).not.toContain('rahasia');
+    expect(v.sah).toBe(true);
+  });
+
+  it('gambar kecil: hanya nama dari daftar, tanpa .jpg di alamat; path / nama lain 404', async () => {
+    const t = await setup({ koneksi: false });
+    const job = await t.mulai();
+    await t.tunggu(job, ['mati']);
+    for (const nama of ['titik_g1_sebelum', 'titik_f2_sesudah', 'titik_s1_sebelum', 'lembar_01', 'lembar_titik', 'sampul']) {
+      const r = await t.call('GET', `/api/projects/b/pola/${job}/gambar/${nama}`);
+      expect(r.status, nama).toBe(200);
+      expect(r.type).toBe('image/jpeg');
+    }
+    for (const nama of ['titik_x1_sebelum', 'lembar_99', 'pola', '..', 'job', 'rahasia', 'lembar_01.jpg', '%2e%2e%2fjob']) {
+      const r = await t.call('GET', `/api/projects/b/pola/${job}/gambar/${nama}`);
+      expect([400, 404], nama).toContain(r.status);
+    }
+    expect((await t.call('GET', '/api/projects/b/pola/AYS-20260101-999/gambar/sampul')).status).toBe(404);
+  });
+
+  it('Reviewer hanya membaca (tidak bisa mulai / memilih / memeriksa); permintaan tidak sah ditolak', async () => {
+    const t = await setup({ koneksi: false });
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['mati']);
+    t.asRole('reviewer');
+    expect((await t.lihat(job)).status).toBe(200);
+    expect((await t.call('GET', `/api/projects/b/pola/${job}/gambar/sampul`)).status).toBe(200);
+    expect((await t.call('POST', '/api/projects/b/pola', { sources: t.sources })).status).toBe(403);
+    expect((await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { geser: { g1: 1 }, expected_revisi: v.revisi })).status).toBe(403);
+    expect((await t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {})).status).toBe(403);
+    t.asRole('editor');
+    for (const body of [{}, { sources: [] }, { sources: [{ kunci: '$sumber:lain', ref: t.sources[0]!.ref }] }, { sources: t.sources, ai: 'ya' }, { sources: t.sources, lembar_hz: 3 }, { sources: t.sources, path: 'C:/x.mp4' }]) {
+      const r = await t.call('POST', '/api/projects/b/pola', body);
+      expect([400, 422], JSON.stringify(body)).toContain(r.status);
+    }
+    expect((await t.lihat('AYS-20260101-999')).status).toBe(404);
+  });
+
+  it('tanpa mesin terpasang: 409 jelas (bukan job yang menggantung)', async () => {
+    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-pola-nomesin-'));
+    cleanup.push(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+    const ws = await initWorkspace(path.join(dir, 'ws'));
+    const app = createApp({ ws, routes: [...apiRoutes({ tmpDir: dir }), ...createPola(ws).routes] });
+    const port = await app.listen(0);
+    cleanup.push(() => app.close());
+    const r = await new Promise<number>((ok, no) => {
+      const data = Buffer.from('{}');
+      const q = http.request({ host: HOST, port, path: '/api/projects/b/pola', method: 'POST', headers: { host: `${HOST}:${port}`, authorization: `Bearer ${app.token}`, 'content-type': 'application/json', 'content-length': String(data.length) } }, (res) => {
+        res.resume();
+        res.on('end', () => ok(res.statusCode ?? 0));
+      });
+      q.on('error', no);
+      q.end(data);
+    });
+    expect(r).toBe(409);
+  });
+});
+
+describe('PK-2 gambar dalam format tiap penyedia', () => {
+  it('OpenAI: image_url data URL; Gemini: inline_data; kunci hanya di header', async () => {
+    const o = await setup({ koneksi: 'openai' });
+    o.fake.state.planJson = aiSama();
+    await o.tunggu(await o.mulai(), ['selesai']);
+    const ro = o.fake.state.requests.find((x) => x.key === 'openai.chat')!;
+    const uo = (ro.body as { messages: { content: unknown }[] }).messages[1]!.content as { type: string; image_url?: { url: string } }[];
+    expect(uo.filter((c) => c.type === 'image_url')).toHaveLength(5);
+    expect(uo[0]!.image_url!.url).toMatch(/^data:image\/jpeg;base64,/);
+    expect(uo[uo.length - 1]!.type).toBe('text');
+    expect(ro.headers.authorization).toBe(`Bearer ${KEY}`);
+    expect(JSON.stringify(ro.body)).not.toContain('RAHASIA');
+
+    const g = await setup({ koneksi: 'gemini' });
+    g.fake.state.planJson = aiSama();
+    await g.tunggu(await g.mulai(), ['selesai']);
+    const rg = g.fake.state.requests.find((x) => x.key === 'gemini.generate')!;
+    const parts = (rg.body as { contents: { parts: unknown }[] }).contents[0]!.parts as { inline_data?: { mime_type: string; data: string }; text?: string }[];
+    expect(parts.filter((p) => p.inline_data)).toHaveLength(5);
+    expect(parts[0]!.inline_data!.mime_type).toBe('image/jpeg');
+    expect(parts[parts.length - 1]!.text).toBeTruthy();
+    expect(rg.headers['x-goog-api-key']).toBe(KEY);
+    expect(JSON.stringify(rg.body)).not.toContain('RAHASIA');
+  });
+});

@@ -3,6 +3,7 @@
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const [mode, jobDir] = process.argv.slice(2);
 // 1x1 JPEG: an engine-made thumbnail stand-in.
@@ -231,6 +232,28 @@ if (mode === 'outfit') {
   say('selesai', 100, 'rakit');
   process.exit(0);
 }
+if (mode === 'pola') {
+  // §33.1: reads the sample video into a beat pattern (no AI). Result = the fixture reading + small pictures.
+  const job = JSON.parse(fs.readFileSync(path.join(jobDir, 'job.json'), 'utf8'));
+  const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'pola-baca-contoh.json');
+  if (!fs.existsSync(job.sumber?.[0]?.path ?? '')) {
+    fs.mkdirSync(path.join(jobDir, 'out'), { recursive: true });
+    fs.writeFileSync(path.join(jobDir, 'out', 'rencana.json'), JSON.stringify({ schema: 'engine-rencana/1', status: 'ditolak', alasan: 'video contoh tidak ditemukan' }));
+    process.exit(2);
+  }
+  const out = path.join(jobDir, 'out');
+  fs.mkdirSync(path.join(out, 'pola'), { recursive: true });
+  const baca = JSON.parse(fs.readFileSync(fixture, 'utf8'));
+  for (const l of baca.lembar) fs.writeFileSync(path.join(out, l.file), JPEG);
+  for (const t of [...baca.titik, ...baca.potongan_semu]) for (const f of Object.values(t.gambar)) fs.writeFileSync(path.join(out, f), JPEG);
+  fs.writeFileSync(path.join(out, 'pola', 'lembar_titik.jpg'), JPEG);
+  fs.writeFileSync(path.join(out, 'pola', 'sampul.jpg'), JPEG);
+  process.stdout.write(JSON.stringify({ tahap: 'selesai', persen: 100, pesan: 'baca selesai' }) + '\n');
+  fs.writeFileSync(path.join(out, 'pola.json'), JSON.stringify({ ...baca, job_id: job.job_id }));
+  fs.writeFileSync(path.join(out, 'rencana.json'), JSON.stringify({ schema: 'engine-rencana/1', status: 'siap', peringatan: [] }));
+  process.exit(0);
+}
+
 if (mode === 'beatspot') {
   // Beat Spot tahap 1 (contract §16): cuts on the beat, the team's order / exclusions / people kept.
   const bs = job.beatspot ?? {};

@@ -44,6 +44,7 @@ import type { VoIndex } from './voText.js';
 import { validateVisualJob } from './visual.js';
 import { type SuaraProfilSettings, validateSuaraProfilJob } from './suaraOwner.js';
 import { VISUAL_RESULT, type VisualTool } from './visualCalc.js';
+import { validatePolaJob } from './polaMesin.js';
 
 export const ENGINE_DIR = '06_ENGINE';
 /** `.motionstudio/engine-ids/<job_id>`: one empty-ish file per job id ever handed out (R4). */
@@ -84,7 +85,7 @@ export function engineConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Engin
   };
 }
 
-export type EngineMode = 'generate' | 'batch' | 'ulang' | 'pisah' | 'transfer' | 'beatspot' | 'outfit' | 'tts' | 'visual' | 'suara_profil';
+export type EngineMode = 'generate' | 'batch' | 'ulang' | 'pisah' | 'transfer' | 'beatspot' | 'outfit' | 'pola' | 'tts' | 'visual' | 'suara_profil';
 export type EngineState = 'menunggu' | 'berjalan' | 'siap' | 'ditolak' | 'gagal';
 
 export interface EngineStatus {
@@ -118,7 +119,7 @@ export interface EngineBrief {
 
 export interface EngineJobInput {
   project_id: string;
-  mode: 'generate' | 'batch' | 'pisah' | 'transfer' | 'beatspot' | 'outfit' | 'tts' | 'visual' | 'suara_profil';
+  mode: 'generate' | 'batch' | 'pisah' | 'transfer' | 'beatspot' | 'outfit' | 'pola' | 'tts' | 'visual' | 'suara_profil';
   /** `$sumber` (one video) or `$sumber:<id>` (several). */
   sources: { kunci: string; ref: MediaRef }[];
   preset: string;
@@ -141,6 +142,8 @@ export interface EngineJobInput {
   audio_pilihan?: AudioPilihan;
   /** Beat Spot (contract §16): written to job.json as the `beatspot` object. */
   beatspot?: BeatspotSettings;
+  /** §33.1 `engine pola`: written to job.json as the `pola` object (`lembar_hz` = small pictures per second for the AI checker). */
+  pola?: { lembar_hz: 2 | 4 };
   /** §29 Beat Spot Ganti Outfit: written to job.json as `outfit` (+ `katalog.json` for tahap siapkan). */
   outfit?: OutfitSettings;
   /** R34 Suara dari Teks (contract §21): written to job.json as the `tts` object. */
@@ -330,6 +333,7 @@ export function validateEngineJob(x: unknown): EngineJobInput {
   if (o.mode === 'transfer') return validateTransferJob(o);
   if (o.mode === 'beatspot') return validateBeatspotJob(o);
   if (o.mode === 'outfit') return validateOutfitJob(o);
+  if (o.mode === 'pola') return validatePolaJob(o);
   if (o.mode === 'tts') return validateTtsJob(o);
   if (o.mode === 'visual') return validateVisualJob(o);
   if (o.mode === 'suara_profil') return validateSuaraProfilJob(o);
@@ -822,6 +826,7 @@ export async function prepareEngineJob(ws: Workspace, input: EngineJobInput, opt
       ...(input.audio_pilihan ? { audio_pilihan: input.audio_pilihan } : {}),
       // "auto" / empty BPM are left out, so a chosen preset's beat defaults can apply (§17.5).
       ...(input.tts ? { tts: input.tts } : {}),
+      ...(input.pola ? { pola: input.pola } : {}),
       ...(input.suara_profil ? { suara_profil: input.suara_profil } : {}),
       ...(input.visual ? { visual: await visualJob(ws, input, sumber[0]?.path) } : {}),
       ...(input.vo ? { vo: { media: `$vo:${input.vo.aset}`, index: 'vo_index.json', suara_footage: input.vo.suara_footage, subtitle: input.vo.subtitle } } : {}),
@@ -1019,7 +1024,7 @@ export async function runEngineJob(
   const tail = scrubPaths(log.trim().split('\n').slice(-3).join(' · ')).slice(0, 300);
   if (code === 0) {
     const outfitTahap = mode === 'outfit' ? ((await readJson<{ outfit?: { tahap?: string } }>(path.join(jdir, 'job.json')))?.outfit?.tahap ?? 'siapkan') : null;
-    const need = outfitTahap ? (outfitTahap === 'siapkan' ? 'outfit.json' : 'ops.json') : mode === 'batch' ? 'batch.json' : mode === 'pisah' ? 'pisah.json' : mode === 'transfer' ? 'transfer.json' : mode === 'tts' ? 'tts.json' : mode === 'suara_profil' ? 'suara_profil.json' : alat ? VISUAL_RESULT[alat] : 'ops.json';
+    const need = outfitTahap ? (outfitTahap === 'siapkan' ? 'outfit.json' : 'ops.json') : mode === 'batch' ? 'batch.json' : mode === 'pisah' ? 'pisah.json' : mode === 'transfer' ? 'transfer.json' : mode === 'pola' ? 'pola.json' : mode === 'tts' ? 'tts.json' : mode === 'suara_profil' ? 'suara_profil.json' : alat ? VISUAL_RESULT[alat] : 'ops.json';
     const okFiles = await fsp.stat(path.join(jdir, 'out', need)).catch(() => null);
     s = okFiles
       ? { ...s, state: 'siap', tahap: 'selesai', persen: 100, ...(rencana?.status === 'perlu_keputusan' ? { pesan: 'Perlu keputusan tim (lihat kartu rencana)' } : {}) }
