@@ -320,3 +320,18 @@ Semua tes berat dijalankan dengan prioritas rendah (Idle), maks 2 pekerja (`vite
 2. **Video penutup diregang** 1,37 → 1,50 dtk (± 9,6 % lebih lambat) supaya pas 3 ketukan tanpa frame beku/hitam. Kalau owner lebih suka dipotong pas 2 ketukan (1,0 dtk), cukup ubah aturan pembulatan.
 3. **Logo di video penutup** sengaja tidak ditampilkan (penutup sudah berisi brand).
 4. Teks "latar foto dibersihkan jadi putih otomatis" di form tambah produk belum ada fiturnya (lihat 5.3).
+
+---
+
+## 8. Catatan pemasangan PK-3 (Pola tersimpan)
+
+Terpasang 15 Des 2026. Yang berbeda dari rancangan di atas:
+
+- **Pola dari job mesin** dibaca `packages/core/src/storage/polaJob.ts` langsung dari `out/pola.json` (+ `refs.json` untuk sound, `out/pola/sampul.jpg`), tanpa menunggu `EngineMode 'pola'` dari PK-2. Syaratnya: `job.json` bermode `pola` dan `status.json` berstatus `siap`.
+- **Ubahan dihitung di server** dari pola yang sudah ada, bukan dari angka browser. Bentuknya `ubah: { geser: [{id: "g1"|"f2", delta: -1|1}], hapus: ["a3"], tambah: 0–5 }` (urutan geser, hapus, tambah). `g<n>` = titik ganti baju adegan n (jalan dan diam bertukar), `f<n>` = titik ganti footage (diam adegan n dan jalan adegan berikutnya bertukar). Hapus adegan: ketukannya menyambung ke diam adegan sebelumnya (adegan pertama: ke jalan adegan berikutnya). Tambah: salinan adegan terakhir. Logika murni ada di `storage/pola.ts` (`terapkanUbah`).
+- **Potongan semu** s1, s2, … tetap digabung (satu adegan) kecuali tim memilih `pecah: ["s1"]` saat menyimpan / pratinjau.
+- **Pratinjau**: `POST /api/beatspot-pola-hitung` `{dari_job | brand_id + id, pecah?, ubah?}` menghitung hasil tanpa menyimpan (untuk garis waktu di PK-5).
+- **Simpan**: `POST /api/beatspot-pola/:brand_id` `{dari_job, nama, catatan?, pecah?, ubah?, expected_revision}`. Sound (video contoh proyek) disalin ke media bersama (dedup hash) dan dipegang brand lewat slot `pola`.
+- Ganti baju selalu tepat di ketukan karena pola hanya berisi hitungan ketukan (tidak ada pilihan "persis video contoh").
+- File: core `storage/pola.ts`, `storage/polaSimpan.ts`, `storage/polaJob.ts`; server `apps/server/src/pola.ts` (`polaRoutes`, disambung di `main.ts`). Tes: `packages/core/test/pk3-pola*.test.ts`, `apps/server/test/pk3-pola.test.ts`.
+- Yang masih di paket lain: `validatePolaBaca` penuh, banding sistem vs AI, `pola_app.json` (PK-2); `pola_dari` di Ganti Outfit (PK-4); halaman (PK-5).

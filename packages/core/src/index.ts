@@ -181,6 +181,9 @@ export {
 export { type Workspace, type WorkspaceOptions, createProject, initWorkspace, listProjectIds, openWorkspace, readProject } from './storage/workspace.js';
 export { MAX_TRANSFER_SCENES, type TransferScene, type TransferView, editTransfer, readTransferImage, readTransferView } from './storage/transfer.js';
 export { KATALOG_JENIS, KATALOG_LIMITS, type Katalog, type KatalogJenis, type KatalogProduk, type KatalogWarna, katalogId, readKatalog, saveKatalog, validateKatalogInput } from './storage/katalog.js';
+export { type AdeganTampil, POLA_ASAL, POLA_LAMA_444, POLA_LIMITS, type Pola, type PolaAdegan, type PolaAsal, type PolaSemu, type PolaUbah, type Tanda, adaUbah, polaDariBaca, polaDetik, polaKetukan, polaKeTanda, polaTampil, terapkanUbah, validatePola, validateUbah } from './storage/pola.js';
+export { POLA_SIMPAN_LIMITS, type PolaDaftarItem, type PolaSimpanFile, type PolaTersimpan, type SimpanInput, bacaPolaTersimpan, daftarPola, hapusPolaTersimpan, jadikanMediaBersama, readPolaSimpan, simpanPola, ubahPolaTersimpan } from './storage/polaSimpan.js';
+export { type PolaDariJob, polaDariJob } from './storage/polaJob.js';
 export { type GambarStatus, type OutfitAppState, type OutfitItem, type OutfitView, ULANG_MAKS, isOutfitSiapkan, outfitChangeInput, outfitFingerprint, outfitRakitInput, outfitRequest, readOutfitImage, readOutfitState, readOutfitView, readSiapkanDoc, updateOutfitState } from './storage/outfit.js';
 export { type BeatspotCandidate, type BeatspotCut, type BeatspotView, readBeatspotView, rerunBeatspot } from './storage/beatspot.js';
 export { type BackupLocation, listBackupLocations, registerBackupLocation, verifyBackupLocation } from './storage/backup.js';
