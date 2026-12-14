@@ -3,6 +3,7 @@ import type { Api, BrandKit, Katalog, KatalogProduk, Role } from '../api';
 import { ErrorNotice, useBrandRev } from '../ui';
 import { DRIVE } from './beatspotLib';
 import { kid, parseKatalogPath, tebakJenis } from './OutfitView';
+import { katalogDariDrive } from './katalogDrive';
 import { KatFoto } from './polaUi';
 
 /**
@@ -142,30 +143,7 @@ export function KatalogView({ api, role = 'owner', onKembali }: { api: Api; role
       if (!kat) return;
       const link = driveLink.trim();
       if (!DRIVE.test(link)) throw new Error('Itu bukan link Google Drive.');
-      const root = await api.driveFolder(link);
-      const subs = root.files.filter((f) => f.jenis === 'folder');
-      if (!subs.length) throw new Error('Folder ini tidak punya subfolder produk. Untuk 1 produk saja, pakai "＋ Tambah produk" dan isi kolom link folder.');
-      const next = structuredClone(kat.produk);
-      let baru = 0;
-      for (const [i, sub] of subs.entries()) {
-        setBusy(`Membuka subfolder ${i + 1}/${subs.length}: ${sub.name}`);
-        const r = await api.driveFolder(`https://drive.google.com/drive/folders/${sub.id}`);
-        const foto = r.files.filter((f) => f.jenis === 'gambar');
-        if (!foto.length) continue;
-        let p = next.find((x) => x.nama.toLowerCase() === sub.name.trim().toLowerCase());
-        if (!p) {
-          p = { id: idUnik(sub.name, new Set(next.map((x) => x.id))), nama: sub.name.trim(), jenis: tebakJenis(sub.name), deskripsi: '', warna: [] };
-          next.push(p);
-          baru += 1;
-        }
-        for (const [j, f] of foto.entries()) {
-          setBusy(`${sub.name}: mengambil foto ${j + 1}/${foto.length}`);
-          const up = await api.importDriveLink(`https://drive.google.com/file/d/${f.id}/view`, { kind: 'shared' });
-          if (p.warna.some((w) => w.ref.version_id === up.version.version_id)) continue;
-          const nm = f.name.replace(/\.[^.]+$/, '').replace(/^\s*\d+\s*[.)_-]?\s*/, '').replace(/[_-]+/g, ' ') || `Warna ${p.warna.length + 1}`;
-          p.warna.push({ id: idUnik(nm, new Set(p.warna.map((w) => w.id))), nama: nm, ref: { media_id: up.media_id, version_id: up.version.version_id } });
-        }
-      }
+      const { produk: next, baru } = await katalogDariDrive(api, link, kat.produk, idUnik, tebakJenis, setBusy);
       await simpan(next);
       setDriveLink('');
       setDriveBuka(false);
@@ -313,12 +291,12 @@ export function KatalogView({ api, role = 'owner', onKembali }: { api: Api; role
             )}
           </div>
           {!readOnly && (
-            <div className="row" style={{ margin: '14px 0', gap: 8, flexWrap: 'wrap' }}>
+            <div className="row bpAksi" style={{ margin: '14px 0 6px', gap: 8, flexWrap: 'wrap' }}>
               <button className="btn primary" disabled={!kat || !!busy} onClick={() => setForm({ jenis: 'atasan', nama: '', deskripsi: '', warna: [{ file: null, nama: '' }], folder: '' })}>
                 ＋ Tambah produk
               </button>
               <label className="btn">
-                📁 Unggah 1 folder (1 subfolder = 1 produk, 1 foto = 1 warna)
+                📁 Unggah 1 folder
                 <input
                   aria-label="Unggah folder katalog"
                   type="file"
@@ -339,6 +317,7 @@ export function KatalogView({ api, role = 'owner', onKembali }: { api: Api; role
               </button>
             </div>
           )}
+          {!readOnly && <div className="small muted" style={{ margin: '0 0 12px' }}>Unggah folder atau Drive: 1 subfolder = 1 produk, 1 foto = 1 warna.</div>}
           {!readOnly && driveBuka && (
             <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }} role="group" aria-label="Folder Google Drive katalog">
               <input aria-label="Link folder Google Drive katalog" placeholder="https://drive.google.com/drive/folders/… (1 subfolder = 1 produk)" value={driveLink} onChange={(e) => setDriveLink(e.target.value)} style={{ flex: 1, minWidth: 220 }} />

@@ -23,7 +23,30 @@ async function jalan(nama, viewport) {
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
-  const shot = (n) => page.screenshot({ path: path.join(here, `${nama}-${n}.png`), fullPage: true });
+  // Tombol / kolom / tautan tidak boleh keluar dari lebar layar (kecuali di dalam wadah yang memang bisa digeser menyamping).
+  const bebas = async (n) => {
+    const keluar = await page.evaluate(() => {
+      const lebar = document.documentElement.clientWidth;
+      const geser = (el) => {
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          const o = getComputedStyle(p).overflowX;
+          if (o === 'auto' || o === 'scroll') return true;
+        }
+        return false;
+      };
+      return [...document.querySelectorAll('button, label, a, input, select, textarea, [role=tab]')]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== 'none' && (r.right > lebar + 1 || r.left < -1) && !geser(el);
+        })
+        .map((el) => `${el.tagName} "${(el.innerText || el.getAttribute('aria-label') || '').slice(0, 40)}" kanan=${Math.round(el.getBoundingClientRect().right)}/${lebar}`);
+    });
+    check(`${nama} ${n} tidak ada yang keluar layar`, keluar.length === 0, keluar.slice(0, 4).join(' | '));
+  };
+  const shot = async (n) => {
+    await bebas(n);
+    await page.screenshot({ path: path.join(here, `${nama}-${n}.png`), fullPage: true });
+  };
   await page.goto(`${demo}#/buat/beat-spot`);
   await page.getByRole('tab', { name: /Ganti baju ikut video contoh/ }).waitFor();
   check(`${nama} dua tab`, (await page.getByRole('tab').count()) === 2);
@@ -37,6 +60,7 @@ async function jalan(nama, viewport) {
   check(`${nama} L1 butir kuning potongan semu`, (await page.getByRole('group', { name: 'Butir s1' }).count()) === 1);
   check(`${nama} L1 enam baris adegan`, (await page.locator('table[aria-label="Pola per adegan"] tbody tr').count()) === 6);
   await page.waitForTimeout(400);
+  check(`${nama} L1 kalimat potongan semu menjelaskan pendapat AI`, /AI tidak melihat ganti baju di sini/.test(await page.locator('body').innerText()));
   await shot('1-video-contoh');
   // pilih ikut sistem lalu kembali ke ikut AI
   await page.getByLabel(/Ikut sistem: dipecah jadi 2 adegan/).check();
@@ -88,6 +112,7 @@ async function jalan(nama, viewport) {
   // Langkah 5
   await page.getByRole('button', { name: /Setujui & buka di Edit/ }).waitFor();
   await page.waitForFunction(() => !document.querySelector('.bpFoot button.primary')?.hasAttribute('disabled'));
+  check(`${nama} L5 durasi tidak melebihi sound 23,4 dtk`, /23[,.][0-9]\s*dtk|2[0-2][,.][0-9]\s*dtk/.test(await page.locator('body').innerText()) && !/24[,.]0\s*dtk/.test(await page.locator('body').innerText()));
   await shot('5-setujui');
   await page.getByRole('button', { name: /Setujui & buka di Edit/ }).click();
   await page.getByText('Draf sudah masuk ke timeline').waitFor();

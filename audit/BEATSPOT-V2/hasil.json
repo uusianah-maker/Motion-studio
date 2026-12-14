@@ -16,6 +16,14 @@
   "ok": true
  },
  {
+  "id": "desktop L1 kalimat potongan semu menjelaskan pendapat AI",
+  "ok": true
+ },
+ {
+  "id": "desktop 1-video-contoh tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "desktop L1 pecah jadi 7 adegan",
   "ok": true
  },
@@ -32,6 +40,10 @@
   "ok": true
  },
  {
+  "id": "desktop 2-footage tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "desktop L3 kartu produk per adegan",
   "ok": true
  },
@@ -40,7 +52,23 @@
   "ok": true
  },
  {
+  "id": "desktop 3-produk tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "desktop L4 enam kartu sebelum/sesudah",
+  "ok": true
+ },
+ {
+  "id": "desktop 4-cek-hasil tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
+  "id": "desktop L5 durasi tidak melebihi sound 23,4 dtk",
+  "ok": true
+ },
+ {
+  "id": "desktop 5-setujui tidak ada yang keluar layar",
   "ok": true
  },
  {
@@ -48,11 +76,23 @@
   "ok": true
  },
  {
+  "id": "desktop 5b-sudah-disetujui tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "desktop tab lama tanpa sakelar AI",
   "ok": true
  },
  {
+  "id": "desktop 6-tab-potong tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "desktop katalog tiga produk",
+  "ok": true
+ },
+ {
+  "id": "desktop 7-katalog tidak ada yang keluar layar",
   "ok": true
  },
  {
@@ -76,6 +116,14 @@
   "ok": true
  },
  {
+  "id": "hp L1 kalimat potongan semu menjelaskan pendapat AI",
+  "ok": true
+ },
+ {
+  "id": "hp 1-video-contoh tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "hp L1 pecah jadi 7 adegan",
   "ok": true
  },
@@ -92,6 +140,10 @@
   "ok": true
  },
  {
+  "id": "hp 2-footage tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "hp L3 kartu produk per adegan",
   "ok": true
  },
@@ -100,7 +152,23 @@
   "ok": true
  },
  {
+  "id": "hp 3-produk tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "hp L4 enam kartu sebelum/sesudah",
+  "ok": true
+ },
+ {
+  "id": "hp 4-cek-hasil tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
+  "id": "hp L5 durasi tidak melebihi sound 23,4 dtk",
+  "ok": true
+ },
+ {
+  "id": "hp 5-setujui tidak ada yang keluar layar",
   "ok": true
  },
  {
@@ -108,11 +176,23 @@
   "ok": true
  },
  {
+  "id": "hp 5b-sudah-disetujui tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "hp tab lama tanpa sakelar AI",
   "ok": true
  },
  {
+  "id": "hp 6-tab-potong tidak ada yang keluar layar",
+  "ok": true
+ },
+ {
   "id": "hp katalog tiga produk",
+  "ok": true
+ },
+ {
+  "id": "hp 7-katalog tidak ada yang keluar layar",
   "ok": true
  },
  {

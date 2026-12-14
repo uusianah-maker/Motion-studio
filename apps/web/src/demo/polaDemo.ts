@@ -15,6 +15,8 @@ const BPM = 120;
 const SPB = 60 / BPM;
 const JALAN = [2, 4, 5, 5, 5, 4];
 const DIAM = [4, 3, 3, 3, 4, 3];
+const SOUND_DTK = 23.43;
+const PENUTUP_BRAND_DTK = 1.37;
 const SEMU = { id: 's1', ketukan: 22, detik: 11.67, adegan: 4 };
 const kid = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const fotoNo = (n: number) => ((n - 1) % 6) + 1;
@@ -217,8 +219,20 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
       const p = m[o.logo_pola] ?? [];
       return p.length ? p[i % p.length]! : null;
     };
+    // Penutup pas ketukan: kelipatan ketukan terbesar yang tidak melebihi panjangnya (ending2 1,37 dtk = 2 ketukan).
+    // Total harus muat di dalam sound (23,43 dtk): kalau lebih, diam adegan terakhir dipangkas (tidak di bawah 1 ketukan).
+    const brandKetukan = o.penutup === 'brand' ? Math.floor(PENUTUP_BRAND_DTK / SPB + 1e-6) : o.penutup === 'katalog' ? 4 : 0;
+    const kapasitas = Math.floor(SOUND_DTK / SPB + 1e-6);
+    const sebelumTotal = o.adegan.reduce((n, a) => n + a.jalan + a.diam, 0);
+    let lebih = Math.max(0, sebelumTotal + brandKetukan - kapasitas);
+    const adegSesuai = o.adegan.map((a, i) => {
+      if (i !== o.adegan.length - 1 || lebih <= 0 || a.diam === 0) return a;
+      const diam = Math.max(Math.min(a.diam, 1), a.diam - lebih);
+      lebih -= a.diam - diam;
+      return { ...a, diam };
+    });
     let kum = 0;
-    const items: OutfitItem[] = o.adegan.map((a, i) => {
+    const items: OutfitItem[] = adegSesuai.map((a, i) => {
       const idxPerlu = perlu.findIndex((p) => p.id === a.id);
       const st: OutfitItem['gambar']['status'] = a.diam === 0 ? 'siap' : !o.mulaiGambar ? 'menunggu' : idxPerlu < banyakSiap ? 'siap' : idxPerlu === banyakSiap ? 'membuat' : 'menunggu';
       const lk = o.look[a.id] ?? { atasan: null, bawahan: null };
@@ -241,7 +255,6 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
       kum += a.jalan + a.diam;
       return item;
     });
-    const brandKetukan = o.penutup === 'brand' ? 3 : o.penutup === 'katalog' ? 4 : 0;
     const total = kum + brandKetukan;
     const job = (id: string, state: EngineJob['state'], persen: number): EngineJob => ({ job_id: id, project_id: o.project_id, mode: 'outfit', state, tahap: 'siapkan', persen, pesan: state === 'siap' ? 'siap' : 'menyiapkan klip jalan', created_at: o.mulai, started_at: o.mulai, finished_at: state === 'siap' ? o.mulai + 1800 : null, exit_code: state === 'siap' ? 0 : null, alasan: null });
     return {

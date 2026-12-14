@@ -190,7 +190,7 @@ export function butirTeks(b: ButirBanding): { judul: string; isi: string; sistem
   if (b.jenis === 'potongan_semu') {
     return {
       judul: `Adegan ${b.adegan}: sistem melihat potongan di ${s}`,
-      isi: b.ai ? `AI juga menyebutnya, tapi menilai: ${b.ai.alasan}` : 'Tidak ada dukungan AI. Bisa jadi orangnya sama dan hanya kamera bergeser, jadi bukan ganti baju.',
+      isi: b.ai ? `AI juga menyebutnya, tapi menilai: ${b.ai.alasan}` : 'AI tidak melihat ganti baju di sini. Kemungkinan orangnya masih sama dan hanya kamera yang bergeser, jadi bukan ganti baju.',
       sistem: 'Ikut sistem: dipecah jadi 2 adegan',
       ai: 'Ikut AI: tetap 1 adegan',
     };

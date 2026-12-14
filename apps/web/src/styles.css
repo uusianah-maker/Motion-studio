@@ -308,6 +308,7 @@ table.list tr:hover td { background: #191d29; }
   .top { padding: 8px 12px; }
   .body { padding: 14px 12px 30px; }
   .hideNarrow { display: none; }
+  .bpAksi .btn, .bpAksi label.btn { white-space: normal; max-width: 100%; }
   table.list th.hideNarrow, table.list td.hideNarrow { display: none; }
   /* Audit 14 Nov (sukma, 375 px): long emails / project names wrap instead of pushing buttons off. */
   table.list td { overflow-wrap: anywhere; }

@@ -4,6 +4,7 @@ import { usulkanLook } from '../src/views/PilihProduk';
 import { butirTeks } from '../src/views/PolaTimeline';
 import { driveLinks, sourceIds } from '../src/views/beatspotLib';
 import { posisiLogo } from '../src/views/BeatSpotPola';
+import { katalogDariDrive } from '../src/views/katalogDrive';
 
 const ref = (n: string) => ({ media_id: `m_${n}`, version_id: `v_${n}` });
 const produk: KatalogProduk[] = [
@@ -47,5 +48,80 @@ describe('posisi logo dan teks butir', () => {
   it('nama sumber unik dan link Drive dibersihkan', () => {
     expect(sourceIds(['a b.mp4', 'a b.mov', 'x.mp4'])).toEqual(['a-b', 'a-b-2', 'x']);
     expect(driveLinks('https://x/1  https://x/1\nhttps://x/2')).toEqual(['https://x/1', 'https://x/2']);
+  });
+});
+
+describe('katalog dari folder Google Drive', () => {
+  const buatId = (nama: string, pakai: Set<string>) => {
+    const dasar = nama.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
+    let id = dasar;
+    for (let n = 2; pakai.has(id); n++) id = `${dasar}-${n}`;
+    return id;
+  };
+  const jenis = (n: string) => (/celana|kulot|rok/i.test(n) ? ('bawahan' as const) : ('atasan' as const));
+  const palsu = (pohon: Record<string, { id: string; name: string; jenis: string }[]>) => {
+    const diimpor: string[] = [];
+    return {
+      diimpor,
+      api: {
+        driveFolder: async (link: string) => {
+          const id = link.split('/').pop() ?? '';
+          return { folder_id: id, files: pohon[id] ?? [] };
+        },
+        importDriveLink: async (link: string) => {
+          diimpor.push(link);
+          const id = /\/d\/([^/]+)/.exec(link)?.[1] ?? 'x';
+          return { media_id: `m_${id}`, version: { version_id: `v_${id}` } };
+        },
+      },
+    };
+  };
+
+  it('2 subfolder berisi foto jadi 2 produk dengan warna dari nama file', async () => {
+    const { api, diimpor } = palsu({
+      root: [{ id: 'f1', name: 'Kemeja Linen', jenis: 'folder' }, { id: 'f2', name: 'Celana Kulot', jenis: 'folder' }],
+      f1: [{ id: 'i1', name: '1_Sage.jpg', jenis: 'gambar' }, { id: 'i2', name: 'Putih.png', jenis: 'gambar' }, { id: 'v', name: 'catatan.txt', jenis: 'lain' }],
+      f2: [{ id: 'i3', name: 'Hitam.webp', jenis: 'gambar' }],
+    });
+    const r = await katalogDariDrive(api, 'https://drive.google.com/drive/folders/root', [], buatId, jenis);
+    expect(r.baru).toBe(2);
+    expect(r.produk.map((p) => [p.nama, p.jenis, p.warna.map((w) => w.nama)])).toEqual([
+      ['Kemeja Linen', 'atasan', ['Sage', 'Putih']],
+      ['Celana Kulot', 'bawahan', ['Hitam']],
+    ]);
+    expect(diimpor).toHaveLength(3);
+  });
+
+  it('folder tanpa subfolder memunculkan pesan', async () => {
+    const { api } = palsu({ root: [{ id: 'i1', name: 'a.jpg', jenis: 'gambar' }] });
+    await expect(katalogDariDrive(api, 'https://drive.google.com/drive/folders/root', [], buatId, jenis)).rejects.toThrow(/tidak punya subfolder/);
+  });
+
+  it('subfolder tanpa foto semua memunculkan pesan, produk lama tidak berubah', async () => {
+    const { api } = palsu({ root: [{ id: 'f1', name: 'Kosong', jenis: 'folder' }], f1: [] });
+    await expect(katalogDariDrive(api, 'https://drive.google.com/drive/folders/root', [], buatId, jenis)).rejects.toThrow(/Tidak ada foto/);
+  });
+
+  it('produk bernama sama ditambah warnanya, foto yang sama tidak dobel', async () => {
+    const ada: KatalogProduk[] = [{ id: 'kemeja-linen', nama: 'kemeja linen', jenis: 'atasan', deskripsi: '', warna: [{ id: 'sage', nama: 'Sage', ref: { media_id: 'm_i1', version_id: 'v_i1' } }] }];
+    const { api } = palsu({
+      root: [{ id: 'f1', name: 'Kemeja Linen', jenis: 'folder' }],
+      f1: [{ id: 'i1', name: 'Sage.jpg', jenis: 'gambar' }, { id: 'i9', name: 'Navy.jpg', jenis: 'gambar' }],
+    });
+    const r = await katalogDariDrive(api, 'https://drive.google.com/drive/folders/root', ada, buatId, jenis);
+    expect(r.baru).toBe(0);
+    expect(r.produk).toHaveLength(1);
+    expect(r.produk[0]!.warna.map((w) => w.nama)).toEqual(['Sage', 'Navy']);
+    expect(ada[0]!.warna).toHaveLength(1);
+  });
+});
+
+describe('teks butir potongan semu tanpa jawaban AI', () => {
+  it('menjelaskan pendapat AI dan konsisten dengan pilihan "Ikut AI"', () => {
+    const b = { id: 's1', jenis: 'potongan_semu', status: 'hanya_sistem', warna: 'kuning', sistem: { detik: 11.67, k: 22 }, ai: null, bawaan: 'ai', pilihan: 'ai', adegan: 4, gambar: null } as ButirBanding;
+    const t = butirTeks(b);
+    expect(t.isi).toContain('AI tidak melihat ganti baju di sini');
+    expect(t.isi).toContain('kamera');
+    expect(t.ai).toBe('Ikut AI: tetap 1 adegan');
   });
 });

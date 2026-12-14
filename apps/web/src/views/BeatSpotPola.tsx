@@ -625,12 +625,17 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
       setApplied(outfitCur.project_id);
       setPlan(null);
     });
-  const tolak = async () => {
-    if (!plan || !outfitCur) return;
-    await api.copilotReject(outfitCur.project_id, plan.plan.plan_id).catch(() => undefined);
-    setPlan(null);
-    setStep(4);
-  };
+  const tolak = () =>
+    act('Menolak draf…', async () => {
+      if (!plan || !outfitCur) return;
+      try {
+        await api.copilotReject(outfitCur.project_id, plan.plan.plan_id);
+      } catch {
+        throw new Error('Gagal menolak draf, coba lagi.');
+      }
+      setPlan(null);
+      setStep(4);
+    });
   const ulangGambar = (id: string) =>
     act('Membuat ulang gambar…', async () => {
       if (!outfitCur) return;
