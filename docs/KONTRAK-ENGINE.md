@@ -1323,6 +1323,8 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
   - penutup dan logo sesuai 33.5 dan 33.6;
   - `set_brand_logo` tetap `false`; teks atas tampil dari 0 sampai awal penutup;
   - sound `music` sama seperti §29 (`in_ms` = ketukan pertama, dipotong sepanjang file − 34 ms, peringatan bila habis lebih dulu).
+- **Sebaran atasan (mode pola)**: bila adegan lebih banyak dari warna atasan di katalog, atasan tidak diulang dari urutan pertama. Mesin memilih atasan yang paling jarang dipakai (look terkunci ikut dihitung) dan bukan atasan adegan sebelum/sesudahnya. Contoh: 6 adegan, 4 atasan, tak ada dua adegan berurutan beratasan sama, tiap atasan maks 2 kali. Mode lama tidak berubah (look sama dengan seed sama).
+- **Peringatan `footage_ulang`**: bila segmen jalan adegan menumpuk ≥ 90 % dengan segmen adegan sebelumnya dari footage yang sama (mis. orang tak terdeteksi lagi sesudah beberapa detik), `outfit.json` memuat `{level: "warn", jenis: "footage_ulang", teks}` supaya tim bisa memilih footage lain.
 
 **33.5 Penutup brand pas ketukan**
 - Sumber: `brand_kit.json` `visual.penutup.aset` → aset Brand Kit (path lokal). Video: panjang file dari ffprobe. Gambar: `visual.penutup.detik` (bawaan 2).

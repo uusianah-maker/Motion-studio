@@ -199,10 +199,12 @@ def skor_pasangan(lab_a, lab_b) -> float:
     return s
 
 
-def usul_look(fids: list[str], katalog: dict, pilihan: dict, rng: random.Random, kunci=()) -> dict:
+def usul_look(fids: list[str], katalog: dict, pilihan: dict, rng: random.Random, kunci=(), sebar=False) -> dict:
     """Satu look per footage: atasan berbeda tiap footage selama stok ada, warna bawahan tidak berulang.
     `kunci` (mode pola, §33.4): id yang produknya dikunci tim diproses LEBIH DULU, jadi look-nya sudah terhitung
-    "dipakai" saat usulan untuk yang lain disusun; look terkunci tidak pernah diubah mesin."""
+    "dipakai" saat usulan untuk yang lain disusun; look terkunci tidak pernah diubah mesin.
+    `sebar` (mode pola): saat stok warna atasan habis, pilih yang paling jarang dipakai dan bukan atasan adegan
+    sebelum/sesudahnya (urutan `fids` = urutan adegan). Mode lama (sebar=False) tidak berubah."""
     atas = [k for k in katalog.values() if k["jenis"] == "atasan"]
     bawah = [k for k in katalog.values() if k["jenis"] == "bawahan"]
     lab = {k["id"]: warna_rata(k["path"]) for k in katalog.values()}
@@ -219,13 +221,21 @@ def usul_look(fids: list[str], katalog: dict, pilihan: dict, rng: random.Random,
             if per_produk[p]:
                 giliran.append(per_produk[p].pop())
     hasil, dipakai_atas, dipakai_bawah, dipakai_produk_bawah = {}, set(), set(), {}
+    pakai_atas: dict[str, int] = {}
     urut = [f for f in fids if f in kunci] + [f for f in fids if f not in kunci]
     for fid in urut:
         mau = pilihan.get(fid) or {}
         a = katalog.get(mau.get("atasan")) if mau.get("atasan") else None
         if a is None and "atasan" not in mau and giliran:
-            sisa = [k for k in giliran if k["id"] not in dipakai_atas] or giliran
-            a = sisa[0]
+            sisa = [k for k in giliran if k["id"] not in dipakai_atas]
+            if sisa or not sebar:
+                a = (sisa or giliran)[0]
+            else:
+                n = fids.index(fid)
+                tetangga = {hasil[x]["atasan"]["id"] for x in fids[max(0, n - 1):n] + fids[n + 1:n + 2]
+                            if x in hasil and hasil[x]["atasan"]}
+                calon_a = [k for k in giliran if k["id"] not in tetangga] or giliran
+                a = min(calon_a, key=lambda k: (pakai_atas.get(k["id"], 0), giliran.index(k)))
         b = katalog.get(mau.get("bawahan")) if mau.get("bawahan") else None
         if b is None and "bawahan" not in mau and bawah:
             calon = [k for k in bawah if k["warna"].lower() not in dipakai_bawah] or bawah
@@ -238,6 +248,7 @@ def usul_look(fids: list[str], katalog: dict, pilihan: dict, rng: random.Random,
             raise Ditolak(f"footage {fid}: look kosong (pilih atasan atau bawahan)")
         if a:
             dipakai_atas.add(a["id"])
+            pakai_atas[a["id"]] = pakai_atas.get(a["id"], 0) + 1
         if b:
             dipakai_bawah.add(b["warna"].lower())
             dipakai_produk_bawah[b["produk"]] = dipakai_produk_bawah.get(b["produk"], 0) + 1
@@ -1217,7 +1228,14 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
             if info["durasi"] < butuh:
                 raise Ditolak(f"adegan {i + 1} ({p.name}): footage terlalu pendek, butuh {butuh:.1f} dtk")
             rj = rencana_jalan(p, info, jalur_f[fid], spb, target.get(aid), jumlah=a["jalan_ketukan"], hindari=terpakai.get(fid, ()))
-            terpakai.setdefault(fid, []).append((rj["mulai"], rj["mulai"] + rj["detik"]))
+            seg_ini = (rj["mulai"], rj["mulai"] + rj["detik"])
+            for (m0, m1) in terpakai.get(fid, ()):
+                tindih = max(0.0, min(m1, seg_ini[1]) - max(m0, seg_ini[0]))
+                pendek = min(m1 - m0, seg_ini[1] - seg_ini[0])
+                if pendek > 0 and tindih / pendek >= 0.9:
+                    peringatan.append({"level": "warn", "jenis": "footage_ulang", "teks": f"adegan {i + 1} ({p.name}): gerakan jalan sama dengan adegan sebelumnya dari footage ini; pilih footage lain bila ingin beda"})
+                    break
+            terpakai.setdefault(fid, []).append(seg_ini)
             if not rj["deteksi"]:
                 peringatan.append({"level": "warn", "jenis": "orang", "teks": f"adegan {i + 1} ({p.name}): orang tidak terdeteksi, crop di tengah"})
             items.append({"footage": aid, "adegan": aid, "sumber_footage": fid, "nama": p.name,
@@ -1225,7 +1243,7 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
                           "jalan": rj, "diam_ketukan": a["diam_ketukan"], "terkunci": aid in kunci, "perlu_gambar": perlu[aid],
                           "logo_posisi": None})
     ada_gambar = [it["footage"] for it in items if it["perlu_gambar"]]
-    looks = usul_look(ada_gambar, katalog, {k: look_pil[k] for k in ada_gambar if isinstance(look_pil.get(k), dict)}, rng, kunci=set(kunci))
+    looks = usul_look(ada_gambar, katalog, {k: look_pil[k] for k in ada_gambar if isinstance(look_pil.get(k), dict)}, rng, kunci=set(kunci), sebar=True)
 
     # Penutup: kelipatan ketukan, dipasang di dalam panjang sound (diam adegan terakhir dipangkas sampai DIAM_AKHIR_MIN).
     brand = muat_brand(job_dir, job)

@@ -424,6 +424,28 @@ class OutfitPola(unittest.TestCase):
                 tindih = max(0.0, min(pakai[0][1], pakai[1][1]) - max(pakai[0][0], pakai[1][0]))
                 self.assertLess(tindih, 2.5 - 0.05, (deteksi, pakai))
 
+    def test_stok_atasan_habis_disebar_tanpa_kembar_berurutan(self):
+        """6 adegan, 4 atasan (a2 dikunci): tak ada dua adegan berurutan beratasan sama, tiap atasan maks 2 kali."""
+        from PIL import Image
+        import random
+        kat = {}
+        for i, rgb in enumerate(((120, 150, 230), (235, 215, 170), (200, 90, 90), (90, 160, 100))):
+            f = self.data.d / f"at{i}.png"
+            Image.new("RGB", (80, 80), rgb).save(f)
+            kat[f"at{i}"] = {"id": f"at{i}", "produk": "kemeja", "nama_produk": "Kemeja", "jenis": "atasan", "warna": f"w{i}", "path": str(f)}
+        fb = self.data.d / "bw.png"
+        Image.new("RGB", (80, 80), (20, 20, 20)).save(fb)
+        kat["bw"] = {"id": "bw", "produk": "celana", "nama_produk": "Celana", "jenis": "bawahan", "warna": "hitam", "path": str(fb)}
+        fids = [f"a{i}" for i in range(1, 7)]
+        for seed in range(12):
+            pil = {"a2": {"atasan": "at1", "bawahan": "bw"}}
+            h = outfit.usul_look(fids, kat, pil, random.Random(seed), kunci={"a2"}, sebar=True)
+            atas = [h[f]["atasan"]["id"] for f in fids]
+            self.assertEqual(atas[1], "at1")
+            for x, y in zip(atas, atas[1:]):
+                self.assertNotEqual(x, y, (seed, atas))
+            self.assertLessEqual(max(atas.count(k) for k in set(atas)), 2, (seed, atas))
+
     def test_logo_pindah_di_batas_adegan(self):
         j, _ = self.siapkan("p_logo")
         r, _ = self.rakit(j, "p_logo_rakit")
