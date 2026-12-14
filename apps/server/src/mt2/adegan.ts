@@ -275,7 +275,7 @@ async function pulihkan(ws: Workspace, deps: Mt2Deps, pid: string, cara: Pemulih
   await ubahAdegan(ws, pid, (d) => {
     for (const r of d.filter(macet)) {
       if (cara === 'batal') kembaliSemula(r);
-      else gagalAtauLama(r, 'Terhenti karena server mulai ulang. Buat ulang gambar ini.');
+      else gagalAtauLama(r, r.gambar.versi > 0 ? 'Terhenti karena server mulai ulang.' : 'Terhenti karena server mulai ulang. Buat ulang gambar ini.');
       r.gambar.diubah_at = deps.now();
     }
   });

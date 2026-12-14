@@ -81,7 +81,7 @@ export async function tandaiGabungTerhenti(ws: Workspace, deps: Mt2Deps, project
   if (!(await fsp.stat(file).then(() => true, () => false))) return;
   await ubahJson<Mt2Hasil[]>(file, [], async (daftar) => {
     for (const h of daftar) {
-      if (h.status === 'menggabung' && !sedangJalan(deps, projectId, 'gabung', h.variasi_id)) await kembaliSemulaHasil(ws, projectId, h, 'gagal', 'Terhenti karena server mulai ulang. Gabungkan lagi.');
+      if (h.status === 'menggabung' && !sedangJalan(deps, projectId, 'gabung', h.variasi_id)) await kembaliSemulaHasil(ws, projectId, h, 'gagal', h.ref && h.dibuat_at !== null ? 'Terhenti karena server mulai ulang.' : 'Terhenti karena server mulai ulang. Gabungkan lagi.');
     }
   });
 }

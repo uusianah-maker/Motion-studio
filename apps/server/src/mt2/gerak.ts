@@ -192,7 +192,8 @@ export async function tandaiTerhentiProyek(ws: Workspace, deps: Mt2Deps, project
     for (const p of daftar) {
       if ((p.status === 'antre' || p.status === 'membuat') && !aktifDi(deps, projectId, 'gerak', sasaranItem(p.variasi_id, p.kunci))) {
         if (p.versi > 0) lama.push({ variasi_id: p.variasi_id, kunci: p.kunci });
-        kembaliSemulaKlip(p, 'gagal', 'Terhenti karena server mulai ulang. Buat ulang potongan ini.');
+        // Potongan lama tetap dipakai: jangan suruh buat ulang (itu berbiaya); hanya potongan pertama yang perlu dibuat ulang.
+        kembaliSemulaKlip(p, 'gagal', p.versi > 0 ? 'Terhenti karena server mulai ulang.' : 'Terhenti karena server mulai ulang. Buat ulang potongan ini.');
       }
     }
   });

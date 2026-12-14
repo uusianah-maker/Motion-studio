@@ -225,6 +225,18 @@ describe('MT2 gerak (langkah 6)', () => {
     expect(pot[0]!.alasan).toContain('mulai ulang');
   });
 
+  it('a restart during a redo keeps the old clip and does not tell the team to redo it (that costs money)', async () => {
+    const { t } = await siap({ variasi: 1, adegan: 1 });
+    const lama: Mt2Potongan = { variasi_id: 'v1', adegan_id: '1', kunci: 'a1', status: 'membuat', sumber: 'mesin', model: 'm', versi: 1, durasi: 5, alasan: null, qc: null, keputusan: 'ulang', diubah_at: 1 };
+    await tulisJson(fileProyek(t.ws, PROYEK, 'potongan'), [lama]);
+    await tandaiTerhentiProyek(t.ws, t.mt2.deps, PROYEK);
+    const p = (await bacaPotongan(t.ws, PROYEK))[0]!;
+    expect(p.status).toBe('siap');
+    expect(p.alasan).toContain('potongan lama masih dipakai');
+    expect(p.alasan).toContain('mulai ulang');
+    expect(p.alasan).not.toContain('Buat ulang potongan ini');
+  });
+
   it('engine failure → clip gagal with the Indonesian message, cost 0, no key in answers; budget stop calls nothing', async () => {
     let n = 0;
     const mesin = mesinPalsu({
