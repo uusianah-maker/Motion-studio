@@ -14,6 +14,10 @@ tidak pernah sampai ke mesin:
 Mesin TIDAK merender video akhir. Klip jalan, gambar, dan end card dikirim sebagai aset_lokal ($outfit:*)
 di folder out/outfit/ job ini.
 
+Mode pola (§33.3-33.6, `outfit.pola: "pola.json"`): panjang jalan/diam per adegan dibaca dari pola (bukan 4-4-4), satu footage
+per adegan (boleh dipakai ulang, maks 15), look dikunci per adegan (`kunci`), penutup video Brand Kit pas kelipatan ketukan, logo
+pindah posisi tiap adegan (`logo_pola`). Job tanpa `outfit.pola` berjalan persis seperti di atas.
+
 Pakai: engine outfit <job_dir>   (jalan di Python Batch, punya OpenCV + Pillow)
 
 job.json (mode "outfit"):
@@ -195,8 +199,10 @@ def skor_pasangan(lab_a, lab_b) -> float:
     return s
 
 
-def usul_look(fids: list[str], katalog: dict, pilihan: dict, rng: random.Random) -> dict:
-    """Satu look per footage: atasan berbeda tiap footage selama stok ada, warna bawahan tidak berulang."""
+def usul_look(fids: list[str], katalog: dict, pilihan: dict, rng: random.Random, kunci=()) -> dict:
+    """Satu look per footage: atasan berbeda tiap footage selama stok ada, warna bawahan tidak berulang.
+    `kunci` (mode pola, §33.4): id yang produknya dikunci tim diproses LEBIH DULU, jadi look-nya sudah terhitung
+    "dipakai" saat usulan untuk yang lain disusun; look terkunci tidak pernah diubah mesin."""
     atas = [k for k in katalog.values() if k["jenis"] == "atasan"]
     bawah = [k for k in katalog.values() if k["jenis"] == "bawahan"]
     lab = {k["id"]: warna_rata(k["path"]) for k in katalog.values()}
@@ -213,7 +219,8 @@ def usul_look(fids: list[str], katalog: dict, pilihan: dict, rng: random.Random)
             if per_produk[p]:
                 giliran.append(per_produk[p].pop())
     hasil, dipakai_atas, dipakai_bawah, dipakai_produk_bawah = {}, set(), set(), {}
-    for i, fid in enumerate(fids):
+    urut = [f for f in fids if f in kunci] + [f for f in fids if f not in kunci]
+    for fid in urut:
         mau = pilihan.get(fid) or {}
         a = katalog.get(mau.get("atasan")) if mau.get("atasan") else None
         if a is None and "atasan" not in mau and giliran:
@@ -333,10 +340,13 @@ def tajam(video: Path, t: float) -> float:
         return float(cv2.Laplacian(g, cv2.CV_64F).var()) if g is not None else 0.0
 
 
-def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target: str | None) -> dict:
-    """Pilih segmen jalan (4 atau 3 ketukan) + crop 9:16 yang mengikuti orang; frame diam = akhir segmen."""
+def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target: str | None,
+                  jumlah: int | None = None, hindari=()) -> dict:
+    """Pilih segmen jalan (4 atau 3 ketukan; mode pola: `jumlah` ketukan dari pola) + crop 9:16 yang mengikuti orang;
+    frame diam = akhir segmen. `hindari` (mode pola, footage dipakai ulang): [(mulai, akhir)] segmen adegan sebelumnya
+    dari footage yang sama; kandidat yang tumpang tindih diberi skor -50 % (diutamakan, bukan syarat)."""
     dur = info["durasi"] - 1.0 / max(info["fps"], 1)  # frame terakhir yang aman
-    ketukan = next((k for k in POLA["jalan"] if k * spb <= dur - 0.05), None)
+    ketukan = jumlah if jumlah else next((k for k in POLA["jalan"] if k * spb <= dur - 0.05), None)
     if ketukan is None:
         raise Ditolak(f"{video.name}: footage terlalu pendek ({info['durasi']:.1f} dtk); minimal {min(POLA['jalan']) * spb + 0.1:.1f} dtk")
     L = ketukan * spb
@@ -356,7 +366,11 @@ def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target
             # Kotak deteksi sering lebih sempit dari badan asli: utamakan saat grup dekat tengah frame.
             tengah = max(0.3, 1 - 1.4 * abs(kg["x"] + kg["w"] / 2 - 0.5))
             hadir = sum(1 for u in [t - L + L * i / 6 for i in range(7)] if kotak_grup(grup, u)) / 7
-            calon.append((kg["h"] * kg["skor"] * utuh * tengah * (0.5 + 0.5 * hadir) + 0.02 * t / dur, t))
+            skor = kg["h"] * kg["skor"] * utuh * tengah * (0.5 + 0.5 * hadir) + 0.02 * t / dur
+            if hindari:  # tumpang tindih sebanding: penuh = -50 %, sedikit saja (footage pendek) hampir tidak dihukum
+                tindih = sum(max(0.0, min(t, b) - max(t - L, a)) for a, b in hindari)
+                skor *= 1 - 0.5 * min(1.0, tindih / L)
+            calon.append((skor, t))
         t += 1 / 15
     if calon:
         calon.sort(reverse=True)
@@ -571,6 +585,8 @@ def baca_job(job_dir: Path) -> tuple[dict, dict, Path]:
 
 def siapkan(job_dir: Path, deteksi=deteksi_orang) -> int:
     job, o, out = baca_job(job_dir)
+    if o.get("pola"):
+        return siapkan_pola(job_dir, job, o, out, deteksi)
     if o.get("model_sendiri") is not True:
         raise Ditolak("AI ganti pakaian hanya untuk footage model/kreator sendiri: centang \"model sendiri\" dulu")
     progres("cek_input", 2, "Ganti Outfit")
@@ -841,6 +857,8 @@ def rakit(job_dir: Path) -> int:
     s = json.loads(sfile.read_text(encoding="utf-8"))
     if s.get("schema") != SCHEMA or s.get("tahap") != "siapkan":
         raise Ditolak("outfit.json tahap siapkan tidak valid")
+    if s.get("mode") == "pola":
+        return rakit_pola(job_dir, job, o, out, s, sdir)
     sout = sdir / "out"
     od = out / "outfit"
     od.mkdir(parents=True, exist_ok=True)
@@ -924,6 +942,458 @@ def rakit(job_dir: Path) -> int:
                                           "items": items, "qc_lulus": lulus, "end_card": "outfit/end_card.png",
                                           "judul_akhir": judul, "sub_akhir": sub, "teks_atas": teks or None})
     progres("selesai", 100, f"{len(items)} look · {total_ms / 1000:.1f} dtk · QC {'lulus' if lulus else 'ada yang perlu dicek'}")
+    return 0
+
+
+# ------------------------------------------------------------------ mode pola (§33.3-33.6)
+
+MAKS_FOOTAGE_POLA = 15
+MAKS_ADEGAN = 15
+DIAM_AKHIR_MIN = 2          # ketukan: diam adegan terakhir tidak dipangkas di bawah ini demi penutup
+FAKTOR_MIN, FAKTOR_MAKS = 0.8, 1.25
+MARGIN_LOGO = 4             # % sisi pendek (bawaan overlay Motion Studio)
+LOGO_POLA = ("kiri_tengah_kanan", "kiri_kanan", "tetap_kanan", "mati")
+URUTAN_LOGO = {"kiri_tengah_kanan": ("kiri", "tengah", "kanan"), "kiri_kanan": ("kiri", "kanan"), "tetap_kanan": ("kanan",)}
+
+
+def baca_pola(job_dir: Path, nama: str) -> dict:
+    """pola.json (beatspot-pola/1, §33.3) -> dict yang sudah diperiksa."""
+    import re
+    p = job_dir / nama
+    if not p.exists():
+        raise Ditolak(f"{nama} tidak ditemukan di folder job")
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        raise Ditolak(f"{nama} rusak (bukan JSON)")
+    if not isinstance(d, dict) or d.get("schema") != "beatspot-pola/1":
+        raise Ditolak(f"{nama} harus schema beatspot-pola/1")
+    ad = d.get("adegan")
+    if not isinstance(ad, list) or not 1 <= len(ad) <= MAKS_ADEGAN:
+        raise Ditolak(f"pola harus punya 1-{MAKS_ADEGAN} adegan")
+    ids = set()
+    for a in ad:
+        i = a.get("id") if isinstance(a, dict) else None
+        if not isinstance(i, str) or not re.fullmatch(r"a\d{1,2}", i) or i in ids:
+            raise Ditolak(f"id adegan tidak sah atau kembar: {i!r}")
+        ids.add(i)
+        j, m = a.get("jalan_ketukan"), a.get("diam_ketukan")
+        if not (isinstance(j, int) and not isinstance(j, bool) and 1 <= j <= 16):
+            raise Ditolak(f"adegan {i}: jalan_ketukan harus bilangan bulat 1-16")
+        if not (isinstance(m, int) and not isinstance(m, bool) and 0 <= m <= 16):
+            raise Ditolak(f"adegan {i}: diam_ketukan harus bilangan bulat 0-16")
+    if not any(a["diam_ketukan"] >= 1 for a in ad):
+        raise Ditolak("pola harus punya paling sedikit 1 adegan dengan diam (ganti baju)")
+    return d
+
+
+def durasi_media(path: Path) -> float | None:
+    """Detik video/audio lewat ffprobe; None untuk gambar diam atau file tak terbaca."""
+    if not path or not Path(path).exists():
+        return None
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name", "-of", "json", str(path)],
+                       capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+    try:
+        d = json.loads(r.stdout or "{}")
+        jenis = {(st.get("codec_type"), st.get("codec_name")) for st in d.get("streams") or []}
+        if jenis and all(t == "video" and c in ("png", "mjpeg", "webp", "bmp", "gif") for t, c in jenis):
+            return None
+        return float(d["format"]["duration"])
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def jumlah_frame(path: Path) -> tuple[int, float]:
+    """(jumlah frame, fps rata-rata) video."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                        "stream=nb_read_frames,avg_frame_rate", "-of", "json", str(path)],
+                       capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+    st = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
+    num, _, den = (st.get("avg_frame_rate") or "30/1").partition("/")
+    fps = float(num) / float(den or 1) if float(den or 1) else 30.0
+    return int(st.get("nb_read_frames") or 0), fps
+
+
+def grid_ketukan(ketukan: list[float]):
+    """(di, spb): di(i) = detik ketukan ke-i dari ketukan pertama (diperpanjang dengan tempo rata-rata)."""
+    k = [b - ketukan[0] for b in ketukan]
+    spb = (k[-1] - k[0]) / max(len(k) - 1, 1)
+
+    def di(i):
+        return k[i] if i < len(k) else k[-1] + (i - len(k) + 1) * spb
+    return di, spb
+
+
+def muat_brand(job_dir: Path, job: dict) -> dict:
+    p = job_dir / (job.get("brand_kit") or "brand_kit.json")
+    if not p.exists():
+        return {}
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from brandkit import muat as muat_brand_kit  # noqa: E402  (milik venus)
+    try:
+        return muat_brand_kit(p)
+    except Exception as e:  # noqa: BLE001  Brand Kit rusak tidak boleh menjatuhkan job: penutup & logo dilewati
+        print(f"[outfit] brand_kit tidak terbaca: {e}", file=sys.stderr)
+        return {}
+
+
+def rencana_penutup(brand: dict, spb: float) -> dict | None:
+    """Penutup Brand Kit (§33.5): N ketukan = round(panjang / spb), faktor regang 0,8-1,25. None = brand tanpa penutup."""
+    pen = brand.get("penutup") or {}
+    aset = next((a for a in brand.get("aset", []) if pen.get("aset") and a.get("kunci") == pen["aset"] and a.get("lisensi_iklan", True)
+                 and a.get("path") and Path(a["path"]).exists()), None)
+    if not aset:
+        return None
+    dur = durasi_media(Path(aset["path"]))
+    gambar = dur is None and Path(aset["path"]).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+    if dur is None:
+        if not gambar:
+            return None
+        dur = float(pen.get("detik") or 2.0)
+    n = max(1, round(dur / spb))
+    faktor = n * spb / dur
+    if not gambar:
+        if faktor > FAKTOR_MAKS and n > 1:
+            n -= 1
+        elif faktor < FAKTOR_MIN:
+            n += 1
+        faktor = n * spb / dur
+    return {"kunci": aset["kunci"], "path": aset["path"], "gambar": gambar, "detik_file": round(dur, 3), "ketukan": n,
+            "faktor": round(faktor, 4)}
+
+
+def render_penutup(info: dict, frames: int, keluar: Path) -> None:
+    """Penutup -> klip 1080x1920 30 fps tepat `frames` frame tampil (+1 frame cadangan). Video diregang/dimampatkan supaya
+    frame terakhir file jatuh di frame terakhir klip: tanpa frame beku maupun hitam di akhir."""
+    src = Path(info["path"])
+    if info["gambar"]:
+        klip_diam(src, frames, keluar)
+        return
+    ns, fr = jumlah_frame(src)
+    span = ns / fr if ns and fr else info["detik_file"]
+    faktor = (frames / FPS) / max(span, 1e-3)
+    vf = (f"setpts=(PTS-STARTPTS)*{faktor:.6f},fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
+          f"crop={W}:{H},setsar=1,tpad=stop_mode=clone:stop=3")
+    ffmpeg(["-i", str(src), "-an", "-vf", vf, "-frames:v", str(frames + 1), "-c:v", "libx264", "-crf", "17", "-preset", "medium",
+            "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-r", str(FPS), str(keluar)])
+
+
+def potongan_pola(items: list[dict], ketukan: list[float], penutup: dict | None) -> tuple[list[dict], float]:
+    """Batas potong di grid ketukan (dibulatkan ke frame): jalan + diam per adegan (diam 0 dilewati), lalu penutup/end card."""
+    di, _ = grid_ketukan(ketukan)
+    seg, b = [], 0
+    for it in items:
+        for jenis, n in (("jalan", it["jalan"]["ketukan"]), ("diam", it["diam_ketukan"])):
+            if n > 0:
+                seg.append({"footage": it["footage"], "adegan": it["footage"], "jenis": jenis, "ketukan_awal": b, "ketukan_akhir": b + n})
+                b += n
+    if penutup:
+        seg.append({"footage": None, "adegan": None, "jenis": penutup["jenis"], "ketukan_awal": b, "ketukan_akhir": b + penutup["ketukan"]})
+    for s in seg:
+        f0, f1 = round(di(s["ketukan_awal"]) * FPS), round(di(s["ketukan_akhir"]) * FPS)
+        s.update({"frame_awal": f0, "frame": f1 - f0, "start_ms": round(f0 * 1000 / FPS),
+                  "duration_ms": round(f1 * 1000 / FPS) - round(f0 * 1000 / FPS), "ketukan_detik": round(di(s["ketukan_awal"]), 3)})
+    return seg, di(seg[-1]["ketukan_akhir"])
+
+
+def posisi_logo(mode: str, n: int) -> list[str | None]:
+    if mode == "mati":
+        return [None] * n
+    u = URUTAN_LOGO[mode]
+    return [u[i % len(u)] for i in range(n)]
+
+
+def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_orang) -> int:
+    if o.get("model_sendiri") is not True:
+        raise Ditolak("AI ganti pakaian hanya untuk footage model/kreator sendiri: centang \"model sendiri\" dulu")
+    progres("cek_input", 2, "Ganti Outfit (ikut pola)")
+    pola = baca_pola(job_dir, str(o["pola"]))
+    sumber = {s["kunci"]: Path(s["path"]) for s in job.get("sumber", []) if s.get("kunci") and s.get("path")}
+    sk = o.get("sound")
+    if not sk or sk not in sumber:
+        raise Ditolak("sound template wajib (outfit.sound harus salah satu kunci sumber)")
+    footage = {k.partition(":")[2]: p for k, p in sumber.items() if k != sk and k.startswith("$sumber:")}
+    if not footage:
+        raise Ditolak("tidak ada footage")
+    if len(footage) > MAKS_FOOTAGE_POLA:
+        raise Ditolak(f"maksimal {MAKS_FOOTAGE_POLA} footage per video (ada {len(footage)})")
+    daftar = o.get("adegan")
+    if not isinstance(daftar, list) or [a.get("id") if isinstance(a, dict) else None for a in daftar] != [a["id"] for a in pola["adegan"]]:
+        raise Ditolak("outfit.adegan harus memuat id adegan yang sama dengan pola.json, dengan urutan yang sama")
+    pakai = {}
+    for a in daftar:
+        if a.get("footage") not in footage:
+            raise Ditolak(f"adegan {a['id']}: footage {a.get('footage')!r} tidak ada di sumber")
+        pakai[a["id"]] = a["footage"]
+    hilang = sorted({footage[f].name for f in pakai.values() if not footage[f].exists()} | ({sumber[sk].name} if not sumber[sk].exists() else set()))
+    if hilang:
+        raise Ditolak("file tidak ditemukan: " + ", ".join(hilang))
+    ids = [a["id"] for a in pola["adegan"]]
+    perlu = {a["id"]: a["diam_ketukan"] >= 1 for a in pola["adegan"]}
+    kunci = o.get("kunci") or []
+    if not isinstance(kunci, list) or any(k not in ids for k in kunci):
+        raise Ditolak("outfit.kunci harus berisi id adegan yang ada di pola")
+    kunci = [k for k in ids if k in kunci]
+    look_pil = o.get("look") or {}
+    katalog = muat_katalog(job_dir, job)
+    for k in kunci:
+        if not perlu[k]:
+            raise Ditolak(f"adegan {k} tidak ganti baju (diam 0): tidak bisa dikunci")
+        lk = look_pil.get(k)
+        if not isinstance(lk, dict) or "atasan" not in lk or "bawahan" not in lk:
+            raise Ditolak(f"adegan {k} terkunci: look wajib lengkap (atasan dan bawahan; isi null bila tanpa)")
+        for jenis in ("atasan", "bawahan"):
+            if lk[jenis] is not None and lk[jenis] not in katalog:
+                raise Ditolak(f"adegan {k} terkunci: produk {lk[jenis]} tidak ada di katalog")
+        if lk["atasan"] is None and lk["bawahan"] is None:
+            raise Ditolak(f"adegan {k} terkunci: look kosong")
+    logo_pola = o.get("logo_pola") or "kiri_tengah_kanan"
+    if logo_pola not in LOGO_POLA:
+        raise Ditolak(f"outfit.logo_pola harus salah satu dari {', '.join(LOGO_POLA)}")
+    pen_pil = o.get("penutup") or "brand"
+    if pen_pil not in ("brand", "katalog", "tanpa"):
+        raise Ditolak("outfit.penutup harus brand, katalog, atau tanpa")
+    rng = random.Random(o.get("seed", 1))
+
+    progres("ketukan", 5, "membaca ketukan sound template")
+    bpm, ketukan = ketukan_sound(sumber[sk])
+    di, spb = grid_ketukan(ketukan)
+    peringatan = []
+    if pola.get("bpm") and abs(bpm - float(pola["bpm"])) / float(pola["bpm"]) > 0.02:
+        peringatan.append({"level": "warn", "jenis": "tempo_beda", "teks": f"sound ini {bpm:.0f} BPM, pola dibaca dari {float(pola['bpm']):.0f} BPM: potongan tetap di ketukan, durasi bergeser"})
+    target = o.get("target") or {}
+    od = out / "outfit"
+    od.mkdir(exist_ok=True)
+
+    items, info_f, jalur_f, terpakai = [], {}, {}, {}
+    with tempfile.TemporaryDirectory(prefix="outfit-") as tmpd:
+        tmp = Path(tmpd)
+        for i, a in enumerate(pola["adegan"]):
+            aid, fid = a["id"], pakai[a["id"]]
+            p = footage[fid]
+            progres("orang", 10 + 55 * i // len(pola["adegan"]), f"adegan {i + 1}: mencari orang di {p.name}")
+            if fid not in info_f:
+                info_f[fid] = probe(p)
+                jalur_f[fid] = deteksi(p, tmp)
+            info = info_f[fid]
+            butuh = a["jalan_ketukan"] * spb + 0.1
+            if info["durasi"] < butuh:
+                raise Ditolak(f"adegan {i + 1} ({p.name}): footage terlalu pendek, butuh {butuh:.1f} dtk")
+            rj = rencana_jalan(p, info, jalur_f[fid], spb, target.get(aid), jumlah=a["jalan_ketukan"], hindari=terpakai.get(fid, ()))
+            terpakai.setdefault(fid, []).append((rj["mulai"], rj["mulai"] + rj["detik"]))
+            if not rj["deteksi"]:
+                peringatan.append({"level": "warn", "jenis": "orang", "teks": f"adegan {i + 1} ({p.name}): orang tidak terdeteksi, crop di tengah"})
+            items.append({"footage": aid, "adegan": aid, "sumber_footage": fid, "nama": p.name,
+                          "sumber": {"lebar": info["lebar"], "tinggi": info["tinggi"], "fps": round(info["fps"], 3), "durasi": round(info["durasi"], 3)},
+                          "jalan": rj, "diam_ketukan": a["diam_ketukan"], "terkunci": aid in kunci, "perlu_gambar": perlu[aid],
+                          "logo_posisi": None})
+    ada_gambar = [it["footage"] for it in items if it["perlu_gambar"]]
+    looks = usul_look(ada_gambar, katalog, {k: look_pil[k] for k in ada_gambar if isinstance(look_pil.get(k), dict)}, rng, kunci=set(kunci))
+
+    # Penutup: kelipatan ketukan, dipasang di dalam panjang sound (diam adegan terakhir dipangkas sampai DIAM_AKHIR_MIN).
+    brand = muat_brand(job_dir, job)
+    penutup, dipangkas, rencana_pen = None, 0, None
+    if pen_pil == "brand":
+        rencana_pen = rencana_penutup(brand, spb)
+        if rencana_pen:
+            penutup = {"jenis": "penutup", "ketukan": rencana_pen["ketukan"]}
+        else:
+            peringatan.append({"level": "warn", "jenis": "penutup_kosong", "teks": "Brand Kit belum punya video penutup"})
+    elif pen_pil == "katalog":
+        penutup = {"jenis": "end", "ketukan": POLA["end"]}
+    sound_dur = durasi_media(sumber[sk])
+    if penutup and pen_pil == "brand" and sound_dur:
+        sisa = sound_dur - ketukan[0] - 0.034
+        k_maks = 0
+        while di(k_maks + 1) + 1 / 60 <= sisa:
+            k_maks += 1
+        total_k = sum(it["jalan"]["ketukan"] + it["diam_ketukan"] for it in items) + penutup["ketukan"]
+        lebih = total_k - k_maks
+        akhir = items[-1]
+        if lebih > 0 and akhir["diam_ketukan"] > 0:
+            baru = max(akhir["diam_ketukan"] - lebih, min(akhir["diam_ketukan"], DIAM_AKHIR_MIN))
+            dipangkas = akhir["diam_ketukan"] - baru
+            akhir["diam_ketukan"] = baru
+    seg, total = potongan_pola(items, ketukan, penutup)
+    for it, pos in zip(items, posisi_logo(logo_pola, len(items))):
+        it["logo_posisi"] = pos
+
+    for i, it in enumerate(items):
+        aid = it["footage"]
+        progres("klip", 68 + 24 * i // len(items), f"klip jalan adegan {i + 1}")
+        n = next(s["frame"] for s in seg if s["footage"] == aid and s["jenis"] == "jalan")
+        src = footage[it["sumber_footage"]]
+        klip = od / f"{aid}_jalan.mp4"
+        it["klip"] = f"outfit/{aid}_jalan.mp4"
+        if not it["perlu_gambar"]:  # ganti footage tanpa ganti baju: klip jalan saja
+            with tempfile.TemporaryDirectory(prefix="outfit-f-") as t2:
+                render_jalan(src, it["jalan"], n, klip, Path(t2) / "f.png")
+            it.update({"frame": None, "api": None, "acuan_katalog": [], "prompt": None, "target": None, "look": None, "hasil": None})
+            continue
+        frame = od / f"{aid}_frame.png"
+        render_jalan(src, it["jalan"], n, klip, frame)
+        api = frame_api(frame, od / f"{aid}_api.png")
+        siapa = kalimat_target(it["jalan"]["orang"], it["jalan"]["kotak"], target.get(aid))
+        look = looks[aid]
+        prompt, acuan = prompt_look(siapa, look)
+        it.update({"frame": f"outfit/{aid}_frame.png", "api": {"gambar": f"outfit/{aid}_api.png", **api}, "acuan_katalog": acuan, "prompt": prompt,
+                   "target": target.get(aid) or ("semua" if it["jalan"]["orang"] >= 2 else "utama"),
+                   "look": {k: (None if v is None else {kk: v[kk] for kk in ("id", "produk", "nama_produk", "jenis", "warna", "path")})
+                            for k, v in look.items() if k in ("atasan", "bawahan")} | {"dipilih": look["dipilih"]},
+                   "hasil": f"outfit/{aid}_hasil.png"})
+    pen_doc = {"jenis": pen_pil if penutup else "tanpa", "aset": rencana_pen["kunci"] if rencana_pen else None,
+               "ketukan": penutup["ketukan"] if penutup else 0, "detik_file": rencana_pen["detik_file"] if rencana_pen else None,
+               "faktor": rencana_pen["faktor"] if rencana_pen else None, "dipangkas_ketukan": dipangkas}
+    if rencana_pen:
+        sg = seg[-1]
+        progres("penutup", 94, "penutup brand pas ketukan")
+        render_penutup(rencana_pen, sg["frame"], od / "penutup.mp4")
+        pen_doc["file"] = "outfit/penutup.mp4"
+    if dipangkas:
+        peringatan.append({"level": "info", "jenis": "diam_dipangkas", "teks": f"diam adegan terakhir dipangkas {dipangkas} ketukan supaya penutup muat di dalam sound"})
+    doc = {"schema": SCHEMA, "mode": "pola", "tahap": "siapkan", "status": "menunggu_gambar", "job_id": job.get("job_id"),
+           "bpm": round(bpm, 1), "detik_per_ketukan": round(spb, 4), "sound": sk, "sound_mulai_detik": round(ketukan[0], 3),
+           "ketukan": [round(b - ketukan[0], 3) for b in ketukan],
+           "pola": {"asal": pola.get("asal"), "bpm_pola": pola.get("bpm"), "adegan": len(items), "ketukan_mulai": pola.get("ketukan_mulai", 0)},
+           "potongan": seg, "durasi": round(total, 3), "teks_atas": o.get("teks_atas"), "items": items, "penutup": pen_doc,
+           "logo": {"pola": logo_pola, "posisi": [it["logo_posisi"] for it in items]}, "peringatan": peringatan}
+    tulis_json(out / "outfit.json", doc)
+    tulis_json(out / "rencana.json", {"schema": "engine-rencana/1", "status": "siap", "peringatan": peringatan,
+                                      "durasi": {"akhir": round(total, 2)}, "outfit": {"tahap": "siapkan", "footage": len(items), "adegan": len(items)}})
+    progres("selesai", 100, f"{len(items)} adegan siap dibuatkan gambar · {bpm:.0f} BPM · {total:.1f} dtk")
+    return 0
+
+
+def ops_logo(brand: dict, seg: list[dict], items: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Klip overlay logo per rentang posisi (§33.6): berganti tepat di batas adegan, tidak tampil di penutup."""
+    posisi = {it["footage"]: it.get("logo_posisi") for it in items}
+    if not any(posisi.values()):
+        return [], []
+    aturan = brand.get("logo_aturan") or {}
+    if not (brand.get("logo") and aturan.get("aset")):
+        return [], [{"level": "warn", "jenis": "logo_kosong", "teks": "Brand Kit belum punya logo: logo tidak dipasang"}]
+    skala, opasitas = float(aturan.get("ukuran") or 18), float(aturan.get("opasitas") or 1)
+    rentang: list[list] = []
+    for sg in seg:
+        pos = posisi.get(sg["footage"]) if sg["footage"] else None
+        if not pos:
+            continue
+        akhir = sg["start_ms"] + sg["duration_ms"]
+        if rentang and rentang[-1][0] == pos and rentang[-1][2] == sg["start_ms"]:
+            rentang[-1][2] = akhir
+        else:
+            rentang.append([pos, sg["start_ms"], akhir])
+    ops = []
+    for pos, a, b in rentang:
+        if pos == "kiri":
+            ov = {"pos": "tl", "dx": 0, "dy": 0}
+        elif pos == "kanan":
+            ov = {"pos": "tr", "dx": 0, "dy": 0}
+        else:
+            ov = {"pos": "tl", "dx": round((1 - skala / 100) / 2 - MARGIN_LOGO / 100, 4), "dy": 0}
+        ops.append({"op": "add_clip", "track_kind": "overlay", "media": aturan["aset"], "start_ms": a, "duration_ms": b - a,
+                    "overlay": ov | {"skala": skala, "opasitas": opasitas, "margin": MARGIN_LOGO, "layer": 900}})
+    return ops, []
+
+
+def rakit_pola(job_dir: Path, job: dict, o: dict, out: Path, s: dict, sdir: Path) -> int:
+    sout = sdir / "out"
+    od = out / "outfit"
+    od.mkdir(parents=True, exist_ok=True)
+    progres("qc", 10, "memeriksa gambar AI")
+    items, qc_semua, aset = [], [], []
+    n_img = max(1, sum(1 for it in s["items"] if it.get("perlu_gambar", True)))
+    selesai = 0
+    for it in s["items"]:
+        aid = it["footage"]
+        shutil.copy2(sout / it["klip"], od / f"{aid}_jalan.mp4")
+        aset.append({"kunci": f"$outfit:{aid}_jalan", "path": f"out/outfit/{aid}_jalan.mp4"})
+        if not it.get("perlu_gambar", True):
+            items.append(it | {"qc": None, "diam": None})
+            continue
+        mentah = sout / it["hasil"]
+        if not mentah.exists():
+            raise Ditolak(f"gambar AI untuk adegan {aid} ({it['nama']}) belum ada")
+        shutil.copy2(sout / it["frame"], od / f"{aid}_frame.png")
+        akhir = od / f"{aid}_diam.png"
+        asli = kembalikan_ukuran(mentah, akhir, it["api"]["pad_kiri"], it["api"]["lebar_pad"])
+        sel = selaraskan(od / f"{aid}_frame.png", akhir, it["jalan"]["kotak"])
+        q = qc_gambar(od / f"{aid}_frame.png", akhir, it["jalan"]["kotak"], it["look"])
+        q["ukuran_api"] = f"{asli[0]}x{asli[1]}"
+        q["selaras"] = sel
+        qc_semua.append({"footage": aid, **q})
+        items.append(it | {"qc": q, "diam": f"outfit/{aid}_diam.png"})
+        n_diam = next(sg["frame"] for sg in s["potongan"] if sg["footage"] == aid and sg["jenis"] == "diam")
+        klip_diam(akhir, n_diam, od / f"{aid}_diam.mp4")
+        aset.append({"kunci": f"$outfit:{aid}_diam", "path": f"out/outfit/{aid}_diam.mp4"})
+        selesai += 1
+        progres("qc", 10 + 50 * selesai // n_img, f"adegan {aid} ({it['nama']}): {'lulus' if q['lulus'] else 'perlu dicek'}")
+    seg = s["potongan"]
+    pen = s.get("penutup") or {}
+    pen = pen | {"jenis": {"brand": "penutup", "katalog": "end"}.get(pen.get("jenis"), pen.get("jenis"))}
+    judul = sub = None
+    looks = [it["look"] for it in items if it.get("perlu_gambar", True)]
+    if pen.get("jenis") == "end":
+        progres("end_card", 70, "end card foto katalog asli")
+        nama_atas = sorted({lk["atasan"]["nama_produk"] for lk in looks if lk.get("atasan")})
+        nama_bawah = sorted({lk["bawahan"]["nama_produk"] for lk in looks if lk.get("bawahan")})
+        judul = (o.get("judul_akhir") or "").strip() or "Mix & Match"
+        sub = (o.get("sub_akhir") or "").strip() or " · ".join(nama_atas + nama_bawah)
+        end_card(looks, judul, sub, od / "end_card.png")
+        klip_diam(od / "end_card.png", seg[-1]["frame"], od / "end_card.mp4", zoom=True)
+        aset.append({"kunci": "$outfit:end_card", "path": "out/outfit/end_card.mp4"})
+    elif pen.get("jenis") == "penutup":
+        if not (sout / "outfit" / "penutup.mp4").exists():
+            raise Ditolak("klip penutup dari tahap siapkan tidak ditemukan")
+        shutil.copy2(sout / "outfit" / "penutup.mp4", od / "penutup.mp4")
+        aset.append({"kunci": "$outfit:penutup", "path": "out/outfit/penutup.mp4"})
+    ops = [{"op": "set_canvas", "ratio": "9:16"}, {"op": "set_brand_logo", "on": False}, {"op": "set_loudness", "lufs": -14}]
+    for sg in seg:
+        media = {"end": "$outfit:end_card", "penutup": "$outfit:penutup"}.get(sg["jenis"]) or f"$outfit:{sg['footage']}_{sg['jenis']}"
+        op = {"op": "add_clip", "track_kind": "video", "media": media, "start_ms": sg["start_ms"], "duration_ms": sg["duration_ms"], "in_ms": 0}
+        if sg["jenis"] == "jalan":
+            op["volume"] = 0
+        ops.append(op)
+    total_ms = seg[-1]["start_ms"] + seg[-1]["duration_ms"]
+    end_ms = next((sg["start_ms"] for sg in seg if sg["jenis"] in ("penutup", "end")), total_ms)
+    teks = (o.get("teks_atas") if o.get("teks_atas") is not None else s.get("teks_atas")) or ""
+    if teks.strip() and end_ms >= 100:
+        ops.append({"op": "add_clip", "track_kind": "text", "text": teks.strip()[:120], "start_ms": 0, "duration_ms": end_ms, "style": dict(TEKS_GAYA)})
+    brand = muat_brand(job_dir, job)
+    logo_ops, peringatan_logo = ops_logo(brand, seg, items)
+    ops += logo_ops
+    in_ms = int(round(s["sound_mulai_detik"] * 1000))
+    musik_ms = total_ms
+    sumber = {x["kunci"]: Path(x["path"]) for x in job.get("sumber", []) if x.get("kunci") and x.get("path")}
+    peringatan_sound = []
+    if s["sound"] in sumber and sumber[s["sound"]].exists():
+        d = durasi_media(sumber[s["sound"]])
+        sisa = int(d * 1000) - in_ms - 34 if d is not None else musik_ms  # Motion Studio menolak klip 1 ms lebih panjang dari file
+        if sisa < musik_ms:
+            musik_ms = max(sisa, 0)
+            peringatan_sound.append({"level": "warn", "jenis": "sound", "detik": round(musik_ms / 1000, 2), "teks": f"sound template habis di {musik_ms / 1000:.1f} dtk (video {total_ms / 1000:.1f} dtk): pakai sound yang lebih panjang atau kurangi adegan"})
+    if musik_ms >= 100:
+        ops.append({"op": "add_clip", "track_kind": "music", "media": s["sound"], "start_ms": 0, "duration_ms": musik_ms, "in_ms": in_ms, "volume": 1.0})
+    lulus = all(q["lulus"] for q in qc_semua)
+    cek = [{"cek": f"gambar_{q['footage']}", "lulus": q["lulus"], "ket": "; ".join(c["ket"] for c in q["cek"])} for q in qc_semua]
+    cek.append({"cek": "potong_di_ketukan", "lulus": True, "ket": "batas potong = ketukan sound, dibulatkan ke frame 30 fps"})
+    tulis_json(out / "ops.json", {"schema": "ms-ops/1", "mode": "u3", "aset_lokal": aset, "ops": ops})
+    tulis_json(out / "qc_rencana.json", {"schema": "engine-qc-rencana/1", "lulus": lulus, "cek": cek,
+                                         "butir": [{"butir": c["cek"], "lulus": c["lulus"], "nilai": c["ket"]} for c in cek]})
+    mulai_diam = {sg["footage"]: round(sg["start_ms"] / 1000, 2) for sg in seg if sg["jenis"] == "diam"}
+    peringatan = list(s.get("peringatan") or []) + peringatan_logo + peringatan_sound + [
+        {"level": "warn", "jenis": "gambar_ai", "detik": mulai_diam.get(q["footage"], 0),
+         "teks": f"adegan {q['footage']}: gambar perlu dicek ({'; '.join(c['cek'] for c in q['cek'] if not c['lulus'])})"}
+        for q in qc_semua if not q["lulus"]]
+    tulis_json(out / "rencana.json", {"schema": "engine-rencana/1", "status": "siap", "durasi": {"akhir": round(total_ms / 1000, 2)},
+                                      "dibuang": [], "hook": None, "kata_kunci": [], "efek": [],
+                                      "audio": {"sfx": 0, "musik": "sound template", "musik_bpm": s["bpm"], "alasan_tanpa_musik": None},
+                                      "cta": "", "peringatan": peringatan, "ragu": [], "menunggu_u3": [],
+                                      "outfit": {"tahap": "rakit", "footage": len(items), "adegan": len(items), "qc_lulus": lulus}})
+    tulis_json(out / "outfit.json", s | {"tahap": "rakit", "status": "siap", "job_id": job.get("job_id"), "siapkan_job": s.get("job_id"),
+                                          "items": items, "qc_lulus": lulus, "end_card": "outfit/end_card.png" if pen.get("jenis") == "end" else None,
+                                          "judul_akhir": judul, "sub_akhir": sub, "teks_atas": teks or None, "peringatan": peringatan})
+    progres("selesai", 100, f"{len(items)} adegan · {total_ms / 1000:.1f} dtk · QC {'lulus' if lulus else 'ada yang perlu dicek'}")
     return 0
 
 

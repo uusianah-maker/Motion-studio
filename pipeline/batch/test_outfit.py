@@ -1,9 +1,10 @@
-"""Tes Beat Spot Ganti Outfit (§29). Jalankan (Python Batch: OpenCV + Pillow):
+"""Tes Beat Spot Ganti Outfit (§29) dan Ganti Outfit membaca pola (§33.3-33.6, kelas OutfitPola). Jalankan (Python Batch: OpenCV + Pillow):
   <BATCH_PY> -m unittest pipeline/batch/test_outfit.py
 Video & sound sintetis (ffmpeg), deteksi orang palsu; tanpa API, tanpa model.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -207,6 +208,349 @@ class GantiOutfit(unittest.TestCase):
         r = self.data.job("kosong_rakit", tahap="rakit", siapkan=str(j))
         with self.assertRaisesRegex(outfit.Ditolak, "belum ada"):
             outfit.jalankan(r)
+
+
+class DataPola(Data):
+    """Tambahan data uji mode pola: Brand Kit (logo + penutup video bergerak 1,37 dtk), sound pendek, footage ke-4 pendek."""
+
+    def __init__(self, d: Path):
+        super().__init__(d)
+        from PIL import Image
+        self.logo = d / "logo.png"
+        Image.new("RGBA", (200, 100), (255, 0, 0, 255)).save(self.logo)
+        self.penutup = d / "penutup.mp4"
+        ff("-f", "lavfi", "-i", "mandelbrot=size=540x960:rate=25:start_scale=3:end_scale=0.05", "-t", "1.37", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(self.penutup))
+        self.snd_pendek = d / "snd_pendek.wav"
+        ff("-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t-0.25\\,0.5)\\,0.012)\\,sin(2*PI*2000*t)\\,0)':s=22050:d=9", str(self.snd_pendek))
+
+    def brand_kit(self, penutup=True, logo=True) -> dict:
+        aset = []
+        if logo:
+            aset.append({"kunci": "$logo", "jenis": "logo", "tag": ["logo"], "lisensi_iklan": True, "path": str(self.logo)})
+        if penutup:
+            aset.append({"kunci": "$penutup", "jenis": "penutup", "tag": ["penutup"], "lisensi_iklan": True, "path": str(self.penutup)})
+        return {"schema": "brand-kit-export/1",
+                "brand": {"id": "b-uji", "nama": "Uji", "kode": "UJI", "handle": {}, "target": "", "nada": [], "bahasa": "id", "produk": []},
+                "visual": {"warna": ["#ffffff", "#000000"], "warna_teks": "#ffffff", "outline": {"warna": "#000000", "px": 3}, "font_judul": None, "font_caption": None,
+                           "logo": {"aset": "$logo", "aset_terang": None, "pojok": "tr", "ukuran": 18, "opasitas": 1, "tampil": "sepanjang"} if logo else None,
+                           "penutup": {"aset": "$penutup" if penutup else None, "detik": 2}, "gaya": "", "grading": ""},
+                "teks": {"cta": {}, "cta_wajib": "", "disclaimer": None, "kapital": "normal", "kata_kunci": []},
+                "aturan": {"terlarang": [], "level": "block", "area_bebas_teks": []}, "aset": aset, "preset": {}}
+
+    def job_pola(self, nama: str, adegan: list, footage=None, pola_extra=None, brand=None, sound="snd", **o) -> Path:
+        """adegan = [(jalan, diam, footage), ...]; footage = id sumber ("f0".."f2")."""
+        j = self.d / nama
+        j.mkdir()
+        (j / "katalog.json").write_text(json.dumps(self.katalog), encoding="utf-8")
+        (j / "brand_kit.json").write_text(json.dumps(brand if brand is not None else self.brand_kit()), encoding="utf-8")
+        pola = {"schema": "beatspot-pola/1", "asal": "video_contoh", "bpm": 120, "ketukan_mulai": 0,
+                "adegan": [{"id": f"a{i + 1}", "jalan_ketukan": a[0], "diam_ketukan": a[1]} for i, a in enumerate(adegan)]} | (pola_extra or {})
+        (j / "pola.json").write_text(json.dumps(pola), encoding="utf-8")
+        sumber = [{"kunci": f"$sumber:f{i}", "path": str(p)} for i, p in enumerate(self.vid)] + [{"kunci": "$sumber:snd", "path": str(self.snd if sound == "snd" else self.snd_pendek)}]
+        cfg = {"tahap": "siapkan", "sound": "$sumber:snd", "model_sendiri": True, "teks_atas": "uji", "seed": 1, "pola": "pola.json",
+               "adegan": [{"id": f"a{i + 1}", "footage": a[2]} for i, a in enumerate(adegan)]} | o
+        (j / "job.json").write_text(json.dumps({"job_id": nama, "mode": "outfit", "katalog": "katalog.json", "brand_kit": "brand_kit.json", "sumber": sumber, "outfit": cfg}), encoding="utf-8")
+        return j
+
+
+POLA_UJI = [(2, 4, "f0"), (3, 0, "f1"), (4, 3, "f2"), (4, 6, "f0")]  # a2 ganti footage tanpa ganti baju; a4 memakai ulang f0
+
+
+class OutfitPola(unittest.TestCase):
+    """§33.3-33.6: Ganti Outfit membaca pola, penutup brand pas ketukan, logo pindah posisi. Tanpa API (gambar AI palsu)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="uji-outfit-pola-"))
+        cls.data = DataPola(cls.tmp)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def siapkan(self, nama, adegan=POLA_UJI, **kw):
+        j = self.data.job_pola(nama, adegan, **kw)
+        return j, outfit.jalankan(j, deteksi=deteksi_palsu)
+
+    def baca(self, j, f="outfit.json"):
+        return json.loads((j / "out" / f).read_text(encoding="utf-8"))
+
+    def rakit(self, j, nama, gambar_palsu=True, **o):
+        doc = self.baca(j)
+        if gambar_palsu:
+            for it in doc["items"]:
+                if it["perlu_gambar"]:  # "gambar AI" palsu: frame API apa adanya (tanpa biaya)
+                    shutil.copy2(j / "out" / it["api"]["gambar"], j / "out" / it["hasil"])
+        r = self.data.d / nama
+        shutil.copytree(j, r, ignore=shutil.ignore_patterns("out"))
+        d = json.loads((r / "job.json").read_text(encoding="utf-8"))
+        d["outfit"] = d["outfit"] | {"tahap": "rakit", "siapkan": str(j)} | o
+        (r / "job.json").write_text(json.dumps(d), encoding="utf-8")
+        return r, outfit.jalankan(r)
+
+    def test_siapkan_isi_dokumen(self):
+        j, kode = self.siapkan("p_isi")
+        self.assertEqual(kode, 0)
+        doc = self.baca(j)
+        self.assertEqual(doc["mode"], "pola")
+        self.assertEqual([it["footage"] for it in doc["items"]], ["a1", "a2", "a3", "a4"])  # footage = id adegan
+        self.assertEqual([it["sumber_footage"] for it in doc["items"]], ["f0", "f1", "f2", "f0"])
+        self.assertEqual([it["jalan"]["ketukan"] for it in doc["items"]], [2, 3, 4, 4])
+        self.assertEqual([it["perlu_gambar"] for it in doc["items"]], [True, False, True, True])
+        self.assertEqual([it["logo_posisi"] for it in doc["items"]], ["kiri", "tengah", "kanan", "kiri"])
+        a2 = doc["items"][1]
+        self.assertIsNone(a2["api"])
+        self.assertIsNone(a2["prompt"])
+        self.assertFalse((j / "out" / "outfit" / "a2_frame.png").exists())  # tanpa gambar untuk diam 0
+        self.assertTrue((j / "out" / "outfit" / "a2_jalan.mp4").exists())
+        self.assertEqual(doc["pola"]["adegan"], 4)
+        self.assertEqual([s["jenis"] for s in doc["potongan"]], ["jalan", "diam", "jalan", "jalan", "diam", "jalan", "diam", "penutup"])
+        self.assertEqual(doc["penutup"]["jenis"], "brand")
+        for it in doc["items"]:
+            if it["perlu_gambar"]:
+                self.assertIn("Change ONLY the clothes", it["prompt"])
+        # Footage dipakai ulang (a1 dan a4 = f0, 3 dtk): segmen 1 dtk + 2 dtk nyaris tidak tumpang tindih.
+        a1, a4 = doc["items"][0]["jalan"], doc["items"][3]["jalan"]
+        tindih = max(0.0, min(a1["mulai"] + a1["detik"], a4["mulai"] + a4["detik"]) - max(a1["mulai"], a4["mulai"]))
+        self.assertLessEqual(tindih, 0.1, (a1, a4))
+
+    def test_alur_penuh_batas_di_ketukan(self):
+        j, _ = self.siapkan("p_alur")
+        r, kode = self.rakit(j, "p_alur_rakit")
+        self.assertEqual(kode, 0)
+        doc = self.baca(r)
+        ops = json.loads((r / "out" / "ops.json").read_text(encoding="utf-8"))
+        video = [o for o in ops["ops"] if o.get("track_kind") == "video"]
+        self.assertEqual(len(video), 7 + 1)  # 4 jalan + 3 diam + penutup
+        # Ukur dari ops: tiap batas potong <= 1 frame dari ketukan target (dihitung dari pola, bukan dari dokumen mesin).
+        spb = 60.0 / 120
+        urut = [2, 4, 3, 4, 3, 4, 6, 3]
+        beat = 0
+        for o, n in zip(video, urut):
+            self.assertLessEqual(abs(o["start_ms"] / 1000 - beat * spb), 1 / 30 + 1e-6, (o, beat))
+            beat += n
+        akhir = video[-1]["start_ms"] + video[-1]["duration_ms"]
+        self.assertLessEqual(abs(akhir / 1000 - beat * spb), 1 / 30 + 1e-6)
+        for a, b in zip(video, video[1:]):
+            self.assertEqual(a["start_ms"] + a["duration_ms"], b["start_ms"])  # tanpa celah
+        self.assertEqual(video[-1]["media"], "$outfit:penutup")
+        for a in ops["aset_lokal"]:
+            self.assertTrue((r / a["path"]).exists(), a)
+        self.assertEqual(sorted(a["kunci"] for a in ops["aset_lokal"] if "a2" in a["kunci"]), ["$outfit:a2_jalan"])  # a2 tanpa klip diam
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from jaga_ops import validasi_motion_studio
+        self.assertIsNone(validasi_motion_studio(r / "out" / "ops.json", r / "brand_kit.json"))  # $logo dideklarasikan Brand Kit
+        self.assertEqual(doc["status"], "siap")
+        self.assertEqual(doc["items"][1]["qc"], None)
+
+    def test_validator_motion_studio(self):
+        """Validator ASLI Motion Studio (validasi_ops.mjs --brand-kit): logo ($logo) dan penutup dikenali."""
+        core = os.environ.get("MOTION_STUDIO_CORE") or "C:/VIBE-hotfix/vm-beatspot-pola/packages/core/dist"
+        node = shutil.which("node")
+        if not node or not (Path(core) / "storage" / "timeline.js").exists():
+            self.skipTest("node / build Motion Studio tidak ada")
+        j, _ = self.siapkan("p_valid")
+        r, kode = self.rakit(j, "p_valid_rakit")
+        self.assertEqual(kode, 0)
+        h = subprocess.run([node, str(Path(__file__).resolve().parents[1] / "validasi_ops.mjs"), str(r / "out" / "ops.json"), "--brand-kit", str(r / "brand_kit.json")],
+                           capture_output=True, text=True, env=os.environ | {"MOTION_STUDIO_CORE": core})
+        self.assertEqual(h.returncode, 0, h.stderr[-600:])
+        self.assertTrue(json.loads(h.stdout.strip().splitlines()[-1])["ok"])
+
+    def test_penutup_pas_ketukan_tanpa_frame_beku(self):
+        import cv2
+        import numpy as np
+        j, _ = self.siapkan("p_pen")
+        doc = self.baca(j)
+        pen = doc["penutup"]
+        self.assertEqual((pen["ketukan"], pen["dipangkas_ketukan"]), (3, 0))  # 1,37 dtk -> 3 ketukan (1,5 dtk)
+        self.assertAlmostEqual(pen["faktor"], 1.5 / pen["detik_file"], places=3)
+        self.assertTrue(1.09 < pen["faktor"] < 1.11, pen)
+        seg = doc["potongan"][-1]
+        self.assertEqual(seg["jenis"], "penutup")
+        n, _ = outfit.jumlah_frame(j / "out" / "outfit" / "penutup.mp4")
+        self.assertEqual(n, seg["frame"] + 1)  # +1 frame cadangan (tidak tampil)
+        cap = cv2.VideoCapture(str(j / "out" / "outfit" / "penutup.mp4"))
+        fr = []
+        while True:
+            ok, f = cap.read()
+            if not ok:
+                break
+            fr.append(cv2.cvtColor(cv2.resize(f, (108, 192)), cv2.COLOR_BGR2GRAY).astype(float))
+        tampil = fr[:seg["frame"]]
+        self.assertEqual(len(tampil), seg["frame"])
+        selisih = [float(np.abs(a - b).mean()) for a, b in zip(tampil, tampil[1:])]
+        self.assertTrue(any(d > 0.5 for d in selisih[-6:]), selisih[-6:])  # akhir klip masih bergerak: tidak beku
+        self.assertGreater(float(tampil[-1].mean()), 12)  # bukan frame hitam
+        self.assertGreater(float(tampil[0].mean()), 12)
+        self.assertEqual(outfit.rencana_penutup({"penutup": {"aset": None}, "aset": []}, 0.5), None)
+
+    def test_faktor_penutup_dalam_rentang(self):
+        import unittest.mock as mock
+        brand = {"penutup": {"aset": "$p", "detik": 2}, "aset": [{"kunci": "$p", "path": str(self.data.penutup)}]}
+        for dur in (1.0, 1.2, 1.37, 1.74, 2.0, 2.6, 3.9):
+            with mock.patch.object(outfit, "durasi_media", return_value=dur):
+                info = outfit.rencana_penutup(brand, 0.5)
+            self.assertGreaterEqual(info["faktor"], 0.8 - 1e-3, (dur, info))
+            self.assertLessEqual(info["faktor"], 1.25 + 1e-3, (dur, info))
+            self.assertAlmostEqual(info["ketukan"] * 0.5 / dur, info["faktor"], places=3)
+
+    def test_logo_pindah_di_batas_adegan(self):
+        j, _ = self.siapkan("p_logo")
+        r, _ = self.rakit(j, "p_logo_rakit")
+        ops = json.loads((r / "out" / "ops.json").read_text(encoding="utf-8"))["ops"]
+        video = [o for o in ops if o.get("track_kind") == "video"]
+        logo = [o for o in ops if o.get("track_kind") == "overlay"]
+        self.assertEqual([o["media"] for o in logo], ["$logo"] * 4)
+        self.assertEqual([o["overlay"]["pos"] for o in logo], ["tl", "tl", "tr", "tl"])
+        self.assertEqual([o["overlay"]["dx"] for o in logo], [0, 0.37, 0, 0])  # tengah = (1 - 0,18) / 2 - 0,04
+        self.assertTrue(all(o["overlay"]["layer"] == 900 and o["overlay"]["skala"] == 18 for o in logo))
+        # Batas adegan = awal klip jalan adegan berikutnya (a1 = video[0..1], a2 = video[2], a3 = video[3..4], a4 = video[5..6]).
+        batas = [video[0]["start_ms"], video[2]["start_ms"], video[3]["start_ms"], video[5]["start_ms"], video[7]["start_ms"]]
+        self.assertEqual([o["start_ms"] for o in logo], batas[:4])
+        self.assertEqual([o["start_ms"] + o["duration_ms"] for o in logo], batas[1:])
+        self.assertEqual(logo[-1]["start_ms"] + logo[-1]["duration_ms"], video[-1]["start_ms"])  # logo tidak tampil di penutup
+        # Posisi tengah: kotak logo di tengah lebar kanvas 1080 (rumus overlayBox Motion Studio).
+        skala, margin, dx = 18, 4, logo[1]["overlay"]["dx"]
+        w = round(1080 * skala / 100 / 2) * 2
+        x = round(round(1080 * margin / 100) + dx * 1080)
+        self.assertLessEqual(abs(x + w / 2 - 540), 1)
+
+    def test_logo_pola_lain(self):
+        for pola, hasil in (("kiri_kanan", ["tl", "tr", "tl", "tr"]), ("tetap_kanan", ["tr"]), ("mati", [])):
+            j, _ = self.siapkan(f"p_lp_{pola}", logo_pola=pola)
+            r, _ = self.rakit(j, f"p_lp_{pola}_r")
+            ops = json.loads((r / "out" / "ops.json").read_text(encoding="utf-8"))["ops"]
+            logo = [o for o in ops if o.get("track_kind") == "overlay"]
+            self.assertEqual([o["overlay"]["pos"] for o in logo], hasil, pola)
+            if pola == "tetap_kanan":  # posisi sama berurutan digabung jadi satu klip dari 0 sampai awal penutup
+                video = [o for o in ops if o.get("track_kind") == "video"]
+                self.assertEqual((logo[0]["start_ms"], logo[0]["start_ms"] + logo[0]["duration_ms"]), (0, video[-1]["start_ms"]))
+
+    def test_logo_dan_penutup_kosong(self):
+        j, kode = self.siapkan("p_kosong", brand=self.data.brand_kit(penutup=False, logo=False))
+        self.assertEqual(kode, 0)
+        doc = self.baca(j)
+        self.assertEqual(doc["penutup"]["jenis"], "tanpa")
+        self.assertNotIn("penutup", [s["jenis"] for s in doc["potongan"]])
+        self.assertIn("penutup_kosong", [p["jenis"] for p in doc["peringatan"]])
+        r, _ = self.rakit(j, "p_kosong_r")
+        ops = json.loads((r / "out" / "ops.json").read_text(encoding="utf-8"))["ops"]
+        self.assertFalse([o for o in ops if o.get("track_kind") == "overlay"])
+        self.assertIn("logo_kosong", [p["jenis"] for p in self.baca(r, "rencana.json")["peringatan"]])
+
+    def test_diam_akhir_dipangkas_demi_penutup(self):
+        j, kode = self.siapkan("p_pangkas", sound="pendek")  # sound 9 dtk: cuma muat 17 ketukan, pola 26 + penutup 3
+        self.assertEqual(kode, 0)
+        doc = self.baca(j)
+        self.assertEqual(doc["items"][-1]["diam_ketukan"], 2)  # dipangkas dari 6, tidak di bawah DIAM_AKHIR_MIN
+        self.assertEqual(doc["penutup"]["dipangkas_ketukan"], 4)
+        r, _ = self.rakit(j, "p_pangkas_r")
+        self.assertIn("sound", [p["jenis"] for p in self.baca(r, "rencana.json")["peringatan"]])  # masih kurang: dikabari, tidak diam-diam
+        # Sound cukup panjang: tidak dipangkas.
+        j2, _ = self.siapkan("p_utuh")
+        self.assertEqual(self.baca(j2)["items"][-1]["diam_ketukan"], 6)
+
+    def test_penutup_katalog(self):
+        j, kode = self.siapkan("p_katalog", penutup="katalog")
+        self.assertEqual(kode, 0)
+        doc = self.baca(j)
+        self.assertEqual(doc["potongan"][-1]["jenis"], "end")
+        self.assertEqual(doc["potongan"][-1]["ketukan_akhir"] - doc["potongan"][-1]["ketukan_awal"], 4)
+        r, _ = self.rakit(j, "p_katalog_r")
+        self.assertTrue((r / "out" / "outfit" / "end_card.mp4").exists())
+
+    def test_kunci_produk(self):
+        # Adegan terkunci tidak diganti usulan, dan atasannya tidak dipakai ulang oleh usulan adegan lain.
+        look = {"a4": {"atasan": "kemeja/biru", "bawahan": "kulot/hitam"}}
+        j, kode = self.siapkan("p_kunci", look=look, kunci=["a4"])
+        self.assertEqual(kode, 0)
+        doc = self.baca(j)
+        it = {x["footage"]: x for x in doc["items"]}
+        self.assertEqual((it["a4"]["look"]["atasan"]["id"], it["a4"]["look"]["bawahan"]["id"]), ("kemeja/biru", "kulot/hitam"))
+        self.assertTrue(it["a4"]["terkunci"])
+        self.assertFalse(it["a1"]["terkunci"])
+        self.assertNotEqual(it["a1"]["look"]["atasan"]["id"], "kemeja/biru")
+        self.assertNotEqual(it["a1"]["look"]["bawahan"]["warna"], "Hitam")
+        self.assertIsNone(it["a2"]["look"])
+        # Tanpa kunci, hasil usulan berubah-ubah; dengan kunci, hasilnya tetap sama untuk seed yang sama.
+        j2, _ = self.siapkan("p_kunci2", look=look, kunci=["a4"])
+        self.assertEqual([x["look"] for x in self.baca(j2)["items"] if x["look"]], [x["look"] for x in doc["items"] if x["look"]])
+
+    def test_tolak_pola_tidak_sah(self):
+        casos = [
+            ("kunci tanpa look lengkap", dict(kunci=["a1"], look={"a1": {"atasan": "kemeja/biru"}}), "terkunci: look wajib lengkap"),
+            ("kunci produk hilang", dict(kunci=["a1"], look={"a1": {"atasan": "kemeja/ungu", "bawahan": None}}), "tidak ada di katalog"),
+            ("kunci adegan tanpa diam", dict(kunci=["a2"], look={"a2": {"atasan": None, "bawahan": "kulot/hitam"}}), "tidak bisa dikunci"),
+            ("kunci id asing", dict(kunci=["a9"]), "outfit.kunci"),
+            ("logo_pola salah", dict(logo_pola="melayang"), "logo_pola"),
+            ("penutup salah", dict(penutup="ghoib"), "outfit.penutup"),
+            ("tanpa izin model", dict(model_sendiri=False), "model/kreator sendiri"),
+        ]
+        for nama, kw, pesan in casos:
+            with self.subTest(nama):
+                j = self.data.job_pola("p_tolak_" + nama.replace(" ", "_"), POLA_UJI, **kw)
+                with self.assertRaisesRegex(outfit.Ditolak, pesan):
+                    outfit.jalankan(j, deteksi=deteksi_palsu)
+
+    def test_tolak_footage_terlalu_pendek_dan_adegan_tak_cocok(self):
+        j = self.data.job_pola("p_pendek", [(2, 2, "f0"), (4, 2, "f1")])  # f1 = 1,8 dtk, butuh 4 x 0,5 + 0,1 = 2,1
+        with self.assertRaisesRegex(outfit.Ditolak, r"adegan 2 \(f1\.mp4\): footage terlalu pendek, butuh 2\.1 dtk"):
+            outfit.jalankan(j, deteksi=deteksi_palsu)
+        j = self.data.job_pola("p_adegan_beda", [(2, 2, "f0"), (2, 2, "f2")])
+        d = json.loads((j / "job.json").read_text(encoding="utf-8"))
+        d["outfit"]["adegan"] = [{"id": "a2", "footage": "f0"}, {"id": "a1", "footage": "f2"}]
+        (j / "job.json").write_text(json.dumps(d), encoding="utf-8")
+        with self.assertRaisesRegex(outfit.Ditolak, "id adegan yang sama"):
+            outfit.jalankan(j, deteksi=deteksi_palsu)
+        j = self.data.job_pola("p_footage_asing", [(2, 2, "f9")])
+        with self.assertRaisesRegex(outfit.Ditolak, "footage 'f9' tidak ada"):
+            outfit.jalankan(j, deteksi=deteksi_palsu)
+
+    def test_validasi_pola_json(self):
+        buruk = [
+            ({"adegan": []}, "1-15 adegan"),
+            ({"adegan": [{"id": "a1", "jalan_ketukan": 0, "diam_ketukan": 2}]}, "jalan_ketukan"),
+            ({"adegan": [{"id": "a1", "jalan_ketukan": 2, "diam_ketukan": 17}]}, "diam_ketukan"),
+            ({"adegan": [{"id": "a1", "jalan_ketukan": 2, "diam_ketukan": 0}]}, "paling sedikit 1 adegan dengan diam"),
+            ({"adegan": [{"id": "x1", "jalan_ketukan": 2, "diam_ketukan": 2}]}, "tidak sah"),
+            ({"adegan": [{"id": "a1", "jalan_ketukan": 2, "diam_ketukan": 2}, {"id": "a1", "jalan_ketukan": 2, "diam_ketukan": 2}]}, "kembar"),
+            ({"adegan": [{"id": f"a{i}", "jalan_ketukan": 1, "diam_ketukan": 1} for i in range(1, 17)]}, "1-15 adegan"),
+            ({"schema": "lain/1"}, "beatspot-pola/1"),
+        ]
+        for i, (extra, pesan) in enumerate(buruk):
+            d = self.tmp / f"pj{i}"
+            d.mkdir()
+            (d / "pola.json").write_text(json.dumps({"schema": "beatspot-pola/1", "asal": "video_contoh", "adegan": [{"id": "a1", "jalan_ketukan": 2, "diam_ketukan": 2}]} | extra), encoding="utf-8")
+            with self.subTest(pesan):
+                with self.assertRaisesRegex(outfit.Ditolak, pesan):
+                    outfit.baca_pola(d, "pola.json")
+
+    def test_banyak_footage_lebih_dari_5(self):
+        # Batas 5 hanya untuk mode lama: pola 8 adegan, footage sama dipakai berulang, 8 file sumber.
+        j = self.data.job_pola("p_banyak", [(2, 2, f"f{i % 3}") for i in range(8)])
+        d = json.loads((j / "job.json").read_text(encoding="utf-8"))
+        d["sumber"] = [{"kunci": f"$sumber:g{i}", "path": str(self.data.vid[i % 3])} for i in range(8)] + [d["sumber"][-1]]
+        d["outfit"]["adegan"] = [{"id": f"a{i + 1}", "footage": f"g{i}"} for i in range(8)]
+        (j / "job.json").write_text(json.dumps(d), encoding="utf-8")
+        self.assertEqual(outfit.jalankan(j, deteksi=deteksi_palsu), 0)
+        self.assertEqual(len(self.baca(j)["items"]), 8)
+
+    def test_tempo_beda_diperingatkan(self):
+        j, kode = self.siapkan("p_tempo", pola_extra={"bpm": 100})
+        self.assertEqual(kode, 0)
+        self.assertIn("tempo_beda", [p["jenis"] for p in self.baca(j)["peringatan"]])
+
+    def test_mode_lama_tidak_berubah(self):
+        """Job tanpa outfit.pola: dokumen dan ops sama dengan jalur §29 (POLA 4-4-4, end card katalog, tanpa logo bergerak)."""
+        d1 = self.data
+        j = d1.job("lama_cek")
+        self.assertEqual(outfit.jalankan(j, deteksi=deteksi_palsu), 0)
+        doc = json.loads((j / "out" / "outfit.json").read_text(encoding="utf-8"))
+        self.assertNotIn("mode", doc)
+        self.assertEqual(doc["pola"], {"jalan": [4, 3], "diam": 4, "end": 4})
+        self.assertEqual([s["jenis"] for s in doc["potongan"]], ["jalan", "diam"] * 3 + ["end"])
+        self.assertEqual([it["footage"] for it in doc["items"]], ["f0", "f1", "f2"])
 
 
 class PenutupBeatSpot(unittest.TestCase):
