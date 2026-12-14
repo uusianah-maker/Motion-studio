@@ -1,0 +1,315 @@
+import { promises as fsp } from 'node:fs';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createReadStream } from 'node:fs';
+import type { Route } from '../app.js';
+import { StorageService, type Workspace, runFfmpeg } from '../core.js';
+import { ApiError } from '../errors.js';
+import { sendBytes } from '../stream.js';
+import { probeFile } from '../../../../packages/core/dist/storage/probe.js';
+import { bodyJson, pilihanDariBody, sedangJalan, urutItem, wajibInti } from './gerak.js';
+import { type Mt2Deps, type Mt2GambarAdegan, type Mt2Hasil, type Mt2Musik, type Mt2Ref, Mt2MesinError } from './kontrak.js';
+import { denganBerkasMedia, folderKerja } from './lokal/qc.js';
+import { siapkanZip } from './lokal/zip.js';
+import {
+  bacaAdegan,
+  bacaHasil,
+  bacaMusik,
+  bacaPotongan,
+  bacaQc,
+  bacaVariasi,
+  fileProyek,
+  hasilPath,
+  klipPath,
+  musikPath,
+  sasaranItem,
+  ubahJson,
+} from './simpan.js';
+import { susunProyekView } from './tampilan.js';
+
+/**
+ * Motion Transfer v2 step 8 — Gabung & Unduh (team gerak-qc-gabung; PRD §5, DESAIN-TEKNIS §4.10).
+ * Per active variation: approved clips in scene order → scale/crop 1080x1920 30fps, concat, music
+ * (musik.m4a or the chosen ref; 'tanpa' = silent) trimmed to the length, H.264 + AAC MP4 → simpan.ts
+ * hasilPath + imported into the project media (opens in the Editor). FFmpeg on the 'lokal' lane.
+ * Download one, or every ready result as one ZIP (stored, no compression). Writes ONLY hasil.json + hasil/.
+ */
+
+const LEBAR = 1080;
+const TINGGI = 1920;
+const FPS = 30;
+const FADE = 1;
+
+const hasilBaru = (variasi_id: string): Mt2Hasil => ({ variasi_id, status: 'belum', durasi: null, skor_rata: null, ref: null, nama_file: null, alasan: null, dibuat_at: null });
+
+function ubahHasil(ws: Workspace, projectId: string, variasiId: string, ubah: (h: Mt2Hasil) => void): Promise<Mt2Hasil[]> {
+  return ubahJson<Mt2Hasil[]>(fileProyek(ws, projectId, 'hasil'), [], (daftar) => {
+    let h = daftar.find((x) => x.variasi_id === variasiId);
+    if (!h) {
+      h = hasilBaru(variasiId);
+      daftar.push(h);
+    }
+    ubah(h);
+    daftar.sort((a, b) => Number(a.variasi_id.slice(1)) - Number(b.variasi_id.slice(1)));
+  });
+}
+
+/** Results left 'menggabung' after a restart (the queue is in memory) become 'gagal'. */
+export async function tandaiGabungTerhenti(ws: Workspace, deps: Mt2Deps, projectId: string): Promise<void> {
+  const file = fileProyek(ws, projectId, 'hasil');
+  if (!(await fsp.stat(file).then(() => true, () => false))) return;
+  await ubahJson<Mt2Hasil[]>(file, [], (daftar) => {
+    for (const h of daftar) {
+      if (h.status === 'menggabung' && !sedangJalan(deps, projectId, 'gabung', h.variasi_id)) {
+        h.status = 'gagal';
+        h.alasan = 'Terhenti karena server mulai ulang. Gabungkan lagi.';
+      }
+    }
+  });
+}
+async function tandaiGabungSemua(ws: Workspace, deps: Mt2Deps): Promise<void> {
+  try {
+    const root = path.dirname(path.dirname(path.dirname(fileProyek(ws, 'x', 'hasil'))));
+    for (const id of await fsp.readdir(root).catch(() => [] as string[])) {
+      if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)) await tandaiGabungTerhenti(ws, deps, id).catch(() => undefined);
+    }
+  } catch (e) {
+    deps.onError?.(e);
+  }
+}
+
+// ------------------------------------------------------------------ plan
+
+interface Klip {
+  kunci: string;
+  file: string;
+  durasi: number | null;
+  skor: number | null;
+}
+type Rencana = { ok: true; variasi_id: string; klip: Klip[]; musik: Mt2Musik } | { ok: false; variasi_id: string; alasan: string };
+
+const namaAdegan = (kunci: string) => kunci.slice(1).replace(/-/g, '+');
+
+const sortAdegan = (a: Mt2GambarAdegan, b: Mt2GambarAdegan) => urutItem({ variasi_id: a.variasi_id, kunci: a.kunci }, { variasi_id: b.variasi_id, kunci: b.kunci });
+
+/** Which clips (approved only, scene order) make up each variation, or why one is refused. */
+async function susunRencana(ws: Workspace, projectId: string, variasiIds: string[], musik: Mt2Musik): Promise<Rencana[]> {
+  const [adegan, pot, qc] = await Promise.all([bacaAdegan(ws, projectId), bacaPotongan(ws, projectId), bacaQc(ws, projectId)]);
+  const out: Rencana[] = [];
+  for (const v of variasiIds) {
+    const scenes = adegan.filter((a) => a.variasi_id === v).sort(sortAdegan);
+    if (!scenes.length) {
+      out.push({ ok: false, variasi_id: v, alasan: 'Variasi ini belum punya adegan. Buat gambar adegan dulu.' });
+      continue;
+    }
+    const klip: Klip[] = [];
+    const kurang: string[] = [];
+    for (const a of scenes) {
+      const p = pot.find((x) => x.variasi_id === v && x.kunci === a.kunci);
+      const q = qc[sasaranItem(v, a.kunci)];
+      const disetujui = !!p && p.status === 'siap' && !!q && q.versi === p.versi && q.keputusan === 'setuju';
+      const file = klipPath(ws, projectId, v, a.kunci);
+      if (!disetujui || !(await fsp.stat(file).then((s) => s.isFile(), () => false))) kurang.push(namaAdegan(a.kunci));
+      else klip.push({ kunci: a.kunci, file, durasi: p!.durasi, skor: q!.qc?.total ?? null });
+    }
+    if (kurang.length) {
+      out.push({ ok: false, variasi_id: v, alasan: `Adegan ${kurang.join(', ')} belum punya potongan yang disetujui di Cek mutu` });
+      continue;
+    }
+    if (musik.pilihan === 'contoh' && !(await fsp.stat(musikPath(ws, projectId)).then((s) => s.isFile(), () => false))) {
+      out.push({ ok: false, variasi_id: v, alasan: 'Musik dari video contoh belum siap. Tunggu pengambilan musik selesai atau pilih "Tanpa musik".' });
+      continue;
+    }
+    if ((musik.pilihan === 'upload' || musik.pilihan === 'pustaka') && !musik.ref) {
+      out.push({ ok: false, variasi_id: v, alasan: 'Musik pilihan belum dipilih filenya. Pilih musik atau "Tanpa musik".' });
+      continue;
+    }
+    out.push({ ok: true, variasi_id: v, klip, musik });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ FFmpeg
+
+/** ffmpeg arguments: every clip scaled / cropped to 1080x1920 30 fps, joined; the music (or silence) cut to the length. */
+export function argsGabung(o: { klip: string[]; musik: string | null; panjang: number; keluar: string }): string[] {
+  const n = o.klip.length;
+  const L = o.panjang.toFixed(3);
+  const args = ['-hide_banner', '-nostdin', '-v', 'error', '-y'];
+  for (const f of o.klip) args.push('-i', f);
+  if (o.musik) args.push('-i', o.musik);
+  else args.push('-f', 'lavfi', '-t', L, '-i', 'anullsrc=r=44100:cl=stereo');
+  const bagian = o.klip.map((_, i) => `[${i}:v]scale=${LEBAR}:${TINGGI}:force_original_aspect_ratio=increase,crop=${LEBAR}:${TINGGI},setsar=1,fps=${FPS},format=yuv420p[v${i}]`);
+  const gabung = `${o.klip.map((_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0[v]`;
+  const fade = Math.max(0, o.panjang - FADE);
+  const suara = o.musik ? `[${n}:a]aresample=44100,atrim=0:${L},asetpts=PTS-STARTPTS,afade=t=out:st=${fade.toFixed(3)}:d=${FADE},apad=whole_dur=${L}[a]` : `[${n}:a]anull[a]`;
+  args.push('-filter_complex', [...bagian, gabung, suara].join(';'), '-map', '[v]', '-map', '[a]');
+  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-threads', '2', '-r', String(FPS), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-t', L, '-movflags', '+faststart', '-map_metadata', '-1', o.keluar);
+  return args;
+}
+
+const namaBerkas = (variasiId: string) => `Motion Transfer ${variasiId.toUpperCase()}.mp4`;
+const namaAman = (nama: string) => nama.replace(/[^A-Za-z0-9._ -]/g, '_');
+const headerUnduh = (nama: string) => `attachment; filename="${namaAman(nama)}"; filename*=UTF-8''${encodeURIComponent(nama)}`;
+
+// ------------------------------------------------------------------ routes
+
+export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
+  void tandaiGabungSemua(ws, deps);
+  const tampil = (projectId: string) => susunProyekView(ws, projectId, deps.antrean);
+
+  async function gabungkan(projectId: string, r: Extract<Rencana, { ok: true }>, signal: AbortSignal): Promise<void> {
+    const kerja = await folderKerja(deps.tmpDir);
+    try {
+      await ubahHasil(ws, projectId, r.variasi_id, (h) => {
+        h.status = 'menggabung';
+        h.alasan = null;
+      });
+      let panjang = 0;
+      for (const k of r.klip) {
+        const p = await probeFile(k.file);
+        if (!p) throw new ApiError(422, 'PRECONDITION', `Potongan adegan ${namaAdegan(k.kunci)} tidak bisa dibaca`);
+        panjang += p.duration_ms / 1000;
+      }
+      const keluar = path.join(kerja.dir, 'hasil.mp4');
+      const jalankan = (musik: string | null) => runFfmpeg(argsGabung({ klip: r.klip.map((k) => k.file), musik, panjang, keluar }), { cwd: kerja.dir, signal });
+      if (r.musik.pilihan === 'tanpa') await jalankan(null);
+      else if (r.musik.pilihan === 'contoh') await jalankan(musikPath(ws, projectId));
+      else await denganBerkasMedia(ws, r.musik.ref as Mt2Ref, (abs) => jalankan(abs));
+      if (signal.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
+
+      const probe = await probeFile(keluar);
+      if (!probe) throw new ApiError(422, 'PRECONDITION', 'Hasil gabungan tidak bisa dibaca');
+      const nama = namaBerkas(r.variasi_id);
+      const svc = new StorageService(ws);
+      const lama = (await bacaHasil(ws, projectId)).find((h) => h.variasi_id === r.variasi_id)?.ref ?? null;
+      let ref: Mt2Ref;
+      try {
+        if (!lama) throw new Error('baru');
+        const x = await svc.addVersion({ media_id: lama.media_id, sourcePath: keluar, makeCurrent: true, actor: 'user' });
+        ref = { media_id: x.result.media.media_id, version_id: x.result.version.version_id };
+      } catch {
+        const x = await svc.importMedia({ sourcePath: keluar, scope: { kind: 'project', project_id: projectId }, display_name: nama, actor: 'user' });
+        ref = { media_id: x.media.media_id, version_id: x.version.version_id };
+      }
+      const tujuan = hasilPath(ws, projectId, r.variasi_id);
+      await fsp.mkdir(path.dirname(tujuan), { recursive: true });
+      await fsp.copyFile(keluar, `${tujuan}.tmp`);
+      await fsp.rename(`${tujuan}.tmp`, tujuan);
+      const skor = r.klip.map((k) => k.skor).filter((x): x is number => x !== null);
+      await ubahHasil(ws, projectId, r.variasi_id, (h) => {
+        h.status = 'siap';
+        h.durasi = Math.round(probe.duration_ms / 10) / 100;
+        h.skor_rata = skor.length ? Math.round(skor.reduce((a, b) => a + b, 0) / skor.length) : null;
+        h.ref = ref;
+        h.nama_file = nama;
+        h.alasan = null;
+        h.dibuat_at = deps.now();
+      });
+    } catch (e) {
+      const batal = signal.aborted || (e instanceof Mt2MesinError && e.kind === 'batal');
+      const aman = e instanceof ApiError || e instanceof Mt2MesinError ? e.message.slice(0, 300) : 'Penggabungan gagal (FFmpeg atau kesalahan di server)';
+      await ubahHasil(ws, projectId, r.variasi_id, (h) => {
+        h.status = 'gagal';
+        h.alasan = batal ? 'Dibatalkan' : aman;
+      }).catch(() => undefined);
+      if (batal) return;
+      throw e;
+    } finally {
+      await kerja.selesai();
+    }
+  }
+
+  return [
+    {
+      method: 'POST',
+      path: '/api/mt2/proyek/:project_id/gabung',
+      handle: async ({ req, params }) => {
+        const projectId = params.project_id!;
+        const inti = await wajibInti(ws, projectId);
+        await tandaiGabungTerhenti(ws, deps, projectId);
+        const { variasi_ids } = pilihanDariBody(await bodyJson(req));
+        const aktif = (await bacaVariasi(ws, projectId)).filter((v) => v.aktif).map((v) => v.variasi_id);
+        for (const id of variasi_ids ?? []) if (!aktif.includes(id)) throw new ApiError(400, 'BAD_REQUEST', `Variasi ${id.toUpperCase()} tidak aktif`);
+        const dipilih = (variasi_ids ?? aktif).filter((id) => aktif.includes(id));
+        if (!dipilih.length) throw new ApiError(409, 'PRECONDITION', 'Belum ada variasi yang aktif');
+        const rencana = await susunRencana(ws, projectId, dipilih, await bacaMusik(ws, projectId));
+        const ditolak = rencana.filter((r): r is Extract<Rencana, { ok: false }> => !r.ok).map((r) => ({ variasi_id: r.variasi_id, alasan: r.alasan }));
+        for (const d of ditolak) {
+          // A result that is already ready stays as it is; only a missing one shows why it was refused.
+          await ubahHasil(ws, projectId, d.variasi_id, (h) => {
+            if (h.status !== 'siap' && h.status !== 'menggabung') {
+              h.status = 'gagal';
+              h.alasan = d.alasan;
+            }
+          });
+        }
+        const tugas = [];
+        for (const r of rencana) {
+          if (!r.ok || sedangJalan(deps, projectId, 'gabung', r.variasi_id)) continue;
+          await ubahHasil(ws, projectId, r.variasi_id, (h) => {
+            h.status = 'menggabung';
+            h.alasan = null;
+          });
+          tugas.push(
+            deps.antrean.tambah({
+              jenis: 'gabung',
+              jalur: 'lokal',
+              project_id: projectId,
+              brand_id: inti.brand_id,
+              label: `${r.variasi_id.toUpperCase()} · gabung video`,
+              sasaran: r.variasi_id,
+              jalan: (signal) => gabungkan(projectId, r, signal),
+            }),
+          );
+        }
+        if (!tugas.length && ditolak.length) throw new ApiError(409, 'PRECONDITION', ditolak.map((d) => `${d.variasi_id.toUpperCase()}: ${d.alasan}`).join('. '));
+        return { proyek: await tampil(projectId), tugas, ditolak };
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/mt2/proyek/:project_id/hasil/zip',
+      handle: async ({ req: _req, res, params }) => {
+        const projectId = params.project_id!;
+        await wajibInti(ws, projectId);
+        const siap = (await bacaHasil(ws, projectId)).filter((h) => h.status === 'siap');
+        const berkas: { nama: string; file: string }[] = [];
+        for (const h of siap) {
+          const file = hasilPath(ws, projectId, h.variasi_id);
+          if (await fsp.stat(file).then((s) => s.isFile(), () => false)) berkas.push({ nama: h.nama_file ?? namaBerkas(h.variasi_id), file });
+        }
+        if (!berkas.length) throw new ApiError(404, 'NOT_FOUND', 'Belum ada hasil video yang siap diunduh');
+        const zip = await siapkanZip(berkas);
+        res.writeHead(200, {
+          'Content-Type': 'application/zip',
+          'Content-Length': zip.ukuran,
+          'Content-Disposition': headerUnduh(`Motion Transfer ${projectId}.zip`),
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        await pipeline(zip.alir(), res).catch(() => undefined);
+        return undefined;
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/mt2/proyek/:project_id/hasil/:variasi_id/unduh',
+      handle: async ({ req, res, params }) => {
+        const projectId = params.project_id!;
+        await wajibInti(ws, projectId);
+        const file = hasilPath(ws, projectId, params.variasi_id!);
+        const h = (await bacaHasil(ws, projectId)).find((x) => x.variasi_id === params.variasi_id);
+        const st = await fsp.stat(file).catch(() => null);
+        if (!h || h.status !== 'siap' || !st?.isFile()) throw new ApiError(404, 'NOT_FOUND', 'Hasil video ini belum siap');
+        await sendBytes(req, res, {
+          size: st.size,
+          mime: 'video/mp4',
+          open: async (r) => createReadStream(file, r ? { start: r.start, end: r.end } : {}),
+          headers: { 'Content-Disposition': headerUnduh(h.nama_file ?? namaBerkas(h.variasi_id)) },
+        });
+        return undefined;
+      },
+    },
+  ];
+};

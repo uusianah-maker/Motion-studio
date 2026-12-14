@@ -27,6 +27,7 @@ import { cutRoutes } from './cuts.js';
 import { createEngine } from './engine.js';
 import { createVideoAi } from './ai/videoAi.js';
 import { createOutfit } from './outfit.js';
+import { createMt2 } from './mt2/index.js';
 import { reviewRoutes } from './review.js';
 import { parseRoleLists, roleResolver, teamRoleResolver } from './roles.js';
 import { type TeamStore, envMembers, openTeamStore, teamRoutes } from './team.js';
@@ -140,6 +141,8 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
 `) });
   const outfit = createOutfit(ws, { engine, imageAi, stateDir, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] ganti outfit: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
   outfitSettled = outfit.onSettled;
+  // Motion Transfer v2 (docs/motion-transfer-v2/DESAIN-TEKNIS.md): own key slots, queue (max 2 AI calls), cost confirmation.
+  const mt2 = await createMt2(ws, { stateDir, tmpDir: renderTmp, secretKeyEnv: env.MOTION_SECRET_KEY, imageAi, aiStore, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] motion transfer v2: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
   void engine.sweepOrphans().catch((e: unknown) => process.stderr.write(`[server] mesin (job yatim): ${String(e)}\n`));
   const app = createApp({
     ws,
@@ -147,7 +150,7 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
     ...(publicUrl && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(publicUrl) ? { publicOrigin: publicUrl } : {}),
     ...(existsSync(path.join(webDir, 'index.html')) ? { staticDir: webDir } : {}),
     ...(devOrigin ? { allowedOrigins: [devOrigin] } : {}),
-    routes: [...apiRoutes({ tmpDir: uploadTmp }, createStreamSigner(), jobs, proxies), ...copilot.routes, ...aiRoutes(ws, aiStore, ledger, fetch, { devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', imageAi }), ...imageAiRoutes(imageAi, fetch, { devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1' }), ...transcribeRoutes(ws, { router: aiRouter, copilot, tmpRoot: renderTmp }), ...cutRoutes(ws, { copilot }), ...reviewRoutes(ws), ...backupRoutes(ws), ...engine.routes, ...outfit.routes, ...videoAi.routes, ...(team ? teamRoutes(ws, team, { onRemoved: (email) => auth?.revokeEmail(email) }) : [])],
+    routes: [...apiRoutes({ tmpDir: uploadTmp }, createStreamSigner(), jobs, proxies), ...copilot.routes, ...aiRoutes(ws, aiStore, ledger, fetch, { devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', imageAi }), ...imageAiRoutes(imageAi, fetch, { devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1' }), ...transcribeRoutes(ws, { router: aiRouter, copilot, tmpRoot: renderTmp }), ...cutRoutes(ws, { copilot }), ...reviewRoutes(ws), ...backupRoutes(ws), ...engine.routes, ...outfit.routes, ...videoAi.routes, ...mt2.routes, ...(team ? teamRoutes(ws, team, { onRemoved: (email) => auth?.revokeEmail(email) }) : [])],
     roleOf: team ? teamRoleResolver(team.roleOf) : roleResolver(roleLists),
     onError: (e) => process.stderr.write(`[server] ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`),
   });
@@ -172,6 +175,7 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
   } catch (e) {
     scheduler?.stop();
     await outfit.stop();
+    await mt2.stop();
     await engine.stopAll();
     await jobs.stopAll();
     throw e;
@@ -198,12 +202,14 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
     auth: auth ?? null,
     team,
     copilot,
+    mt2,
     ai: { store: aiStore, router: aiRouter, ledger },
     stateDir,
     async stop() {
       scheduler?.stop();
       await outfit.stop();
-    await engine.stopAll();
+      await mt2.stop();
+      await engine.stopAll();
       await jobs.stopAll();
       await app.close();
     },

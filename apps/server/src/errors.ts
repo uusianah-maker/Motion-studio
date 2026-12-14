@@ -32,6 +32,8 @@ export type HttpErrorCode =
   | 'DRIVE_UNREACHABLE'
   | 'DRIVE_FAILED'
   | 'DRIVE_LIMIT'
+  // Motion Transfer v2: a route registered before its team built it.
+  | 'NOT_IMPLEMENTED'
   | 'INTERNAL';
 
 /** Typed API error: `{ error: { code, message } }` with a fitting HTTP status. */
