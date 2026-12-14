@@ -14,6 +14,7 @@ import {
   MT2_NILAI_QC,
   SUDUT_MUKA,
   kunciAdegan,
+  potonganUsang,
 } from '../../../../packages/core/dist/storage/mt2.js';
 import type {
   ArahBadan,
@@ -396,7 +397,10 @@ export function createDemoMt2(): Mt2Api {
   const lingkupGerak = (p: Proj, pil: { variasi_ids?: string[] | undefined; item?: { variasi_id: string; kunci: string }[] | undefined }): string[] => {
     if (pil.item) return pil.item.map((i) => `${i.variasi_id}/${i.kunci}`);
     const ids = pil.variasi_ids ?? aktifV(p).map((v) => v.variasi_id);
-    return p.adegan.filter((a) => ids.includes(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap').filter((a) => !['siap', 'antre', 'membuat'].includes(p.potongan.find((x) => x.variasi_id === a.variasi_id && x.kunci === a.kunci)?.status ?? '')).map((a) => `${a.variasi_id}/${a.kunci}`);
+    return p.adegan.filter((a) => ids.includes(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap').filter((a) => {
+      const x = p.potongan.find((q) => q.variasi_id === a.variasi_id && q.kunci === a.kunci);
+      return !['siap', 'antre', 'membuat'].includes(x?.status ?? '') || (!!x && potonganUsang(x, a));
+    }).map((a) => `${a.variasi_id}/${a.kunci}`);
   };
   const adeganDari = (p: Proj, vid: string, kunci: string): Mt2GambarAdegan => {
     let a = p.adegan.find((x) => x.variasi_id === vid && x.kunci === kunci);
@@ -837,7 +841,7 @@ export function createDemoMt2(): Mt2Api {
           mulai: () => void (x.status = 'membuat'),
           selesai: () => {
             const sc = sceneNow.find((q) => kunciAdegan(q.id) === kunci);
-            Object.assign(x, { status: 'siap', sumber: 'mesin', model: 'omni-1.2', versi: sebelum.versi + 1, durasi: sc?.durasi ?? 3, qc: nilaiQc(vid, kunci + x.versi, false), keputusan: 'belum', diubah_at: now() });
+            Object.assign(x, { status: 'siap', sumber: 'mesin', model: 'omni-1.2', versi: sebelum.versi + 1, adegan_versi: p.adegan.find((q) => q.variasi_id === vid && q.kunci === kunci)?.gambar.versi ?? null, durasi: sc?.durasi ?? 3, qc: nilaiQc(vid, kunci + x.versi, false), keputusan: 'belum', diubah_at: now() });
           },
           batal: () => void Object.assign(x, sebelum, { status: sebelum.status === 'siap' ? 'siap' : 'batal' }),
         });

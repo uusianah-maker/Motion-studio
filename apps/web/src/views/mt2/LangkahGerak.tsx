@@ -1,6 +1,6 @@
 import { DaftarTugas, Kaki, PerkiraanBox } from './pieces';
 import type { Mt2Ctx } from './konteks';
-import { nomorVariasi, ringkasGerak } from './helpers';
+import { nomorVariasi, potonganUsang, ringkasGerak } from './helpers';
 
 const WARNA_KLIP: Record<string, string> = { siap: 'siap', membuat: 'membuat', antre: 'antre', gagal: 'gagal', batal: 'gagal', kosong: 'antre' };
 const TANDA_KLIP: Record<string, string> = { siap: '✓', membuat: '⏳', antre: '…', gagal: '✕', batal: '■', kosong: '…' };
@@ -14,12 +14,18 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const r = ringkasGerak(proyek.potongan, ids);
   const setuju = proyek.adegan.filter((a) => ids.includes(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap').length;
   const tugas = proyek.tugas.filter((t) => t.jenis === 'gerak');
-  const kunci = `${setuju}:${r.siap}:${r.membuat}:${r.antre}:${r.gagal}`;
+  const usang = proyek.potongan.filter((p) => ids.includes(p.variasi_id) && potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
+  const kunci = `${setuju}:${r.siap}:${r.membuat}:${r.antre}:${r.gagal}:${usang.length}`;
   const order = (k: string): number => Number(/\d+/.exec(k)?.[0] ?? 0);
   return (
     <>
       <h2>6. Gerakkan</h2>
       <p className="lead">Omni Flash 1.2 menggerakkan tiap gambar mengikuti gerakan adegan di video contoh.</p>
+      {usang.length > 0 && (
+        <div className="notice warn" role="status">
+          Gambar adegan {usang.map((p) => `${nomorVariasi(p.variasi_id)}/${p.kunci}`).join(', ')} dibuat ulang sesudah potongannya jadi, jadi potongan itu masih menggerakkan gambar lama. Setujui gambar barunya di langkah 5 lalu gerakkan lagi di sini.
+        </div>
+      )}
       {setuju === 0 && r.total === 0 ? (
         <div className="notice info">
           Belum ada gambar adegan yang disetujui. Setujui gambarnya dulu di langkah 5.{' '}

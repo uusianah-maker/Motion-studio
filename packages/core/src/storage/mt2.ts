@@ -254,6 +254,8 @@ export interface Mt2Lokasi {
   /** "⭐ Tersimpan brand": the team marked it as a favourite of the brand. */
   favorit: boolean;
   created_at: number;
+  /** True only while the very first picture of a new entry is still being made: a cancel then removes the entry (back to how it was). */
+  baru?: boolean;
 }
 export interface Mt2PustakaLokasi {
   schema: 'mt2-lokasi/1';
@@ -368,7 +370,13 @@ export interface Mt2Potongan {
   qc: Mt2Qc | null;
   keputusan: Mt2Keputusan;
   diubah_at: number | null;
+  /** Version of the scene picture this clip was made from; lets the screen tell when the picture was redone afterwards. Missing on older clips. */
+  adegan_versi?: number | null;
 }
+
+/** True when the scene picture was redone after this clip was made (the clip still moves the OLD picture). Older clips without a recorded version are never called out of date. */
+export const potonganUsang = (p: Pick<Mt2Potongan, 'status' | 'adegan_versi'>, a: Pick<Mt2GambarAdegan, 'gambar'> | undefined): boolean =>
+  p.status === 'siap' && typeof p.adegan_versi === 'number' && !!a && a.gambar.versi !== p.adegan_versi;
 
 /** Step 8: one joined 9:16 video per active variation. */
 export interface Mt2Hasil {
@@ -383,6 +391,16 @@ export interface Mt2Hasil {
   dibuat_at: number | null;
   /** Version of each clip (by scene key) this video was joined from; lets the screen tell when it is out of date. Missing on older results. */
   klip_versi?: Record<string, number> | null;
+}
+
+/**
+ * True when a ready result was joined from older clips than the ones approved now (a clip was redone or
+ * replaced by hand after joining). Results made before versions were recorded are never called out of date.
+ */
+export function hasilUsang(h: Pick<Mt2Hasil, 'status' | 'klip_versi'> | undefined, potongan: Pick<Mt2Potongan, 'variasi_id' | 'kunci' | 'status' | 'keputusan' | 'versi'>[], variasiId: string): boolean {
+  if (!h || h.status !== 'siap' || !h.klip_versi) return false;
+  const dipakai = h.klip_versi;
+  return potongan.some((p) => p.variasi_id === variasiId && p.status === 'siap' && p.keputusan === 'setuju' && dipakai[p.kunci] !== p.versi);
 }
 
 export const MT2_LANGKAH = ['video', 'karakter', 'lokasi', 'produk', 'adegan', 'gerak', 'qc', 'gabung'] as const;

@@ -57,17 +57,36 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       fn(p);
     });
 
-  /** An item left antre/membuat with no running task (restart / cancel): old picture stays 'siap', else 'gagal'. */
-  const pulihkanMacet = (p: Mt2PustakaLokasi): boolean => {
+  /**
+   * An item left antre/membuat with no running task (restart / cancel).
+   * Cancelled by the team (`dibatalkan`) is not a failure: back to how it was (old picture stays, a brand-new entry disappears, no error text).
+   * After a restart: old picture stays 'siap', else 'gagal'.
+   */
+  const pulihkanMacet = (p: Mt2PustakaLokasi, dibatalkan = false): boolean => {
     let ubah = false;
-    for (const l of p.lokasi) {
+    for (const l of [...p.lokasi]) {
       const g = l.gambar;
       if ((g.status === 'antre' || g.status === 'membuat') && !deps.antrean.sedangDibuat(sasaranOf(l.lokasi_id))) {
+        ubah = true;
+        if (dibatalkan) {
+          if (g.versi > 0) {
+            g.status = 'siap';
+            g.alasan = null;
+          } else if (l.baru) {
+            p.lokasi.splice(p.lokasi.indexOf(l), 1);
+          } else {
+            g.status = 'kosong';
+            g.alasan = null;
+          }
+          delete l.baru;
+          continue;
+        }
         g.status = g.versi > 0 ? 'siap' : 'gagal';
         g.alasan = g.versi > 0 ? 'Pembuatan ulang terhenti (dibatalkan atau server mulai ulang); gambar lama dipakai' : 'Pembuatan terhenti (dibatalkan atau server mulai ulang)';
-        ubah = true;
+        delete l.baru;
       }
     }
+    if (ubah) p.revision += 1;
     return ubah;
   };
 
@@ -142,16 +161,32 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
   }
 
   const kerjakan = (brandId: string, lokasiId: string, mesin: Mt2MesinGambar, harga: number | null) => async (signal: AbortSignal) => {
-    const tulis = (fn: (g: Mt2Gambar) => void) =>
+    const tulis = (fn: (g: Mt2Gambar, l: Mt2Lokasi, p: Mt2PustakaLokasi) => void) =>
       ubahP(brandId, (p) => {
         const l = p.lokasi.find((x) => x.lokasi_id === lokasiId);
         if (!l) throw new ApiError(404, 'NOT_FOUND', 'Lokasi sudah dihapus');
-        fn(l.gambar);
+        fn(l.gambar, l, p);
       });
-    const pulih = (alasan: string) =>
-      tulis((g) => {
+    const pulih = (alasan: string, dibatalkan = false) =>
+      tulis((g, l, p) => {
+        if (dibatalkan) {
+          // Batalkan oleh tim bukan kegagalan: gambar lama tetap, entri yang baru dibuat hilang lagi, tanpa pesan gagal.
+          if (g.versi > 0) {
+            g.status = 'siap';
+            g.alasan = null;
+          } else if (l.baru) {
+            p.lokasi.splice(p.lokasi.indexOf(l), 1);
+            p.revision += 1;
+          } else {
+            g.status = 'kosong';
+            g.alasan = null;
+          }
+          delete l.baru;
+          return;
+        }
         g.status = g.versi > 0 ? 'siap' : 'gagal';
         g.alasan = g.versi > 0 ? `Buat ulang gagal: ${alasan}` : alasan;
+        delete l.baru;
       }).catch(() => undefined);
     try {
       let prompt = '';
@@ -175,7 +210,7 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       }
       await simpanBerkas(gambarLokasiPath(ws, brandId, lokasiId), hasil.bytes);
       await deps.biaya.catat({ jenis: 'lokasi', project_id: null, brand_id: brandId, mesin, model: hasil.model, ok: true, biaya: harga });
-      await tulis((g) => {
+      await tulis((g, l) => {
         g.status = 'siap';
         g.sumber = 'mesin';
         g.mesin = mesin;
@@ -183,10 +218,11 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         g.versi += 1;
         g.alasan = null;
         g.diubah_at = now();
+        delete l.baru;
       });
     } catch (e) {
       const batal = signal.aborted || (e instanceof Mt2MesinError && e.kind === 'batal');
-      await pulih(batal ? 'Dibatalkan' : e instanceof ApiError || e instanceof Mt2MesinError ? e.message : 'Gagal karena kesalahan di server');
+      await pulih(batal ? 'Dibatalkan' : e instanceof ApiError || e instanceof Mt2MesinError ? e.message : 'Gagal karena kesalahan di server', batal);
       throw e;
     }
   };
@@ -228,12 +264,12 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
               const t = now();
               for (const id of r.preset) {
                 const pr = MT2_LOKASI_PRESET.find((x) => x.preset_id === id)!;
-                const l: Mt2Lokasi = { lokasi_id: baruId('l', t), nama: pr.nama, jenis: pr.jenis, asal: 'preset', preset_id: pr.preset_id, prompt: pr.prompt, gambar: { ...MT2_GAMBAR_KOSONG }, favorit: false, created_at: t };
+                const l: Mt2Lokasi = { lokasi_id: baruId('l', t), nama: pr.nama, jenis: pr.jenis, asal: 'preset', preset_id: pr.preset_id, prompt: pr.prompt, gambar: { ...MT2_GAMBAR_KOSONG }, favorit: false, created_at: t, baru: true };
                 p.lokasi.push(l);
                 antre(l);
               }
               for (const x of r.teks) {
-                const l: Mt2Lokasi = { lokasi_id: baruId('l', t), nama: x.nama, jenis: x.jenis, asal: 'teks', preset_id: null, prompt: promptDariTeks(x.jenis, x.teks), gambar: { ...MT2_GAMBAR_KOSONG }, favorit: false, created_at: t };
+                const l: Mt2Lokasi = { lokasi_id: baruId('l', t), nama: x.nama, jenis: x.jenis, asal: 'teks', preset_id: null, prompt: promptDariTeks(x.jenis, x.teks), gambar: { ...MT2_GAMBAR_KOSONG }, favorit: false, created_at: t, baru: true };
                 p.lokasi.push(l);
                 antre(l);
               }
@@ -253,6 +289,8 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         onlyKeys(await readJsonBody(req), []);
         await muat(brandId);
         const dibatalkan = deps.antrean.batalSemua({ brand_id: brandId, jenis: 'lokasi' });
+        // Yang masih antre tidak pernah jalan: kembalikan sekarang sebagai dibatalkan (bukan "terhenti"/gagal).
+        await ubahP(brandId, (p) => void pulihkanMacet(p, true));
         return { pustaka: await muat(brandId), dibatalkan };
       },
     },

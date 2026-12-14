@@ -58,16 +58,20 @@ function ubahHasil(ws: Workspace, projectId: string, variasiId: string, ubah: (h
 /**
  * A join that did not finish (cancelled / failed / server restarted) goes back to what it was: an older
  * result that was already made (file still on disk) stays 'siap' and downloadable. Only a first-time
- * result becomes 'gagal'.
+ * result becomes 'gagal' (cancel: back to 'belum').
  */
-async function kembaliSemulaHasil(ws: Workspace, projectId: string, h: Mt2Hasil, hasil: 'batal' | 'gagal', alasan: string): Promise<void> {
+export async function kembaliSemulaHasil(ws: Workspace, projectId: string, h: Mt2Hasil, hasil: 'batal' | 'gagal', alasan: string): Promise<void> {
   const lama = !!h.ref && h.dibuat_at !== null && (await fsp.stat(hasilPath(ws, projectId, h.variasi_id)).then((s) => s.isFile(), () => false));
   if (lama) {
     h.status = 'siap';
     h.alasan = hasil === 'batal' ? null : `Gabung ulang gagal, hasil lama masih dipakai. ${alasan}`.slice(0, 300);
+  } else if (hasil === 'batal') {
+    // Batalkan oleh tim bukan kegagalan: kembali seperti semula (belum digabung), tanpa pesan gagal.
+    h.status = 'belum';
+    h.alasan = null;
   } else {
     h.status = 'gagal';
-    h.alasan = hasil === 'batal' ? 'Dibatalkan' : alasan;
+    h.alasan = alasan;
   }
 }
 

@@ -4,7 +4,7 @@ import { MEDIA_AREAS, isStorageError, readEngineStatus, readTransferView } from 
 import type { Workspace } from '../core.js';
 import { loadRegistryRO } from '../../../../packages/core/dist/storage/registry.js';
 import { ApiError, toApiError } from '../errors.js';
-import { MT2_LANGKAH, type Mt2Antrean, type Mt2Ref, type Mt2Langkah, type Mt2Potongan, type Mt2ProyekInti, type Mt2ProyekRingkas, type Mt2ProyekView, type Mt2StatusLangkah, type Mt2Tugas, kunciAdegan } from './kontrak.js';
+import { MT2_LANGKAH, type Mt2Antrean, type Mt2Ref, type Mt2Langkah, type Mt2Potongan, type Mt2ProyekInti, type Mt2ProyekRingkas, type Mt2ProyekView, type Mt2StatusLangkah, type Mt2Tugas, hasilUsang, kunciAdegan, potonganUsang } from './kontrak.js';
 import { bacaAdegan, bacaHasil, bacaInti, bacaKarakter, bacaMusik, bacaPotongan, bacaProduk, bacaQc, bacaVariasi, dirProyek, sasaranItem } from './simpan.js';
 
 /**
@@ -108,10 +108,21 @@ export function hitungLangkah(
 
   // 6 Gerakkan … 8 Gabung (other team's data; read only)
   const pot = v.potongan.filter((p) => ids.has(p.variasi_id));
-  out.gerak = jalan(v.tugas, 'gerak') ? 'berjalan' : !pot.length ? 'belum' : pot.some((p) => p.status === 'gagal') ? 'gagal' : pot.every((p) => p.status === 'siap') && pot.length >= adegan.length ? 'selesai' : 'perlu_dicek';
-  out.qc = jalan(v.tugas, 'qc') ? 'berjalan' : !pot.some((p) => p.qc) ? 'belum' : pot.every((p) => p.keputusan === 'setuju') ? 'selesai' : 'perlu_dicek';
-  const hasil = v.hasil.filter((h) => ids.has(h.variasi_id));
-  out.gabung = jalan(v.tugas, 'gabung') ? 'berjalan' : !hasil.length ? 'belum' : hasil.some((h) => h.status === 'gagal') ? 'gagal' : hasil.length >= aktif.length && hasil.every((h) => h.status === 'siap') ? 'selesai' : 'perlu_dicek';
+  // A clip made from a scene picture that was redone afterwards still moves the OLD picture: steps 6–8 are not "selesai" until it is made again.
+  const klipUsang = pot.some((p) => potonganUsang(p, v.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
+  out.gerak = jalan(v.tugas, 'gerak') ? 'berjalan' : !pot.length ? 'belum' : pot.some((p) => p.status === 'gagal') ? 'gagal' : pot.every((p) => p.status === 'siap') && pot.length >= adegan.length && !klipUsang ? 'selesai' : 'perlu_dicek';
+  out.qc = jalan(v.tugas, 'qc') ? 'berjalan' : !pot.some((p) => p.qc) ? 'belum' : pot.every((p) => p.keputusan === 'setuju') && !klipUsang ? 'selesai' : 'perlu_dicek';
+  const hasil = v.hasil.filter((h) => ids.has(h.variasi_id) && h.status !== 'belum');
+  const hasilBasi = hasil.some((h) => hasilUsang(h, pot, h.variasi_id));
+  out.gabung = jalan(v.tugas, 'gabung')
+    ? 'berjalan'
+    : !hasil.length
+      ? 'belum'
+      : hasil.some((h) => h.status === 'gagal')
+        ? 'gagal'
+        : hasil.length >= aktif.length && hasil.every((h) => h.status === 'siap') && !hasilBasi && !klipUsang
+          ? 'selesai'
+          : 'perlu_dicek';
   return out;
 }
 

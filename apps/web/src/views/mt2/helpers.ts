@@ -3,7 +3,7 @@
  * Everything the owner reads is everyday Indonesian.
  */
 import { MT2_DURASI_MAX, MT2_DURASI_MIN, MT2_MAKS_VARIASI, MT2_LANGKAH, warnaSkor } from '../../../../../packages/core/dist/storage/mt2.js';
-import type { JenisLokasi, Mt2GambarAdegan, Mt2Hasil, Mt2Langkah, Mt2Lokasi, Mt2MesinStatus, Mt2Perkiraan, Mt2Potongan, Mt2StatusLangkah, Mt2Tugas, Mt2Variasi, Mt2VariasiInput } from '../../mt2Api';
+import type { JenisLokasi, Mt2GambarAdegan, Mt2Langkah, Mt2Lokasi, Mt2MesinStatus, Mt2Perkiraan, Mt2Potongan, Mt2StatusLangkah, Mt2Tugas, Mt2Variasi, Mt2VariasiInput } from '../../mt2Api';
 
 export { warnaSkor, MT2_MAKS_VARIASI, MT2_LANGKAH };
 
@@ -208,15 +208,7 @@ export function skorRataVariasi(potongan: Mt2Potongan[], variasiId: string): num
   return s.length ? Math.round(s.reduce((a, b) => a + b, 0) / s.length) : null;
 }
 
-/**
- * True when a ready result was joined from older clips than the ones approved now (a clip was redone or
- * replaced by hand after joining). Results made before versions were recorded are never called out of date.
- */
-export function hasilUsang(h: Pick<Mt2Hasil, 'status' | 'klip_versi'> | undefined, potongan: Mt2Potongan[], variasiId: string): boolean {
-  if (!h || h.status !== 'siap' || !h.klip_versi) return false;
-  const dipakai = h.klip_versi;
-  return potongan.some((p) => p.variasi_id === variasiId && p.status === 'siap' && p.keputusan === 'setuju' && dipakai[p.kunci] !== p.versi);
-}
+export { hasilUsang, potonganUsang } from '../../../../../packages/core/dist/storage/mt2.js';
 
 export const KEPUTUSAN_TEKS: Record<string, string> = { belum: 'belum diputuskan', setuju: '✓ disetujui', ulang: '↻ diminta ulang', ganti: '✎ diganti manual' };
 

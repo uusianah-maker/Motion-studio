@@ -16,6 +16,7 @@ import {
   type Mt2Tugas,
   Mt2MesinError,
   VARIASI_ID_RE,
+  potonganUsang,
 } from './kontrak.js';
 import { antreQc } from './qc.js';
 import {
@@ -215,6 +216,7 @@ async function pilihItem(ws: Workspace, deps: Mt2Deps, projectId: string, piliha
     hasil = hasil.filter((a) => {
       const p = potongan.find((x) => x.variasi_id === a.variasi_id && x.kunci === a.kunci);
       if (!p || p.status !== 'siap') return true;
+      if (potonganUsang(p, a)) return true; // the scene picture was redone after this clip was made
       const q = qc[sasaranItem(a.variasi_id, a.kunci)];
       return q?.versi === p.versi && q.keputusan === 'ulang'; // the team asked to redo it
     });
@@ -282,6 +284,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         p.diubah_at = deps.now();
       });
       const gambarFile = gambarAdeganPath(ws, projectId, it.variasi_id, it.kunci);
+      const versiGambar = (await bacaAdegan(ws, projectId)).find((x) => x.variasi_id === it.variasi_id && x.kunci === it.kunci)?.gambar.versi ?? null;
       const bytes = await fsp.readFile(gambarFile).catch(() => null);
       const mime = bytes ? mimeGambar(bytes) : null;
       if (!bytes || !mime) throw new ApiError(409, 'PRECONDITION', 'Gambar adegan tidak ditemukan');
@@ -318,6 +321,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         p.sumber = 'mesin';
         p.model = out.model;
         p.versi += 1;
+        p.adegan_versi = versiGambar;
         p.durasi = probe ? Math.round(probe.duration_ms / 10) / 100 : null;
         p.alasan = null;
         p.qc = null;
@@ -440,6 +444,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
             p.sumber = 'manual';
             p.model = null;
             p.versi += 1;
+            p.adegan_versi = a.gambar.versi;
             p.durasi = probe ? Math.round(probe.duration_ms / 10) / 100 : null;
             p.alasan = null;
             p.qc = null;

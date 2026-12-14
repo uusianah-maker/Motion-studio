@@ -170,13 +170,41 @@ describe('MT2 pustaka lokasi', () => {
     expect(r.dibatalkan).toBe(4);
     await t.diam();
     const p = await pustaka(t);
-    expect(p.lokasi).toHaveLength(4);
-    expect(p.lokasi.every((l) => l.gambar.status === 'gagal' && /batal/i.test(l.gambar.alasan ?? ''))).toBe(true);
+    // Batalkan bukan kegagalan: entri yang baru dibuat hilang lagi dari pustaka, tanpa pesan gagal.
+    expect(p.lokasi).toHaveLength(0);
     expect(mulai).toBe(2);
     expect((await fsp.readFile(path.join(t.stateDir, 'mt2-pakai.jsonl'), 'utf8').catch(() => '')).trim()).toBe('');
-    // a failed entry can be made again (ulang_ids)
-    const lagi = await t.panggil<{ perkiraan: Mt2Perkiraan }>('POST', `${B}/perkiraan`, { ulang_ids: [p.lokasi[0]!.lokasi_id] });
+    // the same places can be chosen again straight away (nothing is left behind or counted against the library)
+    const lagi = await t.panggil<{ perkiraan: Mt2Perkiraan }>('POST', `${B}/perkiraan`, { preset_ids: ['kafe'] });
     expect(lagi.perkiraan.jumlah).toBe(1);
+  });
+
+  it('cancel of a redo keeps the old picture and writes no failure text; cancel of a retry on an empty entry leaves it empty', async () => {
+    let mulai = 0;
+    let panggilan = 0;
+    const t = await siapkanMt2({
+      mesin: mesinPalsu({
+        buatGambar: (i) => {
+          panggilan++;
+          if (panggilan === 1) return Promise.resolve({ bytes: polosPng(1, 2, 3), mime: 'image/png', model: 'gpt-image-1' });
+          return new Promise((_res, rej) => {
+            mulai++;
+            i.signal?.addEventListener('abort', () => rej(new Mt2MesinError('Dibatalkan', 'batal')));
+          });
+        },
+      }),
+    });
+    await setuju(t, { preset_ids: ['kafe'] });
+    await t.diam();
+    const id = (await pustaka(t)).lokasi[0]!.lokasi_id;
+    expect((await pustaka(t)).lokasi[0]!.gambar).toMatchObject({ status: 'siap', versi: 1 });
+    await setuju(t, { ulang_ids: [id] });
+    for (let i = 0; i < 100 && mulai < 1; i++) await new Promise((r) => setTimeout(r, 20));
+    await t.panggil('POST', `${B}/batal`, {});
+    await t.diam();
+    const l = (await pustaka(t)).lokasi[0]!;
+    expect(l.gambar).toMatchObject({ status: 'siap', versi: 1, alasan: null });
+    expect(l.baru).toBeUndefined();
   });
 
   it('daily cap refuses the approval (402); an engine failure marks the entry "gagal" with the reason', async () => {
