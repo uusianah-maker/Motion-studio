@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DaftarTugas, Kaki, VideoBlob, simpanBerkas } from './pieces';
 import type { Mt2Ctx } from './konteks';
-import { detik, nomorVariasi, skorRataVariasi } from './helpers';
+import { detik, hasilUsang, nomorVariasi, skorRataVariasi } from './helpers';
 
 const MUSIK_TEKS = { contoh: 'musik dari video contoh', upload: 'musik unggahan sendiri', pustaka: 'musik dari pustaka brand', tanpa: 'tanpa musik' } as const;
 
@@ -15,6 +15,10 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
   const hasilDari = (id: string) => proyek.hasil.find((h) => h.variasi_id === id);
   const h = hasilDari(vid);
   const jadi = aktif.filter((v) => hasilDari(v.variasi_id)?.status === 'siap');
+  const usang = (id: string) => hasilUsang(hasilDari(id), proyek.potongan, id);
+  // Needs joining: no result yet, or the result was made from older clips.
+  const perluGabung = aktif.filter((v) => hasilDari(v.variasi_id)?.status !== 'siap' || usang(v.variasi_id));
+  const usangIni = usang(vid);
   const klip = proyek.potongan.filter((p) => p.variasi_id === vid).sort((a, b) => Number(/\d+/.exec(a.kunci)?.[0] ?? 0) - Number(/\d+/.exec(b.kunci)?.[0] ?? 0));
   const setuju = klip.filter((p) => p.keputusan === 'setuju').length;
   const tugas = proyek.tugas.filter((t) => t.jenis === 'gabung');
@@ -45,12 +49,12 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
         <>
           {!readOnly && (
             <div className="row wrap mt2Gap">
-              <button className="btn primary" disabled={busy || aktif.length === jadi.length} onClick={() => gabung()}>
-                Gabung semua variasi ({aktif.length - jadi.length} belum)
+              <button className="btn primary" disabled={busy || perluGabung.length === 0} onClick={() => gabung(perluGabung.map((v) => v.variasi_id))}>
+                Gabung semua variasi ({perluGabung.length} belum)
               </button>
-              {vid && h?.status !== 'siap' && (
+              {vid && (h?.status !== 'siap' || usangIni) && (
                 <button className="btn small" disabled={busy} onClick={() => gabung([vid])}>
-                  Gabung {nomorVariasi(vid)} saja
+                  {usangIni ? `Gabung ulang ${nomorVariasi(vid)}` : `Gabung ${nomorVariasi(vid)} saja`}
                 </button>
               )}
               <span className="mt2Meta">Menggabung gratis, dikerjakan di PC ini.</span>
@@ -70,7 +74,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                   {aktif.map((v) => (
                     <option key={v.variasi_id} value={v.variasi_id}>
                       {nomorVariasi(v.variasi_id)} · {ctx.karakter.find((k) => k.karakter_id === v.karakter_id)?.nama ?? v.karakter_id} · {[v.atasan_id, v.bawahan_id, v.lain_id].filter(Boolean).map((id) => proyek.produk.find((p) => p.produk_id === id)?.nama ?? id).join(' + ')} · {ctx.pustaka?.lokasi.find((l) => l.lokasi_id === v.lokasi_id)?.nama ?? v.lokasi_id}
-                      {hasilDari(v.variasi_id)?.status === 'siap' ? ' ✓' : ''}
+                      {hasilDari(v.variasi_id)?.status === 'siap' ? (usang(v.variasi_id) ? ' ⚠ perlu digabung ulang' : ' ✓') : ''}
                     </option>
                   ))}
                 </select>
@@ -91,7 +95,9 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                 {skor !== null ? `skor rata-rata ${skor} · ` : ''}
                 {MUSIK_TEKS[proyek.musik.pilihan]}
               </p>
+              {usangIni && <p className="mt2Meta mt2Warn">Potongan sudah diganti sesudah video ini digabung, jadi video ini masih berisi potongan lama. Tekan &quot;Gabung ulang {nomorVariasi(vid)}&quot;.</p>}
               {h?.status === 'gagal' && <p className="mt2Meta mt2Warn">{h.alasan ?? 'Gagal menggabung.'}</p>}
+              {h?.status === 'siap' && h.alasan && <p className="mt2Meta mt2Warn">{h.alasan}</p>}
               <div className="row wrap" style={{ marginTop: 16 }}>
                 <button className="btn primary" disabled={busy || h?.status !== 'siap'} onClick={unduh}>
                   ⬇ Unduh variasi ini

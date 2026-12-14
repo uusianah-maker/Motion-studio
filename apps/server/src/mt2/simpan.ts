@@ -107,8 +107,14 @@ export async function pemakaianBrand(ws: Workspace, brandId: string): Promise<{ 
     if (!PID_RE.test(id)) continue;
     const inti = await bacaInti(ws, id).catch(() => null);
     if (!inti || inti.brand_id !== brandId) continue;
-    if (inti.karakter_id) karakter.set(inti.karakter_id, (karakter.get(inti.karakter_id) ?? 0) + 1);
-    for (const l of new Set(inti.lokasi_ids)) lokasi.set(l, (lokasi.get(l) ?? 0) + 1);
+    // What the project itself names, plus what its active variations really use (they can differ after
+    // a location was unticked or the project's character was changed).
+    const variasi = (await bacaVariasi(ws, id).catch(() => [] as Mt2Variasi[])).filter((v) => v.aktif);
+    const kar = new Set<string>(variasi.map((v) => v.karakter_id));
+    if (inti.karakter_id) kar.add(inti.karakter_id);
+    const lok = new Set<string>([...inti.lokasi_ids, ...variasi.map((v) => v.lokasi_id)]);
+    for (const k of kar) karakter.set(k, (karakter.get(k) ?? 0) + 1);
+    for (const l of lok) lokasi.set(l, (lokasi.get(l) ?? 0) + 1);
   }
   return { karakter, lokasi };
 }
@@ -168,6 +174,22 @@ export function ubahJson<T>(file: string, bawaan: T, ubah: (x: T) => T | void | 
   kunciFile.set(file, tail);
   void tail.then(() => {
     if (kunciFile.get(file) === tail) kunciFile.delete(file);
+  });
+  return next;
+}
+
+const kunciKerja = new Map<string, Promise<unknown>>();
+/**
+ * Runs `fn` alone per `kunci` (one at a time, in order). Used so that two "Setuju" requests for the same
+ * items cannot both pass the "already being made?" check before either has queued its tasks (double payment).
+ */
+export function kunciSatu<T>(kunci: string, fn: () => Promise<T>): Promise<T> {
+  const prev = kunciKerja.get(kunci) ?? Promise.resolve();
+  const next = prev.then(fn);
+  const tail = next.then(() => undefined, () => undefined);
+  kunciKerja.set(kunci, tail);
+  void tail.then(() => {
+    if (kunciKerja.get(kunci) === tail) kunciKerja.delete(kunci);
   });
   return next;
 }

@@ -893,9 +893,9 @@ export function createDemoMt2(): Mt2Api {
           mulai: () => undefined,
           selesai: () => {
             const skor = klip.filter((x) => x.qc).map((x) => x.qc?.total ?? 0);
-            Object.assign(hh, { status: 'siap', durasi: p.inti.durasi_target ?? p.inti.durasi_contoh ?? 14.2, skor_rata: skor.length ? Math.round(skor.reduce((a, b) => a + b, 0) / skor.length) : null, ref: { media_id: `m_hasil_${v.variasi_id}`, version_id: `v_hasil_${v.variasi_id}` }, nama_file: `motion-transfer-${v.variasi_id}.mp4`, dibuat_at: now() });
+            Object.assign(hh, { status: 'siap', durasi: p.inti.durasi_target ?? p.inti.durasi_contoh ?? 14.2, skor_rata: skor.length ? Math.round(skor.reduce((a, b) => a + b, 0) / skor.length) : null, ref: { media_id: `m_hasil_${v.variasi_id}`, version_id: `v_hasil_${v.variasi_id}` }, nama_file: `motion-transfer-${v.variasi_id}.mp4`, dibuat_at: now(), klip_versi: Object.fromEntries(klip.map((x) => [x.kunci, x.versi])) });
           },
-          batal: () => void (hh.status = 'belum'),
+          batal: () => void (hh.status = hh.ref ? 'siap' : 'belum'),
         });
       }
       return { proyek: tampil(p), tugas: clone(out) };

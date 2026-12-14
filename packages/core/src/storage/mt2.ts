@@ -381,6 +381,8 @@ export interface Mt2Hasil {
   nama_file: string | null;
   alasan: string | null;
   dibuat_at: number | null;
+  /** Version of each clip (by scene key) this video was joined from; lets the screen tell when it is out of date. Missing on older results. */
+  klip_versi?: Record<string, number> | null;
 }
 
 export const MT2_LANGKAH = ['video', 'karakter', 'lokasi', 'produk', 'adegan', 'gerak', 'qc', 'gabung'] as const;

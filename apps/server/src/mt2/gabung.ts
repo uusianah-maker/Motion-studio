@@ -55,16 +55,29 @@ function ubahHasil(ws: Workspace, projectId: string, variasiId: string, ubah: (h
   });
 }
 
+/**
+ * A join that did not finish (cancelled / failed / server restarted) goes back to what it was: an older
+ * result that was already made (file still on disk) stays 'siap' and downloadable. Only a first-time
+ * result becomes 'gagal'.
+ */
+async function kembaliSemulaHasil(ws: Workspace, projectId: string, h: Mt2Hasil, hasil: 'batal' | 'gagal', alasan: string): Promise<void> {
+  const lama = !!h.ref && h.dibuat_at !== null && (await fsp.stat(hasilPath(ws, projectId, h.variasi_id)).then((s) => s.isFile(), () => false));
+  if (lama) {
+    h.status = 'siap';
+    h.alasan = hasil === 'batal' ? null : `Gabung ulang gagal, hasil lama masih dipakai. ${alasan}`.slice(0, 300);
+  } else {
+    h.status = 'gagal';
+    h.alasan = hasil === 'batal' ? 'Dibatalkan' : alasan;
+  }
+}
+
 /** Results left 'menggabung' after a restart (the queue is in memory) become 'gagal'. */
 export async function tandaiGabungTerhenti(ws: Workspace, deps: Mt2Deps, projectId: string): Promise<void> {
   const file = fileProyek(ws, projectId, 'hasil');
   if (!(await fsp.stat(file).then(() => true, () => false))) return;
-  await ubahJson<Mt2Hasil[]>(file, [], (daftar) => {
+  await ubahJson<Mt2Hasil[]>(file, [], async (daftar) => {
     for (const h of daftar) {
-      if (h.status === 'menggabung' && !sedangJalan(deps, projectId, 'gabung', h.variasi_id)) {
-        h.status = 'gagal';
-        h.alasan = 'Terhenti karena server mulai ulang. Gabungkan lagi.';
-      }
+      if (h.status === 'menggabung' && !sedangJalan(deps, projectId, 'gabung', h.variasi_id)) await kembaliSemulaHasil(ws, projectId, h, 'gagal', 'Terhenti karena server mulai ulang. Gabungkan lagi.');
     }
   });
 }
@@ -86,6 +99,7 @@ interface Klip {
   file: string;
   durasi: number | null;
   skor: number | null;
+  versi: number;
 }
 type Rencana = { ok: true; variasi_id: string; klip: Klip[]; musik: Mt2Musik } | { ok: false; variasi_id: string; alasan: string };
 
@@ -111,7 +125,7 @@ async function susunRencana(ws: Workspace, projectId: string, variasiIds: string
       const disetujui = !!p && p.status === 'siap' && !!q && q.versi === p.versi && q.keputusan === 'setuju';
       const file = klipPath(ws, projectId, v, a.kunci);
       if (!disetujui || !(await fsp.stat(file).then((s) => s.isFile(), () => false))) kurang.push(namaAdegan(a.kunci));
-      else klip.push({ kunci: a.kunci, file, durasi: p!.durasi, skor: q!.qc?.total ?? null });
+      else klip.push({ kunci: a.kunci, file, durasi: p!.durasi, skor: q!.qc?.total ?? null, versi: p!.versi });
     }
     if (kurang.length) {
       out.push({ ok: false, variasi_id: v, alasan: `Adegan ${kurang.join(', ')} belum punya potongan yang disetujui di Cek mutu` });
@@ -223,13 +237,14 @@ export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         h.nama_file = nama;
         h.alasan = null;
         h.dibuat_at = deps.now();
+        h.klip_versi = Object.fromEntries(r.klip.map((k) => [k.kunci, k.versi]));
       });
     } catch (e) {
       const batal = signal.aborted || (e instanceof Mt2MesinError && e.kind === 'batal');
       const aman = e instanceof ApiError || e instanceof Mt2MesinError ? e.message.slice(0, 300) : 'Penggabungan gagal (FFmpeg atau kesalahan di server)';
-      await ubahHasil(ws, projectId, r.variasi_id, (h) => {
-        h.status = 'gagal';
-        h.alasan = batal ? 'Dibatalkan' : aman;
+      await ubahJson<Mt2Hasil[]>(fileProyek(ws, projectId, 'hasil'), [], async (daftar) => {
+        const h = daftar.find((x) => x.variasi_id === r.variasi_id);
+        if (h) await kembaliSemulaHasil(ws, projectId, h, batal ? 'batal' : 'gagal', aman);
       }).catch(() => undefined);
       if (batal) return;
       throw e;

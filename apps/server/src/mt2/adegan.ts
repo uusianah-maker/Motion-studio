@@ -33,12 +33,14 @@ import {
   bacaUnggahanGambar,
   bacaVariasi,
   catatKeputusan,
+  dirProyek,
   fileProyek,
   gambarAdeganPath,
   gambarKarakterPath,
   gambarLokasiPath,
   gambarProdukPath,
   kirimBerkas,
+  kunciSatu,
   mimeGambar,
   sasaranItem,
   simpanBerkas,
@@ -189,7 +191,7 @@ async function tentukanItem(ws: Workspace, deps: Mt2Deps, k: Konteks, p: Mt2Adeg
       if (!aktifIds.has(it.variasi_id)) throw new ApiError(404, 'NOT_FOUND', `Variasi ${it.variasi_id} tidak aktif atau tidak ada`);
       if (!kunciScene.has(it.kunci)) throw new ApiError(404, 'NOT_FOUND', `Adegan ${it.kunci} tidak ada di video contoh`);
       const s = sasaranItem(it.variasi_id, it.kunci);
-      if (deps.antrean.sedangDibuat(s)) throw new ApiError(409, 'CONFLICT', `${s} sedang dibuat. Tunggu selesai atau batalkan dulu.`);
+      if (sedangDibuatDi(deps, k.inti.project_id, s)) throw new ApiError(409, 'CONFLICT', `${s} sedang dibuat. Tunggu selesai atau batalkan dulu.`);
       out.set(s, { variasi_id: it.variasi_id, kunci: it.kunci });
     }
   } else {
@@ -198,7 +200,7 @@ async function tentukanItem(ws: Workspace, deps: Mt2Deps, k: Konteks, p: Mt2Adeg
     for (const v of ids)
       for (const kunci of kunciScene.keys()) {
         const s = sasaranItem(v, kunci);
-        if (!siap.has(s) && !deps.antrean.sedangDibuat(s)) out.set(s, { variasi_id: v, kunci });
+        if (!siap.has(s) && !sedangDibuatDi(deps, k.inti.project_id, s)) out.set(s, { variasi_id: v, kunci });
       }
   }
   if (!out.size) throw pre('Tidak ada gambar adegan yang perlu dibuat (semuanya sudah ada atau sedang dibuat)');
@@ -229,6 +231,9 @@ function bacaPilihan(body: Record<string, unknown>, bolehToken = false): Mt2Adeg
   return out;
 }
 
+/** Is a picture task of THIS project still waiting or running for the item? */
+const sedangDibuatDi = (deps: Mt2Deps, pid: string, sasaran: string) => deps.antrean.daftar({ project_id: pid, jenis: 'adegan' }).some((t) => (t.state === 'antre' || t.state === 'jalan') && t.sasaran === sasaran);
+
 const lingkupDari = (items: readonly Mt2ItemAdegan[]) => items.map((i) => sasaranItem(i.variasi_id, i.kunci));
 
 // ------------------------------------------------------------------ rows of adegan.json
@@ -248,17 +253,28 @@ const kembaliSemula = (r: Mt2GambarAdegan) => {
   r.gambar.alasan = null;
 };
 
+/**
+ * A run that failed: a first-time picture becomes 'gagal'; an older picture that was already made and
+ * paid for (versi > 0, file still on disk) stays 'siap' with its decision, so it can still be used.
+ */
+const gagalAtauLama = (r: Mt2GambarAdegan, alasan: string) => {
+  if (r.gambar.versi > 0) {
+    r.gambar.status = 'siap';
+    r.gambar.alasan = `Buat ulang gagal, gambar lama masih dipakai. ${alasan}`.slice(0, 300);
+  } else {
+    r.gambar.status = 'gagal';
+    r.gambar.alasan = alasan;
+  }
+};
+
 type Pemulihan = 'restart' | 'batal';
 async function pulihkan(ws: Workspace, deps: Mt2Deps, pid: string, cara: Pemulihan): Promise<void> {
-  const macet = (r: Mt2GambarAdegan) => (r.gambar.status === 'antre' || r.gambar.status === 'membuat') && !deps.antrean.sedangDibuat(sasaranItem(r.variasi_id, r.kunci));
+  const macet = (r: Mt2GambarAdegan) => (r.gambar.status === 'antre' || r.gambar.status === 'membuat') && !sedangDibuatDi(deps, pid, sasaranItem(r.variasi_id, r.kunci));
   if (!(await bacaAdegan(ws, pid)).some(macet)) return;
   await ubahAdegan(ws, pid, (d) => {
     for (const r of d.filter(macet)) {
       if (cara === 'batal') kembaliSemula(r);
-      else {
-        r.gambar.status = 'gagal';
-        r.gambar.alasan = 'Terhenti karena server mulai ulang. Buat ulang gambar ini.';
-      }
+      else gagalAtauLama(r, 'Terhenti karena server mulai ulang. Buat ulang gambar ini.');
       r.gambar.diubah_at = deps.now();
     }
   });
@@ -306,52 +322,53 @@ export const adeganRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const body = await readJsonBody(ctx.req);
         const { token } = body;
         const pilihan = bacaPilihan(body, true);
-        const k = await muatKonteks(ws, pid);
-        const items = await tentukanItem(ws, deps, k, pilihan);
-        const bahan = await bahanUntuk(k, items);
-        const mesin = pilihMesin(k, pilihan);
-        const p = await deps.konfirmasi.pakai(token, 'adegan', lingkupDari(items));
-        if (p.mesin !== mesin) throw new ApiError(428, 'NOT_APPROVED', 'Mesin gambar berubah sejak perkiraan dibuat. Minta perkiraan baru.');
+        return kunciSatu(`adegan:${dirProyek(ws, pid)}`, async () => {
+          const k = await muatKonteks(ws, pid);
+          const items = await tentukanItem(ws, deps, k, pilihan);
+          const bahan = await bahanUntuk(k, items);
+          const mesin = pilihMesin(k, pilihan);
+          const p = await deps.konfirmasi.pakai(token, 'adegan', lingkupDari(items));
+          if (p.mesin !== mesin) throw new ApiError(428, 'NOT_APPROVED', 'Mesin gambar berubah sejak perkiraan dibuat. Minta perkiraan baru.');
 
-        const sceneDari = new Map(k.adegan.map((a) => [kunciAdegan(a.id), a]));
-        const rencana = items.map((it) => {
-          const scene = sceneDari.get(it.kunci)!;
-          const bh = bahan.get(it.variasi_id)!;
-          const calon = [...bh.calon, { grup: 'pose', label: 'gambar pose adegan (ikuti pose, gerak, dan sudut kamera ini)', file: null } as CalonAcuan];
-          const acuan = pilihAcuan(calon, BATAS_ACUAN[mesin]);
-          const prompt = susunPrompt({ scene, karakter: bh.karakter, produk: bh.produk, lokasi: bh.lokasi, acuan });
-          return { it, scene, acuan, prompt };
+          const sceneDari = new Map(k.adegan.map((a) => [kunciAdegan(a.id), a]));
+          const rencana = items.map((it) => {
+            const scene = sceneDari.get(it.kunci)!;
+            const bh = bahan.get(it.variasi_id)!;
+            const calon = [...bh.calon, { grup: 'pose', label: 'gambar pose adegan (ikuti pose, gerak, dan sudut kamera ini)', file: null } as CalonAcuan];
+            const acuan = pilihAcuan(calon, BATAS_ACUAN[mesin]);
+            const prompt = susunPrompt({ scene, karakter: bh.karakter, produk: bh.produk, lokasi: bh.lokasi, acuan });
+            return { it, scene, acuan, prompt };
+          });
+
+          // Mark every item queued BEFORE the tasks run: the wizard shows them at once.
+          const dahuluSiap: Mt2GambarAdegan[] = [];
+          await ubahAdegan(ws, pid, (d) => {
+            for (const r of rencana) {
+              const row = ambilBaris(d, r.it.variasi_id, r.it.kunci, r.scene.id);
+              if (row.gambar.status === 'siap') dahuluSiap.push(structuredClone(row));
+              row.adegan_id = r.scene.id;
+              row.prompt = r.prompt;
+              row.gambar.status = 'antre'; // the old decision stays until a new picture really arrives (a cancelled or failed redo keeps it)
+              row.gambar.alasan = null;
+              row.gambar.diubah_at = deps.now();
+            }
+          });
+          for (const lama of dahuluSiap)
+            await catatKeputusan(ws, { oleh: olehDari(ctx), project_id: pid, brand_id: k.inti.brand_id, apa: 'adegan.ulang', sasaran: sasaranItem(lama.variasi_id, lama.kunci), dari: { versi: lama.gambar.versi, sumber: lama.gambar.sumber, mesin: lama.gambar.mesin, keputusan: lama.keputusan }, jadi: { mesin }, skor: null });
+
+          const tugas: Mt2Tugas[] = rencana.map((r) =>
+            deps.antrean.tambah({
+              jenis: 'adegan',
+              jalur: 'ai',
+              project_id: pid,
+              brand_id: k.inti.brand_id,
+              label: labelTugas(r.it, r.scene.id),
+              sasaran: sasaranItem(r.it.variasi_id, r.it.kunci),
+              jalan: (signal) => buatSatu(ws, deps, { pid, brandId: k.inti.brand_id, jobId: k.jobId, mesin, ...r }, signal),
+            }),
+          );
+          return jawab(pid, { tugas });
         });
-
-        // Mark every item queued BEFORE the tasks run: the wizard shows them at once; a redo clears its old decision.
-        const dahuluSiap: Mt2GambarAdegan[] = [];
-        await ubahAdegan(ws, pid, (d) => {
-          for (const r of rencana) {
-            const row = ambilBaris(d, r.it.variasi_id, r.it.kunci, r.scene.id);
-            if (row.gambar.status === 'siap') dahuluSiap.push(structuredClone(row));
-            row.adegan_id = r.scene.id;
-            row.prompt = r.prompt;
-            row.keputusan = 'belum';
-            row.gambar.status = 'antre';
-            row.gambar.alasan = null;
-            row.gambar.diubah_at = deps.now();
-          }
-        });
-        for (const lama of dahuluSiap)
-          await catatKeputusan(ws, { oleh: olehDari(ctx), project_id: pid, brand_id: k.inti.brand_id, apa: 'adegan.ulang', sasaran: sasaranItem(lama.variasi_id, lama.kunci), dari: { versi: lama.gambar.versi, sumber: lama.gambar.sumber, mesin: lama.gambar.mesin, keputusan: lama.keputusan }, jadi: { mesin }, skor: null });
-
-        const tugas: Mt2Tugas[] = rencana.map((r) =>
-          deps.antrean.tambah({
-            jenis: 'adegan',
-            jalur: 'ai',
-            project_id: pid,
-            brand_id: k.inti.brand_id,
-            label: labelTugas(r.it, r.scene.id),
-            sasaran: sasaranItem(r.it.variasi_id, r.it.kunci),
-            jalan: (signal) => buatSatu(ws, deps, { pid, brandId: k.inti.brand_id, jobId: k.jobId, mesin, ...r }, signal),
-          }),
-        );
-        return jawab(pid, { tugas });
       },
     },
     {
@@ -416,7 +433,7 @@ export const adeganRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         if (!scene) throw new ApiError(404, 'NOT_FOUND', 'Adegan ini tidak ada di video contoh');
         if (!k.aktif.some((x) => x.variasi_id === variasiId)) throw new ApiError(404, 'NOT_FOUND', 'Variasi tidak aktif atau tidak ada');
         const s = sasaranItem(variasiId, kunci);
-        if (deps.antrean.sedangDibuat(s)) throw new ApiError(409, 'CONFLICT', `${s} sedang dibuat. Tunggu selesai atau batalkan dulu.`);
+        if (sedangDibuatDi(deps, pid, s)) throw new ApiError(409, 'CONFLICT', `${s} sedang dibuat. Tunggu selesai atau batalkan dulu.`);
         const up = await bacaUnggahanGambar(ctx.req, deps.maxUploadBytes);
         await simpanBerkas(file, up.bytes);
         let dari: Pick<Mt2GambarAdegan, 'gambar' | 'keputusan'> | null = null;
@@ -477,8 +494,7 @@ async function buatSatu(ws: Workspace, deps: Mt2Deps, r: Rencana, signal: AbortS
   const tandai = (fn: (row: Mt2GambarAdegan) => void) => ubahAdegan(ws, pid, (d) => fn(ambilBaris(d, it.variasi_id, it.kunci, r.scene.id)));
   const gagal = async (alasan: string, harga: number | null | undefined, model: string | null) => {
     await tandai((row) => {
-      row.gambar.status = 'gagal';
-      row.gambar.alasan = alasan;
+      gagalAtauLama(row, alasan);
       row.gambar.diubah_at = deps.now();
     });
     if (harga !== undefined) await deps.biaya.catat({ jenis: 'adegan', project_id: pid, brand_id: r.brandId, mesin: r.mesin, model, ok: false, biaya: 0 });

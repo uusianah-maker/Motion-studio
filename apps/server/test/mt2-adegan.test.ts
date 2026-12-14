@@ -401,3 +401,72 @@ describe('MT2 gambar adegan: bagian murni', () => {
     expect(susunPrompt({ scene: { prompt_gambar: '  ' }, karakter: { nama: 'D', atribut: { bentuk: 'sedang', tinggi_cm: 160, rambut: 'hijab', catatan: '' } }, produk: [], lokasi: { nama: 'X' }, acuan: [] })).toContain('ikuti gambar pose adegan');
   });
 });
+
+describe('MT2 gambar adegan: putaran 1 (dua kali bayar, ulang yang batal / gagal)', () => {
+  /** First 6 calls succeed; later ones wait for cancel (`tunggu`) or fail (`gagal`). */
+  function mesinBertahap(lanjut: 'tunggu' | 'gagal') {
+    let n = 0;
+    const mesin = mesinPalsu({
+      buatGambar: async (i) => {
+        n++;
+        if (n > 6) {
+          if (lanjut === 'gagal') throw new Mt2MesinError('Penyedia sedang sibuk', 'lain');
+          await new Promise<void>((_, tolak) => {
+            if (i.signal?.aborted) tolak(new Mt2MesinError('Dibatalkan', 'batal'));
+            i.signal?.addEventListener('abort', () => tolak(new Mt2MesinError('Dibatalkan', 'batal')));
+          });
+        }
+        return { bytes: tanda(`HASIL${n}`), mime: 'image/png', model: 'gpt-image-1' };
+      },
+    });
+    return { mesin: mesin as Mt2MesinAi, panggilan: () => n };
+  }
+
+  it('buat ulang yang dibatalkan: gambar lama dan persetujuannya tetap', async () => {
+    const m = mesinBertahap('tunggu');
+    const { t, base, perkiraan, buat, lihat, jalankan } = await siapkan(m.mesin);
+    await jalankan();
+    await t.panggil('POST', `${base}/setujui-semua`, {});
+    expect(baris(await lihat(), 'v1', 'a1').keputusan).toBe('setuju');
+    const pilihan = { item: [{ variasi_id: 'v1', kunci: 'a1' }] };
+    await buat(pilihan, (await perkiraan(pilihan)).token);
+    for (let i = 0; i < 200 && m.panggilan() < 7; i++) await new Promise((r) => setTimeout(r, 10));
+    await t.panggil('POST', `${base}/batal`, {});
+    await t.diam();
+    const r = baris(await lihat(), 'v1', 'a1');
+    expect(r.gambar).toMatchObject({ status: 'siap', versi: 1, alasan: null });
+    expect(r.keputusan).toBe('setuju');
+  });
+
+  it('buat ulang yang gagal: gambar lama tetap siap dan masih bisa disetujui; ada alasannya', async () => {
+    const m = mesinBertahap('gagal');
+    const { t, base, perkiraan, buat, lihat, jalankan } = await siapkan(m.mesin);
+    await jalankan();
+    const pilihan = { item: [{ variasi_id: 'v2', kunci: 'a2' }] };
+    await buat(pilihan, (await perkiraan(pilihan)).token);
+    await t.diam();
+    const r = baris(await lihat(), 'v2', 'a2');
+    expect(r.gambar).toMatchObject({ status: 'siap', versi: 1 });
+    expect(r.gambar.alasan).toMatch(/Buat ulang gagal.*Penyedia sedang sibuk/);
+    await t.panggil('POST', `${base}/v2/a2/putuskan`, { keputusan: 'setuju' });
+    expect(baris(await lihat(), 'v2', 'a2').keputusan).toBe('setuju');
+  });
+
+  it('dua persetujuan sah untuk gambar yang sama dikirim bersamaan: hanya satu yang jalan', async () => {
+    const m = mesinBertahap('tunggu');
+    const { t, perkiraan, buat, lihat, jalankan } = await siapkan(m.mesin);
+    await jalankan();
+    const pilihan = { item: [{ variasi_id: 'v1', kunci: 'a3' }] };
+    const a = await perkiraan(pilihan);
+    const b = await perkiraan(pilihan);
+    expect(a.token).not.toBe(b.token);
+    const hasil = await Promise.allSettled([buat(pilihan, a.token), buat(pilihan, b.token)]);
+    expect(hasil.filter((h) => h.status === 'fulfilled')).toHaveLength(1);
+    expect(hasil.filter((h) => h.status === 'rejected')).toHaveLength(1);
+    for (let i = 0; i < 200 && m.panggilan() < 7; i++) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(m.panggilan()).toBe(7);
+    await t.panggil('POST', `/api/mt2/proyek/${(await lihat()).inti.project_id}/adegan/batal`, {});
+    await t.diam();
+  });
+});

@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { createMt2Biaya } from '../src/mt2/biaya.js';
 import { createMt2Konfirmasi } from '../src/mt2/konfirmasi.js';
 import type { Mt2Perkiraan, Mt2ProyekView } from '../src/mt2/kontrak.js';
-import { bacaPotongan, bacaQc, klipPath } from '../src/mt2/simpan.js';
+import { bacaHasil, bacaInti, bacaPotongan, bacaQc, bacaVariasi, fileProyek, klipPath, tulisJson } from '../src/mt2/simpan.js';
 import { mesinPalsu, siapkanMt2 } from './mt2/bantu.js';
-import { BRAND, PROYEK, buatMp4, semai, tunggu } from './mt2/bantu-gerak.js';
+import { BRAND, PROYEK, ambil, buatMp4, semai, semaiKlip, tunggu } from './mt2/bantu-gerak.js';
 
 const U = `/api/mt2/proyek/${PROYEK}`;
 
@@ -130,5 +130,100 @@ describe('MT2 perbaikan audit: karakter / lokasi yang dipakai proyek tidak bisa 
     const lad = await semai(t, { variasi: 1, adegan: 1 });
     const { pustaka } = await t.panggil<{ pustaka: { revision: number } }>('GET', `/api/mt2/brand/${BRAND}/lokasi`);
     await expect(t.panggil('POST', `/api/mt2/brand/${BRAND}/lokasi/${lad.lokasi_id}/hapus`, { expected_revision: pustaka.revision })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/dipakai 1 proyek/) });
+  });
+});
+
+describe('MT2 perbaikan audit putaran 1: potongan tidak dibayar dua kali', () => {
+  it('dua persetujuan sah untuk potongan yang sama dikirim bersamaan: hanya satu yang jalan', async () => {
+    let panggilan = 0;
+    const lepas: (() => void)[] = [];
+    const seed = await buatMp4(path.join(await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-mt2-r1-')), 'x.mp4'), 1.5);
+    const t = await siapkanMt2({
+      mesin: mesinPalsu({
+        gerakkan: async () => {
+          panggilan++;
+          await new Promise<void>((res) => lepas.push(res));
+          return { bytes: seed, model: 'omni-1.2' };
+        },
+      }),
+    });
+    await semai(t, { variasi: 1, adegan: 1 });
+    const pilihan = { item: [{ variasi_id: 'v1', kunci: 'a1' }] };
+    const a = (await t.panggil<{ perkiraan: Mt2Perkiraan }>('POST', `${U}/gerak/perkiraan`, pilihan)).perkiraan;
+    const b = (await t.panggil<{ perkiraan: Mt2Perkiraan }>('POST', `${U}/gerak/perkiraan`, pilihan)).perkiraan;
+    expect(a.token).not.toBe(b.token);
+    const hasil = await Promise.allSettled([t.panggil('POST', `${U}/gerak/buat`, { ...pilihan, token: a.token }), t.panggil('POST', `${U}/gerak/buat`, { ...pilihan, token: b.token })]);
+    expect(hasil.filter((h) => h.status === 'fulfilled')).toHaveLength(1);
+    expect(hasil.filter((h) => h.status === 'rejected')).toHaveLength(1);
+    await tunggu(() => lepas.length === 1);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(panggilan).toBe(1);
+    lepas.forEach((f) => f());
+    await t.diam();
+    expect(panggilan).toBe(1);
+  }, 60_000);
+});
+
+describe('MT2 perbaikan audit putaran 1: hasil gabung lama tidak hilang', () => {
+  it('gabung ulang yang gagal membiarkan hasil lama tetap siap dan bisa diunduh; versi potongan tercatat', async () => {
+    const t = await siapkanMt2();
+    const lad = await semai(t, { variasi: 1, adegan: 1 });
+    await semaiKlip(t, lad, { setuju: true });
+    await tulisJson(fileProyek(t.ws, PROYEK, 'musik'), { pilihan: 'tanpa', status: 'siap', durasi: null, ref: null, alasan: null, diubah_at: 1 });
+    await t.panggil('POST', `${U}/gabung`, {});
+    await t.diam();
+    const awal = (await bacaHasil(t.ws, PROYEK))[0]!;
+    expect(awal).toMatchObject({ status: 'siap', klip_versi: { a1: 1 } });
+    // make the next join fail: the clip file disappears
+    await fsp.rm(klipPath(t.ws, PROYEK, 'v1', 'a1'));
+    await t.panggil('POST', `${U}/gabung`, { variasi_ids: ['v1'] }).catch(() => undefined);
+    await t.diam();
+    const h = (await bacaHasil(t.ws, PROYEK))[0]!;
+    expect(h.status).toBe('siap');
+    expect(h.ref).toEqual(awal.ref);
+    const unduh = await ambil(t, `${U}/hasil/v1/unduh`);
+    expect(unduh.status).toBe(200);
+    expect(unduh.bytes.length).toBeGreaterThan(1000);
+  }, 60_000);
+
+  it('gabung ulang yang dibatalkan juga mengembalikan hasil lama', async () => {
+    const t = await siapkanMt2();
+    const lad = await semai(t, { variasi: 1, adegan: 1 });
+    await semaiKlip(t, lad, { setuju: true });
+    await tulisJson(fileProyek(t.ws, PROYEK, 'musik'), { pilihan: 'tanpa', status: 'siap', durasi: null, ref: null, alasan: null, diubah_at: 1 });
+    await t.panggil('POST', `${U}/gabung`, {});
+    await t.diam();
+    const r = await t.panggil<{ tugas: { tugas_id: string }[] }>('POST', `${U}/gabung`, { variasi_ids: ['v1'] });
+    t.mt2.deps.antrean.batal(r.tugas[0]!.tugas_id);
+    await t.diam();
+    const h = (await bacaHasil(t.ws, PROYEK))[0]!;
+    expect(h.status).toBe('siap');
+    expect(h.alasan).toBeNull();
+  }, 60_000);
+});
+
+describe('MT2 perbaikan audit putaran 1: karakter / lokasi yang dipakai variasi tidak bisa dihapus', () => {
+  it('lokasi dilepas dari proyek tetapi variasi aktif masih memakainya: hapus ditolak', async () => {
+    const t = await siapkanMt2();
+    const lad = await semai(t, { variasi: 1, adegan: 1 });
+    const inti = (await bacaInti(t.ws, PROYEK))!;
+    await tulisJson(fileProyek(t.ws, PROYEK, 'proyek'), { ...inti, lokasi_ids: [] });
+    const { pustaka } = await t.panggil<{ pustaka: { revision: number } }>('GET', `/api/mt2/brand/${BRAND}/lokasi`);
+    await expect(t.panggil('POST', `/api/mt2/brand/${BRAND}/lokasi/${lad.lokasi_id}/hapus`, { expected_revision: pustaka.revision })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/dipakai 1 proyek/) });
+  });
+
+  it('karakter proyek diganti tetapi variasi aktif masih memakai yang lama: hapus ditolak; variasi nonaktif tidak menghalangi', async () => {
+    const t = await siapkanMt2();
+    const lad = await semai(t, { variasi: 1, adegan: 1 });
+    const inti = (await bacaInti(t.ws, PROYEK))!;
+    await tulisJson(fileProyek(t.ws, PROYEK, 'proyek'), { ...inti, karakter_id: 'k-lain' });
+    const daftar = await t.panggil<{ karakter: { karakter_id: string; dipakai: number; revision: number }[] }>('GET', `/api/mt2/brand/${BRAND}/karakter`);
+    const k = daftar.karakter.find((x) => x.karakter_id === lad.karakter_id)!;
+    expect(k.dipakai).toBe(1);
+    await expect(t.panggil('POST', `/api/mt2/brand/${BRAND}/karakter/${k.karakter_id}/hapus`, { expected_revision: k.revision })).rejects.toMatchObject({ status: 409 });
+    const vs = await bacaVariasi(t.ws, PROYEK);
+    await tulisJson(fileProyek(t.ws, PROYEK, 'variasi'), vs.map((v) => ({ ...v, aktif: false })));
+    const lagi = await t.panggil<{ karakter: { karakter_id: string; dipakai: number }[] }>('GET', `/api/mt2/brand/${BRAND}/karakter`);
+    expect(lagi.karakter.find((x) => x.karakter_id === lad.karakter_id)!.dipakai).toBe(0);
   });
 });

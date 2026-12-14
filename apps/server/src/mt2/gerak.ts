@@ -32,6 +32,7 @@ import {
   gambarAdeganPath,
   kirimBerkas,
   klipPath,
+  kunciSatu,
   mimeGambar,
   sasaranItem,
   simpanBerkas,
@@ -353,28 +354,31 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       handle: async ({ req, params }) => {
         const projectId = params.project_id!;
         const body = await bodyJson(req);
-        const { inti, items, lingkup } = await hitung(projectId, body);
-        await deps.konfirmasi.pakai(body.token, 'gerak', lingkup);
-        const tugas = [];
-        for (const it of items) {
-          await ubahPotongan(ws, projectId, { variasi_id: it.variasi_id, adegan_id: it.adegan_id, kunci: it.kunci }, (p) => {
-            p.status = 'antre';
-            p.alasan = null;
-            p.diubah_at = deps.now();
-          });
-          tugas.push(
-            deps.antrean.tambah({
-              jenis: 'gerak',
-              jalur: 'ai',
-              project_id: projectId,
-              brand_id: inti.brand_id,
-              label: label(it),
-              sasaran: sasaranItem(it.variasi_id, it.kunci),
-              jalan: (signal) => jalankan(projectId, inti, it, signal),
-            }),
-          );
-        }
-        return { proyek: await tampil(projectId), tugas };
+        // One at a time per project: two approvals for the same clip must not both pass the check before the first has queued its task.
+        return kunciSatu(`gerak:${dirProyek(ws, projectId)}`, async () => {
+          const { inti, items, lingkup } = await hitung(projectId, body);
+          await deps.konfirmasi.pakai(body.token, 'gerak', lingkup);
+          const tugas = [];
+          for (const it of items) {
+            await ubahPotongan(ws, projectId, { variasi_id: it.variasi_id, adegan_id: it.adegan_id, kunci: it.kunci }, (p) => {
+              p.status = 'antre';
+              p.alasan = null;
+              p.diubah_at = deps.now();
+            });
+            tugas.push(
+              deps.antrean.tambah({
+                jenis: 'gerak',
+                jalur: 'ai',
+                project_id: projectId,
+                brand_id: inti.brand_id,
+                label: label(it),
+                sasaran: sasaranItem(it.variasi_id, it.kunci),
+                jalan: (signal) => jalankan(projectId, inti, it, signal),
+              }),
+            );
+          }
+          return { proyek: await tampil(projectId), tugas };
+        });
       },
     },
     {
