@@ -15,6 +15,7 @@ lalu Motion Studio merender varian yang disetujui.
 | Y4 | `musik.py` | Musik berlisensi, tempo & ketukan; potongan ikut ketukan |
 | Y5 | `perencana.py` | N varian unik → `<job_dir>/out/batch.json` + `varian-NNN/{rencana,ops,qc_rencana}.json` |
 | – | `pratinjau.py` | Pratinjau kasar 540×960 (bukan render final) untuk mengecek rencana |
+| – | `pola.py`, `test_pola.py` | Beat Spot ikut video contoh (§33.1): baca video contoh jadi pola ketukan (`engine pola`) |
 | – | `common.py` | Topik, pemecah kalimat, aturan kalimat terlarang (memakai modul inti venus) |
 | – | `test_batch.py` | Uji unit |
 

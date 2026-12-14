@@ -1205,7 +1205,8 @@ Keputusan owner 15 Des yang dikunci di sini:
   3. **Bagian diam**:
      - rentang dengan `d < AMBANG_DIAM` (bawaan 1,0) selama ≥ `DIAM_MIN_DTK` (0,3 dtk);
      - awalnya = waktu frame pertama gambar beku (frame sebelum selisih pertama yang ≈ 0);
-     - satu frame berisik (`d` sampai 2× ambang) di tengah rentang tidak memutus rentang.
+     - satu frame berisik (`d` sampai 2× ambang) di tengah rentang tidak memutus rentang;
+     - **gambar beku sungguhan** (ditambahkan sesudah uji video contoh asli): median `d` rentang ≤ `BEKU_MEDIAN` (0,3). Intro lambat video contoh (0,13–0,60 dtk dan 1,07–1,43 dtk, `d` 0,5–0,9) lolos ambang 1,0 tetapi bukan gambar beku; rentang seperti itu hanya dicatat sebagai peringatan `diam_lembut` (tidak jadi adegan). Kalau tidak ada satu pun gambar beku, mesin mengulang tanpa syarat median (peringatan `diam_longgar`) sebelum menolak.
   4. **Potongan**: frame `i` dengan `d[i] > max(AMBANG_POTONG 18, 4 × median d[i−7..i+7] tanpa i)` atau korelasi histogram < 0,50. Potongan di ±2 frame dari awal bagian diam = pergantian baju itu sendiri (bukan potongan footage).
   5. **Adegan**: tiap bagian diam menutup 1 adegan.
      - `ganti` = awal bagian diam;
@@ -1251,6 +1252,9 @@ Keputusan owner 15 Des yang dikunci di sini:
   "peringatan": [] }
 ```
 - Semua `detik` = detik video contoh (bukan timeline). `ketukan` = indeks di `tempo.ketukan` (0 = ketukan pertama). `selisih_ketukan` = jarak titik asli ke ketukan tempat ia ditarik (detik, + = titik sebelum ketukan).
+- Potongan **hanya dihitung bila lonjakan 1 frame** (`d[i]` > 1,8 × tetangganya): tanjakan gerak halus (zoom masuk) bukan potongan. Potongan ≤ 3 frame dari awal/akhir diam = titik itu sendiri, bukan semu.
+- `potongan_semu[].deteksi` (field tambahan): `selisih` | `histogram` | `bingkai_ganda`. `bingkai_ganda` = satu frame kembar (`d` < 0,3) di tengah gerak (tetangga `d` > 3) = sambungan suntingan tanpa lonjakan (inilah 11,67 dtk di video contoh: kamera geser); titiknya frame sesudah kembaran. Bila jumlahnya > max(3, durasi/3) dianggap konversi fps dan diabaikan (peringatan `bingkai_ganda_abaikan`).
+- Gambar `sebelum`: titik `ganti_baju` = 4 frame sebelum awal diam (melewati transisi), `ganti_footage` dan potongan semu = 1 frame sebelum; `sesudah` = titik + 0,10 dtk.
 - Hasil yang diharapkan dari video contoh PRD §4 (uji PK-1): 119,93 ± 0,1 BPM, ketukan pertama 0,54 ± 0,02, **6 adegan**.
 
   | Adegan | ganti (± 0,07 dtk) | akhir (± 0,07 dtk) | jalan / diam (ketukan) |

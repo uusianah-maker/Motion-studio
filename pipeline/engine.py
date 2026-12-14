@@ -10,6 +10,8 @@
                               logo + end card (pipeline/batch/beatspot.py); out/beatspot.json = laporan potongan
   engine outfit   <job_dir>   Beat Spot tahap 2 "Ganti Outfit" (§29): tahap siapkan (segmen jalan, frame, look, prompt)
                               lalu rakit (QC gambar AI dari app, end card, ops); pipeline/batch/outfit.py, Python Batch
+  engine pola     <job_dir>   Beat Spot "ikut video contoh" (§33.1): video contoh -> pola ketukan (adegan, titik ganti baju,
+                              potongan semu, gambar kecil); pipeline/batch/pola.py, Python Batch; out/pola.json
   engine tts      <job_dir>   R24f voice over offline (suara Windows, mis. Andika): job.tts.kalimat -> out/vo/NN.wav,
                               laporan out/tts.json (schema tts/1); pipeline/tts.py (modul yuki)
   engine suara_profil <job_dir> R31 §23 profil "Suara owner": tambah/hapus contoh, periksa mutu, latih
@@ -406,6 +408,15 @@ def outfit(job_dir: Path) -> int:
     return teruskan([str(BATCH_PY), "pipeline/batch/outfit.py", str(job_dir)])
 
 
+def pola(job_dir: Path) -> int:
+    if not (job_dir / "job.json").exists():
+        raise FileNotFoundError(f"job.json tidak ada di {job_dir}")
+    # Python Batch (OpenCV + Pillow); pola.py menulis progres JSON-lines + out/pola.json sendiri; kode 2 = ditolak.
+    sys.path.insert(0, str(ROOT / "pipeline" / "batch"))
+    from jalur import BATCH_PY  # noqa: E402
+    return teruskan([str(BATCH_PY), "pipeline/batch/pola.py", str(job_dir)])
+
+
 def tts(job_dir: Path) -> int:
     if not (job_dir / "job.json").exists():
         raise FileNotFoundError(f"job.json tidak ada di {job_dir}")
@@ -463,7 +474,7 @@ def cek_alat() -> int:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
-    if len(sys.argv) < 2 or sys.argv[1] not in ("generate", "ulang", "batch", "pisah", "transfer", "beatspot", "outfit", "tts", "visual", "suara_profil", "daftar_batch", "cek"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("generate", "ulang", "batch", "pisah", "transfer", "beatspot", "outfit", "pola", "tts", "visual", "suara_profil", "daftar_batch", "cek"):
         log(__doc__)
         return 1
     cmd = sys.argv[1]
@@ -477,7 +488,7 @@ def main() -> int:
     job_dir = Path(sys.argv[2]).resolve()
     try:
         return {"generate": generate, "ulang": ulang, "batch": batch, "pisah": pisah, "transfer": transfer,
-                "beatspot": beatspot, "outfit": outfit, "tts": tts, "visual": visual, "suara_profil": suara_profil}[cmd](job_dir)
+                "beatspot": beatspot, "outfit": outfit, "pola": pola, "tts": tts, "visual": visual, "suara_profil": suara_profil}[cmd](job_dir)
     except Exception as e:  # noqa: BLE001 - gagal teknis: kode 1, pesan ke progres
         log(f"GAGAL: {e!r}")
         progres("gagal", 100, str(e)[:300])
