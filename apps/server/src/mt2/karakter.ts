@@ -31,7 +31,7 @@ import {
   type SudutMuka,
 } from './kontrak.js';
 import { type Sidik, bandingkanSidik, sidikWajah } from './lokal/wajah.js';
-import { baruId, bacaKarakter, bacaUnggahanGambar, catatKeputusan, cekId, daftarKarakter, dirKarakter, fileKarakter, gambarKarakterPath, kirimBerkas, mimeGambar, simpanBerkas, ubahJson } from './simpan.js';
+import { baruId, bacaKarakter, bacaUnggahanGambar, catatKeputusan, cekId, daftarKarakter, dirKarakter, fileKarakter, gambarKarakterPath, kirimBerkas, mimeGambar, pemakaianBrand, simpanBerkas, ubahJson } from './simpan.js';
 
 /**
  * Motion Transfer v2 step 2 — Pembuat Karakter (team kunci-karakter-lokasi; PRD §4.2, DESAIN-TEKNIS §4.1).
@@ -168,7 +168,8 @@ export const karakterRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
     let k = await bacaKarakter(ws, brandId, id);
     if (!k) throw new ApiError(404, 'NOT_FOUND', 'Karakter tidak ada');
     if (pulihkanMacet(structuredClone(k))) k = (await ubahK(brandId, id, (x) => void pulihkanMacet(x))) ?? k;
-    return k;
+    // `dipakai` is derived from the projects (not a stored counter), so it is always current.
+    return { ...k, dipakai: (await pemakaianBrand(ws, brandId)).karakter.get(id) ?? 0 };
   };
 
   const cekRevisi = (k: Mt2Karakter, expected: unknown) => {

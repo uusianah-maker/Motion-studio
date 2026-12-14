@@ -27,7 +27,7 @@ import {
 } from '../src/views/mt2/helpers';
 import type { Mt2GambarAdegan, Mt2Perkiraan, Mt2Potongan, Mt2Variasi } from '../src/mt2Api';
 
-const perk = (o: Partial<Mt2Perkiraan> = {}): Mt2Perkiraan => ({ token: 't', jenis: 'adegan', jumlah: 30, satuan: 'gambar', rincian: '6 variasi × 5 adegan = 30 gambar', mesin: 'gpt_image', biaya: 39000, mata_uang: 'IDR', hari_ini: { terpakai: 12000, batas: 300000 }, dalam_batas: true, catatan: null, berlaku_sampai: Date.now() + 60_000, ...o });
+const perk = (o: Partial<Mt2Perkiraan> = {}): Mt2Perkiraan => ({ token: 't', jenis: 'adegan', jumlah: 30, satuan: 'gambar', rincian: '6 variasi × 5 adegan = 30 gambar', mesin: 'gpt_image', biaya: 39000, mata_uang: 'IDR', hari_ini: { terpakai: 12000, batas: 300000 }, batas_permintaan: null, dalam_batas: true, catatan: null, berlaku_sampai: Date.now() + 60_000, ...o });
 const vari = (n: number, aktif = true): Mt2Variasi => ({ variasi_id: `v${n}`, karakter_id: 'sinta', atasan_id: `a${n}`, bawahan_id: 'b1', lain_id: null, lokasi_id: 'kafe', aktif, asal: 'mesin' });
 const klip = (v: string, k: string, status: Mt2Potongan['status'], total?: number): Mt2Potongan => ({ variasi_id: v, adegan_id: k.slice(1), kunci: k, status, sumber: null, model: null, versi: 1, durasi: 3, alasan: null, qc: total === undefined ? null : { total, nilai: { wajah: total, produk: total, gerak: total, bersih: total, lokasi: total }, alasan: [], cara: 'lokal', dinilai_at: 1 }, keputusan: 'belum', diubah_at: null });
 
@@ -47,6 +47,8 @@ describe('rupiah + estimate text', () => {
   it('only lets the owner approve something real, inside the cap and not expired', () => {
     expect(bolehSetuju(null).ok).toBe(false);
     expect(bolehSetuju(perk()).ok).toBe(true);
+    expect(bolehSetuju(perk({ biaya: null, dalam_batas: false })).alasan).toMatch(/Harga per item belum diisi/);
+    expect(bolehSetuju(perk({ biaya: 60000, batas_permintaan: 50000, dalam_batas: false })).alasan).toMatch(/batas sekali jalan/);
     expect(bolehSetuju(perk({ jumlah: 0 })).ok).toBe(false);
     expect(bolehSetuju(perk({ dalam_batas: false })).alasan).toMatch(/batas/);
     expect(bolehSetuju(perk({ berlaku_sampai: 5 }), 10).alasan).toMatch(/kedaluwarsa/);

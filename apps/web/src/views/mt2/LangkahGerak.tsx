@@ -77,7 +77,7 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
               </div>
             );
           })}
-          {proyek.potongan.some((p) => p.status === 'gagal' && p.alasan) && <p className="mt2Meta mt2Warn">{proyek.potongan.find((p) => p.status === 'gagal')?.alasan}</p>}
+          {proyek.potongan.some((p) => (p.status === 'gagal' || p.status === 'siap') && p.alasan) && <p className="mt2Meta mt2Warn">{proyek.potongan.find((p) => (p.status === 'gagal' || p.status === 'siap') && p.alasan)?.alasan}</p>}
         </div>
       )}
       <DaftarTugas tugas={tugas} judul="Antrean gerak" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid)).then((x) => x && ctx.setProyek(x.proyek))} />

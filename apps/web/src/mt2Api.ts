@@ -53,7 +53,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
     // ---- engines + key slots (Pengaturan AI; slots are owner only)
     mesin: () => call<{ mesin: Mt2MesinStatus }>('GET', '/api/mt2/mesin').then((r) => r.mesin),
     slot: () => call<Mt2SlotDaftar>('GET', '/api/ai/mt2-slot'),
-    slotBatas: (batas_harian: number | null) => call<Mt2SlotDaftar>('POST', '/api/ai/mt2-slot/batas', { json: { batas_harian } }),
+    slotBatas: (batas_harian: number | null, batas_permintaan?: number | null) => call<Mt2SlotDaftar>('POST', '/api/ai/mt2-slot/batas', { json: batas_permintaan === undefined ? { batas_harian } : { batas_harian, batas_permintaan } }),
     /** Paste a key (null = remove): the server detects, saves sealed and tests it at once. */
     slotKunci: (slot: Mt2SlotId, api_key: string | null) => call<{ slot: Mt2SlotView }>('POST', `/api/ai/mt2-slot/${slot}/kunci`, { json: { api_key } }).then((r) => r.slot),
     slotTes: (slot: Mt2SlotId) => call<{ slot: Mt2SlotView }>('POST', `/api/ai/mt2-slot/${slot}/tes`, { json: {} }).then((r) => r.slot),

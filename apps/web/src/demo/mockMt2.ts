@@ -265,6 +265,7 @@ export function createDemoMt2(): Mt2Api {
   const proyekMap = new Map<string, Proj>([['mt2-demo', mulaiProyekContoh()]]);
   const slots = slotAwal();
   let batasHarian: number | null = 300_000;
+  let batasPermintaan: number | null = 50_000;
   let terpakai = 12_000;
   const tokens = new Map<string, { jenis: Mt2JenisBiaya; lingkup: string }>();
   let tugasSeq = 0;
@@ -315,7 +316,7 @@ export function createDemoMt2(): Mt2Api {
     const token = `tok-${Math.random().toString(36).slice(2, 10)}`;
     tokens.set(token, { jenis, lingkup: lingkup.join('|') });
     const biaya = lingkup.length * harga;
-    return { token, jenis, jumlah: lingkup.length, satuan, rincian, mesin, biaya, mata_uang: 'IDR', hari_ini: { terpakai, batas: batasHarian }, dalam_batas: batasHarian === null || terpakai + biaya <= batasHarian, catatan: satuan === 'potongan' ? 'Paket beliapi unlimited s/d 24 Des · antre maks 2 sekaligus' : null, berlaku_sampai: now() + 15 * 60_000 };
+    return { token, jenis, jumlah: lingkup.length, satuan, rincian, mesin, biaya, mata_uang: 'IDR', hari_ini: { terpakai, batas: batasHarian }, batas_permintaan: batasPermintaan, dalam_batas: (batasHarian === null || terpakai + biaya <= batasHarian) && (batasPermintaan === null || biaya <= batasPermintaan), catatan: satuan === 'potongan' ? 'Paket beliapi unlimited s/d 24 Des · antre maks 2 sekaligus' : null, berlaku_sampai: now() + 15 * 60_000 };
   };
   const pakai = (token: string, jenis: Mt2JenisBiaya, lingkup: string[]): void => {
     const t = tokens.get(token);
@@ -419,15 +420,17 @@ export function createDemoMt2(): Mt2Api {
   const ringkas = (p: Proj): Mt2ProyekRingkas => ({ project_id: p.inti.project_id, nama: p.nama, brand_id: p.inti.brand_id, karakter_id: p.inti.karakter_id, variasi_aktif: aktifV(p).length, hasil_siap: p.hasil.filter((h) => h.status === 'siap').length, langkah: langkahDari(p), updated_at: p.inti.updated_at });
   const gambarDariFile = (_f: File) => manualGambar(1);
   const slotView = (id: Mt2SlotId): Mt2SlotView => must(slots.find((s) => s.slot === id));
-  const daftarSlot = (): Mt2SlotDaftar => ({ slot: clone(slots), batas_harian: batasHarian, hari_ini: { terpakai, batas: batasHarian } });
+  const daftarSlot = (): Mt2SlotDaftar => ({ slot: clone(slots), batas_harian: batasHarian, batas_permintaan: batasPermintaan, hari_ini: { terpakai, batas: batasHarian } });
   const mesinOk = (id: Mt2SlotId) => slotView(id).status === 'tersambung';
 
   const api: Mt2Api = {
     mesin: async () => ({ gpt_image: mesinOk('gpt_image'), nano_banana: mesinOk('nano_banana'), omni: mesinOk('omni'), penilai: mesinOk('penilai'), biaya_hari_ini: { terpakai, batas: batasHarian, mata_uang: 'IDR' } }),
     slot: async () => daftarSlot(),
-    slotBatas: async (b) => {
+    slotBatas: async (b, p) => {
       if (b !== null && (!Number.isFinite(b) || b < 0)) throw new ApiError(422, 'VALIDATION', 'Batas biaya harus angka 0 atau lebih.');
+      if (p !== undefined && p !== null && (!Number.isFinite(p) || p < 0)) throw new ApiError(422, 'VALIDATION', 'Batas sekali jalan harus angka 0 atau lebih.');
       batasHarian = b;
+      if (p !== undefined) batasPermintaan = p;
       return daftarSlot();
     },
     slotKunci: async (slot, key) => {

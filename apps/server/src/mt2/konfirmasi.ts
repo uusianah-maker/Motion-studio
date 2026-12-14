@@ -37,6 +37,7 @@ export function createMt2Konfirmasi(opts: { mesin: Mt2MesinAi; biaya: Mt2Biaya; 
       const satuan = harga_satuan(input.jenis, input.mesin, harga);
       const biaya = satuan === null ? null : satuan * input.jumlah;
       const hari = await opts.biaya.hariIni();
+      const permintaan = await opts.biaya.batasPermintaan();
       const p: Mt2Perkiraan = {
         token: randomBytes(18).toString('base64url'),
         jenis: input.jenis,
@@ -47,7 +48,9 @@ export function createMt2Konfirmasi(opts: { mesin: Mt2MesinAi; biaya: Mt2Biaya; 
         biaya,
         mata_uang: 'IDR',
         hari_ini: hari,
-        dalam_batas: hari.batas === null || (biaya ?? 0) + hari.terpakai <= hari.batas,
+        batas_permintaan: permintaan,
+        // No price = no figure to approve: the run is refused until the owner fills the price.
+        dalam_batas: biaya !== null && (hari.batas === null || biaya + hari.terpakai <= hari.batas) && (permintaan === null || biaya <= permintaan),
         catatan: input.catatan ?? (satuan === null ? 'Harga per item belum diisi di menu AI, jadi biaya belum bisa dihitung.' : null),
         berlaku_sampai: now() + MT2_PERKIRAAN_BERLAKU_MS,
       };
@@ -61,10 +64,19 @@ export function createMt2Konfirmasi(opts: { mesin: Mt2MesinAi; biaya: Mt2Biaya; 
       if (t.dipakai) throw new ApiError(428, 'NOT_APPROVED', 'Persetujuan ini sudah dipakai. Minta perkiraan baru.');
       if (t.p.berlaku_sampai < now()) throw new ApiError(428, 'NOT_APPROVED', 'Persetujuan sudah kedaluwarsa (lebih dari 15 menit). Minta perkiraan baru.');
       if (t.p.jenis !== jenis || t.sidik !== sidikLingkup(lingkup)) throw new ApiError(428, 'NOT_APPROVED', 'Pilihan berubah sejak perkiraan dibuat. Minta perkiraan baru.');
-      // Live check (not the one from `terbit`): the owner may have raised the cap, or spent more, since.
-      const hari = await opts.biaya.hariIni();
-      if (hari.batas !== null && hari.terpakai + (t.p.biaya ?? 0) > hari.batas) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas harian. Kurangi jumlah atau naikkan batas di menu AI.');
+      if (t.p.biaya === null) throw new ApiError(409, 'PRECONDITION', 'Harga per item belum diisi di Kunci API, jadi biaya tidak bisa diperkirakan. Isi harganya dulu lalu minta perkiraan baru.');
+      // Consume BEFORE any await: two requests with the same token arriving together must not both pass.
       t.dipakai = true;
+      try {
+        // Live check (not the one from `terbit`): the owner may have raised the cap, or spent more, since.
+        const hari = await opts.biaya.hariIni();
+        if (hari.batas !== null && hari.terpakai + t.p.biaya > hari.batas) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas harian. Kurangi jumlah atau naikkan batas di menu AI.');
+        const permintaan = await opts.biaya.batasPermintaan();
+        if (permintaan !== null && t.p.biaya > permintaan) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas sekali jalan. Kurangi jumlah atau naikkan batas di menu AI.');
+      } catch (e) {
+        t.dipakai = false; // nothing was started, so the estimate may be tried again after fixing the cap
+        throw e;
+      }
       return t.p;
     },
   };

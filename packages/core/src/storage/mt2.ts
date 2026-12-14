@@ -121,6 +121,8 @@ export interface Mt2Perkiraan {
   biaya: number | null;
   mata_uang: 'IDR';
   hari_ini: { terpakai: number; batas: number | null };
+  /** Cap for one approved run (IDR); null = none. */
+  batas_permintaan: number | null;
   /** Would this run pass the daily cap? false = the server will refuse it. */
   dalam_batas: boolean;
   catatan: string | null;
@@ -457,6 +459,8 @@ export interface Mt2SlotDaftar {
   slot: Mt2SlotView[];
   /** Daily spend cap (IDR) over all MT2 engines; null = none. */
   batas_harian: number | null;
+  /** Spend cap for one approved run ("per permintaan", IDR); null = none. */
+  batas_permintaan: number | null;
   hari_ini: { terpakai: number; batas: number | null };
 }
 /** POST /api/ai/mt2-slot/:slot/atur — every field optional; null clears it. */

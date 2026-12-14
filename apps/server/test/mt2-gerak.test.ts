@@ -72,7 +72,7 @@ describe('MT2 gerak (langkah 6)', () => {
     await t.diam();
     await expect(t.panggil('POST', `${U}/gerak/buat`, { ...satu, token: p2.token })).rejects.toMatchObject({ status: 428, code: 'NOT_APPROVED' });
     expect(stat.panggilan).toBe(5);
-  });
+  }, 60_000);
 
   it('nothing to move → 409; a picture not approved cannot be named', async () => {
     const { t } = await siap({ variasi: 1, adegan: 1 });

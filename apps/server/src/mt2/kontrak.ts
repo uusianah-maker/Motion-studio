@@ -85,7 +85,9 @@ export interface Mt2Konfirmasi {
 export interface Mt2Biaya {
   catat(e: { jenis: Mt2JenisBiaya; project_id: string | null; brand_id: string | null; mesin: string; model: string | null; ok: boolean; biaya: number | null }): Promise<void>;
   hariIni(): Promise<{ terpakai: number; batas: number | null }>;
-  /** Throws ApiError 402 BUDGET_EXCEEDED when one more item of `biaya` would pass the daily cap. */
+  /** Cap (IDR) for one approved run ("per permintaan"); null = none. */
+  batasPermintaan(): Promise<number | null>;
+  /** Throws ApiError 409 PRECONDITION when the price is unknown (null). Throws ApiError 402 BUDGET_EXCEEDED when one more item of `biaya` would pass the daily cap. */
   cekSatu(biaya: number | null): Promise<void>;
 }
 

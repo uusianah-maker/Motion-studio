@@ -5,7 +5,7 @@ import type { Api } from '../../api';
 import { parseDecimal } from '../../lib';
 import type { Mt2SlotAtur, Mt2SlotDaftar, Mt2SlotId, Mt2SlotView } from '../../mt2Api';
 import { Galat } from './pieces';
-import { rupiah, teksHariIni } from './helpers';
+import { rupiah, teksBatasPermintaan, teksHariIni } from './helpers';
 
 export const SLOT_STATUS: Record<Mt2SlotView['status'], { teks: string; kelas: string }> = {
   belum_diisi: { teks: 'belum diisi', kelas: '' },
@@ -161,12 +161,14 @@ export function KunciApi({ api, readOnly = false, judulBesar = false }: { api: A
   const [d, setD] = useState<Mt2SlotDaftar | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [batas, setBatas] = useState('');
+  const [batasP, setBatasP] = useState('');
   const [catat, setCatat] = useState<string | null>(null);
   const muat = useCallback(async () => {
     try {
       const r = await api.mt2.slot();
       setD(r);
       setBatas(r.batas_harian === null ? '' : String(r.batas_harian));
+      setBatasP(r.batas_permintaan === null ? '' : String(r.batas_permintaan));
       setError(null);
     } catch (e) {
       setError(e);
@@ -179,11 +181,13 @@ export function KunciApi({ api, readOnly = false, judulBesar = false }: { api: A
   const simpanBatas = async () => {
     const n = parseDecimal(batas);
     if (batas.trim() && (n === null || n < 0)) return setError(new Error('Batas biaya harus angka, Rp 0 atau lebih (kosong = tanpa batas).'));
+    const np = parseDecimal(batasP);
+    if (batasP.trim() && (np === null || np < 0)) return setError(new Error('Batas sekali jalan harus angka, Rp 0 atau lebih (kosong = tanpa batas).'));
     try {
-      const r = await api.mt2.slotBatas(batas.trim() ? n : null);
+      const r = await api.mt2.slotBatas(batas.trim() ? n : null, batasP.trim() ? np : null);
       setD(r);
       setError(null);
-      setCatat('Batas biaya harian disimpan.');
+      setCatat('Batas biaya disimpan.');
     } catch (e) {
       setError(e);
     }
@@ -215,10 +219,14 @@ export function KunciApi({ api, readOnly = false, judulBesar = false }: { api: A
                 Batas biaya per hari (Rp, kosong = tanpa batas)
                 <input aria-label="Batas biaya per hari" inputMode="numeric" value={batas} disabled={readOnly} onChange={(e) => setBatas(e.target.value)} style={{ width: 120 }} />
               </label>
+              <label className="mt2Inline">
+                Batas biaya sekali jalan (Rp, kosong = tanpa batas)
+                <input aria-label="Batas biaya sekali jalan" inputMode="numeric" value={batasP} disabled={readOnly} onChange={(e) => setBatasP(e.target.value)} style={{ width: 120 }} />
+              </label>
               <button className="btn small" disabled={readOnly} onClick={() => void simpanBatas()}>
                 Simpan batas
               </button>
-              <span className="mt2Meta">{teksHariIni(d.hari_ini)}</span>
+              <span className="mt2Meta">{teksHariIni(d.hari_ini)} · {teksBatasPermintaan(d.batas_permintaan)}</span>
               {d.slot
                 .filter((s) => s.slot === 'gpt_image')
                 .map((s) => (

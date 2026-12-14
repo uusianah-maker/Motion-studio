@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { loadRegistry } from '../src/core.js';
 import type { Mt2Hasil, Mt2ProyekView } from '../src/mt2/kontrak.js';
 import { crc32 } from '../src/mt2/lokal/zip.js';
-import { bacaHasil, bacaMusik, fileProyek, hasilPath, musikPath, tulisJson } from '../src/mt2/simpan.js';
+import { bacaHasil, bacaInti, bacaMusik, fileProyek, hasilPath, musikPath, tulisJson } from '../src/mt2/simpan.js';
 import { type Mt2Uji, siapkanMt2 } from './mt2/bantu.js';
 import { PROYEK, ambil, buatM4a, semai, semaiKlip } from './mt2/bantu-gerak.js';
 
@@ -72,8 +72,10 @@ describe('MT2 gabung (langkah 8)', () => {
     const info = await probe(hasilPath(t.ws, PROYEK, 'v1'));
     expect(info).toMatchObject({ w: 1080, h: 1920, fps: 30, vcodec: 'h264', acodec: 'aac' });
     expect(info.durasi).toBeGreaterThan(2.8);
-    expect(info.durasi).toBeLessThan(3.3); // 2 clips of 1.5 s; the 6 s music is cut
-    expect(h.durasi).toBeGreaterThan(2.8);
+    // 2 clips of 1.5 s fitted to the 4 s of the reference video; the 6 s music is cut to the same length
+    expect(info.durasi).toBeGreaterThan(3.8);
+    expect(info.durasi).toBeLessThan(4.3);
+    expect(h.durasi).toBeGreaterThan(3.8);
     // in the project media, ready for the Editor
     const reg = await loadRegistry(t.ws);
     expect(reg.versions[h.ref!.version_id]).toMatchObject({ media_id: h.ref!.media_id, lifecycle: 'active' });
@@ -86,6 +88,27 @@ describe('MT2 gabung (langkah 8)', () => {
     expect(h2.status).toBe('siap');
     expect(h2.ref!.media_id).toBe(h.ref!.media_id);
   }, 60_000);
+
+  it('the length follows the owner (durasi_target) or else the reference video, not what the engine returned', async () => {
+    const t = await siapkanMt2();
+    const lad = await semai(t, { variasi: 1, adegan: 2, durasiTarget: 6 });
+    await semaiKlip(t, lad, { setuju: true });
+    await setMusik(t, 'tanpa');
+    await t.panggil('POST', `${U}/gabung`, {});
+    await t.diam();
+    let info = await probe(hasilPath(t.ws, PROYEK, 'v1'));
+    expect(info.durasi).toBeGreaterThan(5.8);
+    expect(info.durasi).toBeLessThan(6.3);
+    expect((await bacaHasil(t.ws, PROYEK))[0]!.durasi).toBeGreaterThan(5.8);
+    // shorter than the clips: cut
+    const inti = await bacaInti(t.ws, PROYEK);
+    await tulisJson(fileProyek(t.ws, PROYEK, 'proyek'), { ...inti!, durasi_target: 2 });
+    await t.panggil('POST', `${U}/gabung`, {});
+    await t.diam();
+    info = await probe(hasilPath(t.ws, PROYEK, 'v1'));
+    expect(info.durasi).toBeGreaterThan(1.8);
+    expect(info.durasi).toBeLessThan(2.3);
+  }, 90_000);
 
   it('music shorter than the video: still the video length; "tanpa" gives silence; an uploaded music (media ref) is used', async () => {
     const t = await siapkanMt2();
@@ -104,7 +127,7 @@ describe('MT2 gabung (langkah 8)', () => {
     await t.diam();
     info = await probe(hasilPath(t.ws, PROYEK, 'v1'));
     expect(info).toMatchObject({ w: 1080, h: 1920, acodec: 'aac' });
-    expect(info.durasi).toBeLessThan(3.3);
+    expect(info.durasi).toBeLessThan(4.3);
 
     const lagu = path.join(t.dir, 'bahan', 'lagu.m4a');
     await buatM4a(lagu, 5);

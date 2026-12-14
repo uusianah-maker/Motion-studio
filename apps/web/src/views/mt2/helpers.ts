@@ -22,6 +22,9 @@ export function teksPerkiraan(p: Pick<Mt2Perkiraan, 'rincian' | 'biaya'>): strin
 }
 
 /** "Biaya hari ini Rp 12.000 dari batas Rp 300.000" / "... (tanpa batas)". */
+/** "Batas sekali jalan Rp 50.000" / "(tanpa batas sekali jalan)". */
+export const teksBatasPermintaan = (b: number | null): string => (b === null ? 'tanpa batas sekali jalan' : `batas sekali jalan ${rupiah(b)}`);
+
 export function teksHariIni(h: { terpakai: number; batas: number | null }): string {
   return h.batas === null ? `Biaya hari ini ${rupiah(h.terpakai)} (tanpa batas harian)` : `Biaya hari ini ${rupiah(h.terpakai)} dari batas ${rupiah(h.batas)}`;
 }
@@ -32,6 +35,8 @@ export const perkiraanKedaluwarsa = (p: Pick<Mt2Perkiraan, 'berlaku_sampai'>, no
 export function bolehSetuju(p: Mt2Perkiraan | null, now = Date.now()): { ok: boolean; alasan: string | null } {
   if (!p) return { ok: false, alasan: null };
   if (p.jumlah <= 0) return { ok: false, alasan: 'Tidak ada yang perlu dibuat.' };
+  if (p.biaya === null) return { ok: false, alasan: 'Harga per item belum diisi, jadi biaya belum bisa diperkirakan. Isi harganya di Kunci API dulu.' };
+  if (p.batas_permintaan !== null && p.biaya > p.batas_permintaan) return { ok: false, alasan: `Melewati batas sekali jalan (${rupiah(p.batas_permintaan)}). Kurangi jumlahnya atau naikkan batas di Kunci API.` };
   if (!p.dalam_batas) return { ok: false, alasan: 'Melewati batas biaya harian, server akan menolak. Naikkan batas di Kunci API atau kurangi jumlahnya.' };
   if (perkiraanKedaluwarsa(p, now)) return { ok: false, alasan: 'Perkiraan sudah kedaluwarsa, hitung ulang.' };
   return { ok: true, alasan: null };

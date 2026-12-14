@@ -19,7 +19,7 @@ import {
   type Mt2PustakaLokasi,
   type Mt2Tugas,
 } from './kontrak.js';
-import { PUSTAKA_KOSONG, baruId, bacaPustakaLokasi, bacaUnggahanGambar, catatKeputusan, cekId, fileLokasi, gambarLokasiPath, kirimBerkas, simpanBerkas, ubahJson } from './simpan.js';
+import { PUSTAKA_KOSONG, baruId, bacaPustakaLokasi, bacaUnggahanGambar, catatKeputusan, cekId, fileLokasi, gambarLokasiPath, kirimBerkas, pemakaianBrand, simpanBerkas, ubahJson } from './simpan.js';
 
 /**
  * Motion Transfer v2 step 3 — Pustaka Lokasi (team kunci-karakter-lokasi; PRD §4.3, DESAIN-TEKNIS §4.2).
@@ -298,7 +298,9 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const id = cekId(params.lokasi_id, 'lokasi_id');
         const body = await readJsonBody(req);
         onlyKeys(body, ['expected_revision']);
-        cari(await muat(brandId), id);
+        const lama = cari(await muat(brandId), id);
+        const pakai = (await pemakaianBrand(ws, brandId)).lokasi.get(id) ?? 0;
+        if (pakai > 0) throw new ApiError(409, 'CONFLICT', `Lokasi "${lama.nama}" dipakai ${pakai} proyek. Lepas dari proyek dulu sebelum dihapus.`);
         deps.antrean.batalSemua({ brand_id: brandId, jenis: 'lokasi', sasaranAwalan: sasaranOf(id) });
         const pustaka = await ubahP(brandId, (p) => {
           cekRevisi(p, body.expected_revision);

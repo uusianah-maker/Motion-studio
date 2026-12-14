@@ -14,6 +14,7 @@ import { siapkanZip } from './lokal/zip.js';
 import {
   bacaAdegan,
   bacaHasil,
+  bacaInti,
   bacaMusik,
   bacaPotongan,
   bacaQc,
@@ -131,16 +132,28 @@ async function susunRencana(ws: Workspace, projectId: string, variasiIds: string
 
 // ------------------------------------------------------------------ FFmpeg
 
+/**
+ * Length of the joined video: the owner's chosen length, else the reference video's. The providers
+ * return clips of their own fixed lengths, so the joined result is fitted to this (null = no target).
+ */
+export const panjangTarget = (inti: { durasi_target: number | null; durasi_contoh: number | null }): number | null => {
+  const t = inti.durasi_target ?? inti.durasi_contoh;
+  return t && t > 0 ? t : null;
+};
+/** Slow down / speed up clips only a little (±25%); what is still missing is a held last frame, what is too much is cut. */
+export const skalaKlip = (jumlahKlip: number, target: number | null): number => (target && jumlahKlip > 0 ? Math.min(1.25, Math.max(0.8, target / jumlahKlip)) : 1);
+
 /** ffmpeg arguments: every clip scaled / cropped to 1080x1920 30 fps, joined; the music (or silence) cut to the length. */
-export function argsGabung(o: { klip: string[]; musik: string | null; panjang: number; keluar: string }): string[] {
+export function argsGabung(o: { klip: string[]; musik: string | null; panjang: number; keluar: string; skala?: number }): string[] {
   const n = o.klip.length;
   const L = o.panjang.toFixed(3);
   const args = ['-hide_banner', '-nostdin', '-v', 'error', '-y'];
   for (const f of o.klip) args.push('-i', f);
   if (o.musik) args.push('-i', o.musik);
   else args.push('-f', 'lavfi', '-t', L, '-i', 'anullsrc=r=44100:cl=stereo');
-  const bagian = o.klip.map((_, i) => `[${i}:v]scale=${LEBAR}:${TINGGI}:force_original_aspect_ratio=increase,crop=${LEBAR}:${TINGGI},setsar=1,fps=${FPS},format=yuv420p[v${i}]`);
-  const gabung = `${o.klip.map((_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0[v]`;
+  const bagian = o.klip.map((_, i) => `[${i}:v]scale=${LEBAR}:${TINGGI}:force_original_aspect_ratio=increase,crop=${LEBAR}:${TINGGI},setsar=1,fps=${FPS}${o.skala && o.skala !== 1 ? `,setpts=PTS*${o.skala.toFixed(4)}` : ''},format=yuv420p[v${i}]`);
+  // tpad holds the last frame when the clips are still shorter than the target; -t cuts anything longer.
+  const gabung = `${o.klip.map((_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0,tpad=stop_mode=clone:stop_duration=${L}[v]`;
   const fade = Math.max(0, o.panjang - FADE);
   const suara = o.musik ? `[${n}:a]aresample=44100,atrim=0:${L},asetpts=PTS-STARTPTS,afade=t=out:st=${fade.toFixed(3)}:d=${FADE},apad=whole_dur=${L}[a]` : `[${n}:a]anull[a]`;
   args.push('-filter_complex', [...bagian, gabung, suara].join(';'), '-map', '[v]', '-map', '[a]');
@@ -165,14 +178,19 @@ export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         h.status = 'menggabung';
         h.alasan = null;
       });
-      let panjang = 0;
+      let jumlah = 0;
       for (const k of r.klip) {
         const p = await probeFile(k.file);
         if (!p) throw new ApiError(422, 'PRECONDITION', `Potongan adegan ${namaAdegan(k.kunci)} tidak bisa dibaca`);
-        panjang += p.duration_ms / 1000;
+        jumlah += p.duration_ms / 1000;
       }
+      // The result follows the reference video (or the length the owner chose), not whatever the engine returned.
+      const inti = await bacaInti(ws, projectId);
+      const target = inti ? panjangTarget(inti) : null;
+      const skala = skalaKlip(jumlah, target);
+      const panjang = target ?? jumlah;
       const keluar = path.join(kerja.dir, 'hasil.mp4');
-      const jalankan = (musik: string | null) => runFfmpeg(argsGabung({ klip: r.klip.map((k) => k.file), musik, panjang, keluar }), { cwd: kerja.dir, signal });
+      const jalankan = (musik: string | null) => runFfmpeg(argsGabung({ klip: r.klip.map((k) => k.file), musik, panjang, keluar, skala }), { cwd: kerja.dir, signal });
       if (r.musik.pilihan === 'tanpa') await jalankan(null);
       else if (r.musik.pilihan === 'contoh') await jalankan(musikPath(ws, projectId));
       else await denganBerkasMedia(ws, r.musik.ref as Mt2Ref, (abs) => jalankan(abs));

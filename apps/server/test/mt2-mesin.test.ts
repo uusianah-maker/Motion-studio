@@ -260,7 +260,7 @@ describe('MT2 konfirmasi biaya + catatan pemakaian', () => {
     expect(await b.hariIni()).toEqual({ terpakai: 600, batas: 1000 });
     await expect(b.cekSatu(400)).resolves.toBeUndefined();
     await expect(b.cekSatu(401)).rejects.toMatchObject({ status: 402, code: 'BUDGET_EXCEEDED' });
-    await expect(b.cekSatu(null)).resolves.toBeUndefined();
+    await expect(b.cekSatu(null)).rejects.toMatchObject({ status: 409, code: 'PRECONDITION' }); // unknown price is not free
     batas = null;
     await expect(b.cekSatu(9_999_999)).resolves.toBeUndefined();
     jam += 24 * 3600_000;

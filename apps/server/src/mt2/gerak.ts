@@ -136,6 +136,22 @@ function ubahPotongan(ws: Workspace, projectId: string, adegan: { variasi_id: st
   });
 }
 
+/**
+ * A run that did not finish (cancelled / failed / server restarted) goes back to what it was: an older
+ * clip that was already made and paid for (versi > 0, file still on disk) stays 'siap' with its QC and
+ * decision, so the team can still keep it or replace it by hand. Only a first-time clip becomes
+ * 'batal' / 'gagal'.
+ */
+function kembaliSemulaKlip(p: Mt2Potongan, hasil: 'batal' | 'gagal', alasan: string): void {
+  if (p.versi > 0) {
+    p.status = 'siap';
+    p.alasan = hasil === 'batal' ? null : `Buat ulang gagal, potongan lama masih dipakai. ${alasan}`.slice(0, 300);
+  } else {
+    p.status = hasil;
+    p.alasan = alasan;
+  }
+}
+
 const aktifDi = (deps: Mt2Deps, projectId: string, jenis: 'gerak' | 'qc' | 'gabung', sasaran: string) => deps.antrean.daftar({ project_id: projectId, jenis }).some((t) => (t.state === 'antre' || t.state === 'jalan') && t.sasaran === sasaran);
 export const sedangJalan = aktifDi;
 
@@ -152,8 +168,7 @@ export async function tandaiTerhentiProyek(ws: Workspace, deps: Mt2Deps, project
   await ubahJson<Mt2Potongan[]>(file, [], (daftar) => {
     for (const p of daftar) {
       if ((p.status === 'antre' || p.status === 'membuat') && !aktifDi(deps, projectId, 'gerak', sasaranItem(p.variasi_id, p.kunci))) {
-        p.status = 'gagal';
-        p.alasan = 'Terhenti karena server mulai ulang. Buat ulang potongan ini.';
+        kembaliSemulaKlip(p, 'gagal', 'Terhenti karena server mulai ulang. Buat ulang potongan ini.');
       }
     }
   });
@@ -286,12 +301,15 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       await deps.biaya.catat({ jenis: 'gerak', project_id: projectId, brand_id: inti.brand_id, mesin: 'omni', model: out.model, ok: true, biaya: hargaPotongan }).catch((e) => deps.onError?.(e));
 
       const tujuan = klipPath(ws, projectId, it.variasi_id, it.kunci);
-      await simpanBerkas(tujuan, out.bytes);
-      const probe = await probeFile(tujuan);
+      // Probe a temp copy first so an unreadable result never destroys an older clip that is still in use.
+      const sementara = `${tujuan}.baru-${Date.now().toString(36)}.tmp`;
+      await simpanBerkas(sementara, out.bytes);
+      const probe = await probeFile(sementara);
       if (probe === null || (probe && !probe.video_codec)) {
-        await fsp.rm(tujuan, { force: true });
+        await fsp.rm(sementara, { force: true });
         throw new Mt2MesinError('Hasil dari mesin gerak bukan video yang bisa dibaca. Coba buat ulang.', 'lain');
       }
+      await fsp.rename(sementara, tujuan);
       await ubahPotongan(ws, projectId, adegan, (p) => {
         p.status = 'siap';
         p.sumber = 'mesin';
@@ -309,8 +327,8 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       // A failed call costs nothing; it is written down only when the engine was actually asked.
       if (dipanggil && !dibatalkan) await deps.biaya.catat({ jenis: 'gerak', project_id: projectId, brand_id: inti.brand_id, mesin: 'omni', model: null, ok: false, biaya: 0 }).catch(() => undefined);
       await ubahPotongan(ws, projectId, adegan, (p) => {
-        p.status = dibatalkan ? 'batal' : 'gagal';
-        p.alasan = dibatalkan ? 'Dibatalkan' : pesanAman(e);
+        if (dibatalkan) kembaliSemulaKlip(p, 'batal', 'Dibatalkan');
+        else kembaliSemulaKlip(p, 'gagal', pesanAman(e));
         p.diubah_at = deps.now();
       }).catch(() => undefined);
       if (dibatalkan) return;
@@ -369,8 +387,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         await ubahJson<Mt2Potongan[]>(fileProyek(ws, projectId, 'potongan'), [], (daftar) => {
           for (const p of daftar) {
             if (p.status === 'antre' || p.status === 'membuat') {
-              p.status = 'batal';
-              p.alasan = 'Dibatalkan';
+              kembaliSemulaKlip(p, 'batal', 'Dibatalkan');
               p.diubah_at = deps.now();
             }
           }

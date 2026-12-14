@@ -95,6 +95,24 @@ export const hasilPath = (ws: Workspace, projectId: string, variasiId: string) =
   return path.join(dirProyek(ws, projectId), 'hasil', `${variasiId}.mp4`);
 };
 
+/**
+ * How many projects of a brand use each character / location (counted from every project's own
+ * proyek.json, so it is always current). Used to refuse deleting something a project still uses.
+ */
+export async function pemakaianBrand(ws: Workspace, brandId: string): Promise<{ karakter: Map<string, number>; lokasi: Map<string, number> }> {
+  const karakter = new Map<string, number>();
+  const lokasi = new Map<string, number>();
+  const root = path.dirname(path.dirname(path.dirname(dirProyek(ws, 'x'))));
+  for (const id of await fsp.readdir(root).catch(() => [] as string[])) {
+    if (!PID_RE.test(id)) continue;
+    const inti = await bacaInti(ws, id).catch(() => null);
+    if (!inti || inti.brand_id !== brandId) continue;
+    if (inti.karakter_id) karakter.set(inti.karakter_id, (karakter.get(inti.karakter_id) ?? 0) + 1);
+    for (const l of new Set(inti.lokasi_ids)) lokasi.set(l, (lokasi.get(l) ?? 0) + 1);
+  }
+  return { karakter, lokasi };
+}
+
 // ------------------------------------------------------------------ JSON read / write (one writer per file)
 
 /** Read a JSON file; a missing file gives `bawaan` (a fresh copy). A corrupt file is a 500 (fail closed). */

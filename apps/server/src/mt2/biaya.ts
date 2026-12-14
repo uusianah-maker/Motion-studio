@@ -41,7 +41,7 @@ export async function terpakaiHariIniFile(stateDir: string, now: () => number = 
   return total;
 }
 
-export function createMt2Biaya(opts: { stateDir: string; batasHarian: () => Promise<number | null>; now?: () => number }): Mt2Biaya {
+export function createMt2Biaya(opts: { stateDir: string; batasHarian: () => Promise<number | null>; batasPermintaan?: () => Promise<number | null>; now?: () => number }): Mt2Biaya {
   const now = opts.now ?? Date.now;
   const file = path.join(opts.stateDir, 'mt2-pakai.jsonl');
   let menulis: Promise<void> = Promise.resolve();
@@ -65,11 +65,15 @@ export function createMt2Biaya(opts: { stateDir: string; batasHarian: () => Prom
     async hariIni() {
       return { terpakai: await terpakaiHariIni(), batas: await opts.batasHarian() };
     },
+    async batasPermintaan() {
+      return opts.batasPermintaan ? opts.batasPermintaan() : null;
+    },
     async cekSatu(biaya) {
+      if (biaya === null) throw new ApiError(409, 'PRECONDITION', 'Harga per item belum diisi di Kunci API, jadi biaya tidak bisa diperkirakan. Isi harganya dulu.');
       const batas = await opts.batasHarian();
       if (batas === null) return;
       const terpakai = await terpakaiHariIni();
-      if (terpakai + (biaya ?? 0) > batas) throw new ApiError(402, 'BUDGET_EXCEEDED', `Batas biaya harian Motion Transfer tercapai (${terpakai} dari ${batas} rupiah). Naikkan batas di menu AI atau lanjutkan besok.`);
+      if (terpakai + biaya > batas) throw new ApiError(402, 'BUDGET_EXCEEDED', `Batas biaya harian Motion Transfer tercapai (${terpakai} dari ${batas} rupiah). Naikkan batas di menu AI atau lanjutkan besok.`);
     },
   };
 }

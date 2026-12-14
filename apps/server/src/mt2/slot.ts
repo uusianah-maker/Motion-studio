@@ -54,12 +54,15 @@ export interface Mt2SlotStore {
   kunciUntuk(slot: Mt2SlotId): Promise<string | null>;
   /** Daily cap (IDR) over all MT2 engines; null = none. */
   batasHarian(): Promise<number | null>;
+  /** Cap (IDR) for one approved run; null = none. */
+  batasPermintaan(): Promise<number | null>;
   flush(): Promise<void>;
   /** Key + settings of one slot for an engine call; null = slot has no usable key. */
   muat(slot: Mt2SlotId): Promise<Mt2SlotMuat | null>;
   /** Spend today (IDR) + the cap, for the owner screen and the header pills. */
   hariIni(): Promise<{ terpakai: number; batas: number | null }>;
   setBatas(n: number | null): Promise<void>;
+  setBatasPermintaan(n: number | null): Promise<void>;
   /** Paste (or clear with null) the key of a slot; the stored test result is dropped. */
   setKunci(slot: Mt2SlotId, key: string | null): Promise<void>;
   atur(slot: Mt2SlotId, a: Mt2SlotAtur): Promise<void>;
@@ -86,11 +89,12 @@ interface SlotData {
 interface FileShape {
   version: 1;
   batas_harian: number | null;
+  batas_permintaan: number | null;
   slots: Record<Mt2SlotId, SlotData>;
   updated_at: number;
 }
 const SLOT_KOSONG = (): SlotData => ({ penyedia: null, model: null, model_terdeteksi: null, tujuan: null, harga: null, catatan: null, sealed_key: null, key_hint: null, last_test: null });
-const KOSONG = (): FileShape => ({ version: 1, batas_harian: null, slots: { gpt_image: SLOT_KOSONG(), nano_banana: SLOT_KOSONG(), omni: SLOT_KOSONG(), penilai: SLOT_KOSONG() }, updated_at: 0 });
+const KOSONG = (): FileShape => ({ version: 1, batas_harian: null, batas_permintaan: null, slots: { gpt_image: SLOT_KOSONG(), nano_banana: SLOT_KOSONG(), omni: SLOT_KOSONG(), penilai: SLOT_KOSONG() }, updated_at: 0 });
 const aadOf = (slot: Mt2SlotId) => `mt2-slot/${slot}`;
 const LOOPBACK_RE = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?(\/[A-Za-z0-9._~/-]*)?$/;
 const bad = (msg: string) => new ApiError(422, 'EDIT_INVALID', msg);
@@ -123,7 +127,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
   try {
     const parsed = JSON.parse(await fsp.readFile(file, 'utf8')) as Partial<FileShape>;
     if (parsed.version !== 1) throw new Error('bad');
-    data = { ...KOSONG(), batas_harian: typeof parsed.batas_harian === 'number' ? parsed.batas_harian : null, updated_at: parsed.updated_at ?? 0 };
+    data = { ...KOSONG(), batas_harian: typeof parsed.batas_harian === 'number' ? parsed.batas_harian : null, batas_permintaan: typeof parsed.batas_permintaan === 'number' ? parsed.batas_permintaan : null, updated_at: parsed.updated_at ?? 0 };
     for (const s of MT2_SLOT) data.slots[s] = { ...SLOT_KOSONG(), ...(parsed.slots?.[s] ?? {}) };
     // Fail closed: a key sealed with another server key is unusable (never silently dropped).
     for (const s of MT2_SLOT) if (data.slots[s].sealed_key) (await getBox()).open(data.slots[s].sealed_key!, aadOf(s));
@@ -294,10 +298,15 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
     muat,
     punyaSambungan: (id) => !!opts.aiStore.find(id),
     batasHarian: async () => data.batas_harian,
+    batasPermintaan: async () => data.batas_permintaan,
     hariIni: async () => ({ terpakai: await terpakaiHariIniFile(opts.stateDir, now), batas: data.batas_harian }),
     flush: () => writing,
     async setBatas(n) {
       data.batas_harian = n;
+      await save();
+    },
+    async setBatasPermintaan(n) {
+      data.batas_permintaan = n;
       await save();
     },
     async setKunci(slot, key) {
@@ -364,7 +373,7 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
   const dev = deps.devEndpoints === true;
   const daftar = async (): Promise<Mt2SlotDaftar> => {
     const h = await slots.hariIni();
-    return { slot: await slots.lihat(), batas_harian: h.batas, hari_ini: h };
+    return { slot: await slots.lihat(), batas_harian: h.batas, batas_permintaan: await slots.batasPermintaan(), hari_ini: h };
   };
   return [
     { method: 'GET', path: '/api/ai/mt2-slot', handle: daftar },
@@ -373,10 +382,18 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
       path: '/api/ai/mt2-slot/batas',
       handle: async ({ req }) => {
         const body = await readJsonBody(req);
-        onlyKeys(body, ['batas_harian']);
-        const b = body.batas_harian;
-        if (b !== null && !(typeof b === 'number' && Number.isFinite(b) && b >= 0 && b <= 1_000_000_000)) throw bad('Batas harian harus angka rupiah ≥ 0 (kosong = tanpa batas)');
-        await slots.setBatas(b === null || b === undefined ? null : Math.round(b));
+        onlyKeys(body, ['batas_harian', 'batas_permintaan']);
+        const valid = (b: unknown, apa: string): number | null => {
+          if (b !== null && b !== undefined && !(typeof b === 'number' && Number.isFinite(b) && b >= 0 && b <= 1_000_000_000)) throw bad(`${apa} harus angka rupiah ≥ 0 (kosong = tanpa batas)`);
+          return b === null || b === undefined ? null : Math.round(b as number);
+        };
+        // Each key is optional; an empty body keeps the old meaning (clear the daily cap).
+        const harian = Object.hasOwn(body, 'batas_harian') || !Object.hasOwn(body, 'batas_permintaan');
+        const permintaan = Object.hasOwn(body, 'batas_permintaan');
+        const nh = harian ? valid(body.batas_harian, 'Batas harian') : null;
+        const np = permintaan ? valid(body.batas_permintaan, 'Batas sekali jalan') : null;
+        if (harian) await slots.setBatas(nh);
+        if (permintaan) await slots.setBatasPermintaan(np);
         return daftar();
       },
     },
