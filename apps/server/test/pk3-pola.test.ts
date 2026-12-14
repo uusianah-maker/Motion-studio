@@ -217,4 +217,31 @@ describe('PK-3 /api/beatspot-pola', () => {
     const bb = await siapBahan(b, { state: 'berjalan' });
     expect((await b.call('POST', `/api/beatspot-pola/${bb.brand}`, { dari_job: { project_id: 'b', job_id: bb.job }, nama: 'A', expected_revision: 0 })).status).toBe(422);
   });
+  it('PK-5: simpan dengan pakai_pilihan menyimpan pola AKHIR (pilihan tim), bukan hasil sistem mentah', async () => {
+    const t = await mulai();
+    const { brand, job } = await siapBahan(t);
+    const dj = { project_id: 'b', job_id: job };
+    // Tampilan job butuh status mesin yang lengkap (mode pola, selesai).
+    await fsp.writeFile(path.join(engineJobDir(t.ws, 'b', job), 'status.json'), JSON.stringify({ schema: 'engine-status/1', job_id: job, project_id: 'b', mode: 'pola', state: 'siap', tahap: 'selesai', persen: 100, pesan: '', created_at: 1, started_at: 1, finished_at: 2, exit_code: 0, alasan: null, lease_id: null }));
+    const lengkap = { ...baca, tempo: { bpm: 119.93, detik_per_ketukan: 0.5003, ketukan_pertama: 0.54, ketukan: Array.from({ length: 60 }, (_, i) => Math.round((0.54 + i * 0.5003) * 1000) / 1000) }, ketukan_akhir: 45, adegan: baca.adegan.map((a) => ({ ...a, mulai: a.ketukan_mulai * 0.5, ganti: a.ketukan_ganti * 0.5, akhir: a.ketukan_akhir * 0.5 })), titik: [] };
+    await fsp.writeFile(path.join(engineJobDir(t.ws, 'b', job), 'out', 'pola.json'), JSON.stringify(lengkap));
+    // Tanpa pilihan: potongan semu s1 bawaannya satu adegan (ikut AI), sama dengan hasil sistem.
+    const biasa = await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Biasa', pakai_pilihan: true, expected_revision: 0 });
+    expect(biasa.status, biasa.raw).toBe(200);
+    expect(jd(biasa.json.daftar.find((d: { id: string }) => d.id === biasa.json.id).pola)).toBe('2-4 4-3 5-3 5-3 5-4 4-3');
+    // Tim memilih memecah s1 dan menggeser g1 +1: pola tersimpan ikut pilihan itu.
+    const v = await t.call('GET', `/api/projects/b/pola/${job}`);
+    expect(v.status, v.raw).toBe(200);
+    const p = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { pilihan: { s1: 'sistem' }, geser: { g1: 1 }, expected_revisi: v.json.pola.revisi });
+    expect(p.status, p.raw).toBe(200);
+    expect(p.json.pola.tim).toMatchObject({ pilihan: { s1: 'sistem' }, geser: { g1: 1 }, hapus: [], tambah: 0 });
+    const mentah = await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Mentah', expected_revision: 1 });
+    expect(jd(mentah.json.daftar.find((d: { id: string }) => d.id === mentah.json.id).pola)).toBe('2-4 4-3 5-3 5-3 5-4 4-3');
+    const pilihan = await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Pilihan tim', pakai_pilihan: true, expected_revision: 2 });
+    expect(pilihan.status, pilihan.raw).toBe(200);
+    expect(jd(pilihan.json.daftar.find((d: { id: string }) => d.id === pilihan.json.id).pola)).toBe('3-3 4-3 5-3 1-0 4-3 5-4 4-3');
+    // Masukan salah.
+    expect((await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'X', pakai_pilihan: 'ya', expected_revision: 3 })).status).toBe(400);
+    expect((await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'X', pakai_pilihan: true, pecah: ['s1'], expected_revision: 3 })).status).toBe(400);
+  });
 });

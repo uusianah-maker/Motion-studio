@@ -146,6 +146,8 @@ export interface PolaView {
   masalah: string[];
   peringatan: string[];
   revisi: number;
+  /** Pilihan tim yang tersimpan (dipakai halaman supaya geser / hapus / tambah / butir yang sudah dipilih tidak hilang saat dimuat ulang). */
+  tim: { pilihan: Record<string, Pihak>; geser: Record<string, -1 | 0 | 1>; hapus: string[]; tambah: number };
 }
 
 /** Ubahan tim (geser / hapus / tambah) pada pola akhir hasil pilihan. */
@@ -199,7 +201,8 @@ export async function readPolaView(ws: Workspace, projectId: string, jobId: stri
     pesan:
       app.ai.status === 'selesai' ? lihat : app.ai.status === 'menunggu' ? null : app.ai_jawaban ? `Periksa ulang AI gagal${app.ai.alasan ? `: ${app.ai.alasan}` : ''}; memakai jawaban AI sebelumnya` : `AI tidak memeriksa${app.ai.alasan ? `: ${app.ai.alasan}` : ''}`,
   };
-  if (!baca) return { job: { ...status, alasan: status.alasan ? scrubPaths(status.alasan) : null }, baca: null, ai, gabungan: null, adegan: [], pola_akhir: null, sah: false, masalah: [], peringatan: [], revisi: app.revisi };
+  const tim = { pilihan: { ...app.pilihan }, geser: { ...app.geser }, hapus: [...app.hapus], tambah: app.tambah };
+  if (!baca) return { job: { ...status, alasan: status.alasan ? scrubPaths(status.alasan) : null }, baca: null, ai, gabungan: null, adegan: [], pola_akhir: null, sah: false, masalah: [], peringatan: [], revisi: app.revisi, tim };
   const h = hitungPola(baca, app);
   const gambarBaju = new Map(h.gabungan.butir.filter((b) => b.jenis === 'ganti_baju' && b.gambar).map((b) => [b.adegan, b.gambar!]));
   const adegan: PolaAdeganView[] = h.pola ? polaTampil(h.pola).map((a) => ({ ...a, gambar: null })) : [];
@@ -217,6 +220,7 @@ export async function readPolaView(ws: Workspace, projectId: string, jobId: stri
     masalah: h.masalah,
     peringatan: h.peringatan,
     revisi: app.revisi,
+    tim,
   };
 }
 

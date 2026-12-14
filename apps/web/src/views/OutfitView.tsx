@@ -32,7 +32,7 @@ export function parseKatalogPath(rel: string): { produk: string; warna: string }
 }
 export const tebakJenis = (nama: string): 'atasan' | 'bawahan' =>
   /pants|celana|kulot|culotte|rok|skirt|jeans|trouser|legging|jogger|bawahan/i.test(nama) ? 'bawahan' : 'atasan';
-const kid = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'item';
+export const kid = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36) || 'item';
 
 function Gambar({ api, pid, jid, fid, jenis, alt, versi }: { api: Api; pid: string; jid: string; fid: string; jenis: 'frame' | 'hasil' | 'diam' | 'end'; alt: string; versi: string }) {
   const [url, setUrl] = useState<string | null>(null);

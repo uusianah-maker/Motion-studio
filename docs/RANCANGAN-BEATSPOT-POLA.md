@@ -375,3 +375,15 @@ Terpasang 15 Des 2026 (mesin: KONTRAK-ENGINE §33.3-33.6 di repo mesin). Yang be
 - **Label draf**: `labelDrafMesin` (core): pola = "Beat Spot", jalur lama tetap "Beat Spot Ganti Outfit"; pola "Spot" ganda dibuang. Logo: mesin memasang klip `$logo` per adegan; `autoLogoOp` tidak menambah logo kedua karena sudah ada klip logo yang sama, dan `logo_pola: "mati"` mematikan logo otomatis juga.
 - **Tes**: `packages/core/test/pk4-outfit-pola.test.ts`, `apps/server/test/pk4-outfit-pola.test.ts` (mesin palsu `fake-engine.mjs` mode pola, AI gambar palsu: pola_dari job dan tersimpan, tahan gambar, buat gambar sama/beda, klip, peran, mode lama tetap). Halaman 5 langkah: PK-5.
 
+
+---
+
+## 11. Catatan pemasangan PK-5 (halaman 5 langkah, sisi app)
+
+- `BeatSpotView` jadi wadah dua tab. Tab 2 = halaman lama tahap 1 tanpa sakelar "Ganti outfit (AI)". "Pola 4-4-4 (lama)" dijalankan dari tab 1 (pilih di "Pola tersimpan", sound dari berkas di langkah 1, maks 5 footage, langkah 4 memakai `OutfitRun` lama).
+- Satu proyek Beat Spot dibuat otomatis per putaran kerja (nama diubah di "Pengaturan lain" langkah 3), jadi pilihan proyek tidak ada di halaman baru.
+- Server: `POST /api/beatspot-pola/:brand` menerima `pakai_pilihan: true` (simpan pola AKHIR pilihan tim). `PolaView.tim` memuat pilihan / geser / hapus / tambah yang tersimpan supaya halaman utuh setelah dimuat ulang.
+- "Usulkan ulang yang tidak dikunci" dihitung di layar (atasan tidak sama dengan tetangga, produk merata, adegan terkunci tidak disentuh); mesin tidak punya seed ulang lewat `ubah`.
+- Pratinjau kasar memakai gambar sebelum/sesudah (bukan klip video) dan sound video contoh.
+- Teks "latar foto dibersihkan jadi putih otomatis" TIDAK dipasang (fiturnya belum ada).
+- Demo browser: `polaDemo.ts` memalsukan seluruh alur dengan data video contoh asli; `fs-shim.ts` memperbaiki build demo yang rusak karena `node:fs`. Bukti: `audit/BEATSPOT-V2/` (`node audit/BEATSPOT-V2/ui.mjs`, 30 pemeriksaan, desktop + HP).

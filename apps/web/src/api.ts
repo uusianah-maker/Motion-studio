@@ -2,6 +2,11 @@ import type { TextStyle } from '../../../packages/core/dist/storage/textStyle.js
 import type { Adjust, ClipExtras, Denoise, Depan, FitMode, LookId, Transition } from '../../../packages/core/dist/storage/clipLook.js';
 import type { Keyframe } from '../../../packages/core/dist/storage/keyframes.js';
 import type { Overlay } from '../../../packages/core/dist/storage/overlay.js';
+import type { PolaView } from '../../../packages/core/dist/storage/polaApp.js';
+import type { ButirBanding } from '../../../packages/core/dist/storage/polaBanding.js';
+import type { Pola, PolaUbah } from '../../../packages/core/dist/storage/pola.js';
+import type { PolaDaftarItem } from '../../../packages/core/dist/storage/polaSimpan.js';
+export type { ButirBanding, Pola, PolaDaftarItem, PolaUbah, PolaView };
 /**
  * Typed client for the server API (apps/server). Local mode: URL token (memory/sessionStorage only).
  * Google mode (W09): no token at all; the HttpOnly session cookie travels by itself, and every call
@@ -441,7 +446,8 @@ export interface Katalog {
 }
 /** §29 Beat Spot Ganti Outfit settings (tahap siapkan is set by the server). */
 export interface OutfitSettingsInput {
-  sound: string;
+  /** Wajib di jalur lama (4-4-4); di mode pola sound = video contoh, diisi server. */
+  sound?: string;
   model_sendiri: true;
   teks_atas?: string | null;
   judul_akhir?: string | null;
@@ -825,7 +831,7 @@ export interface TtsView {
 export interface EngineJob {
   job_id: string;
   project_id: string;
-  mode: 'generate' | 'batch' | 'ulang' | 'pisah' | 'transfer' | 'beatspot' | 'outfit' | 'tts' | 'visual' | 'suara_profil';
+  mode: 'generate' | 'batch' | 'ulang' | 'pisah' | 'transfer' | 'beatspot' | 'outfit' | 'pola' | 'tts' | 'visual' | 'suara_profil';
   state: EngineState;
   tahap: string;
   persen: number;
@@ -1231,6 +1237,31 @@ export function createApi(token: string | null, base = '') {
     katalog: (brandId: string) => call<{ katalog: Katalog }>('GET', `/api/katalog/${encodeURIComponent(brandId)}`).then((r) => r.katalog),
     saveKatalog: (brandId: string, produk: KatalogProduk[], expected_revision: number) =>
       call<{ katalog: Katalog }>('POST', `/api/katalog/${encodeURIComponent(brandId)}`, { json: { produk, expected_revision } }).then((r) => r.katalog),
+    // Beat Spot "ganti baju ikut video contoh" (KONTRAK-ENGINE §33; PK-2/PK-3): baca video contoh, banding dengan AI, Pola tersimpan.
+    polaStart: (id: string, sources: { kunci: string; ref: { media_id: string; version_id: string } }[], opts: { ai?: boolean } = {}) =>
+      call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/pola`, { json: { sources, ...(opts.ai === false ? { ai: false } : {}) } }).then((r) => r.job),
+    polaView: (id: string, jobId: string) => call<{ pola: PolaView }>('GET', `/api/projects/${encodeURIComponent(id)}/pola/${encodeURIComponent(jobId)}`).then((r) => r.pola),
+    polaPilih: (id: string, jobId: string, body: { pilihan?: Record<string, 'sistem' | 'ai'>; geser?: Record<string, -1 | 0 | 1>; hapus?: string[]; tambah?: number; expected_revisi: number }) =>
+      call<{ pola: PolaView }>('POST', `/api/projects/${encodeURIComponent(id)}/pola/${encodeURIComponent(jobId)}/pilih`, { json: body }).then((r) => r.pola),
+    polaPeriksaAi: (id: string, jobId: string) => call<{ pola: PolaView }>('POST', `/api/projects/${encodeURIComponent(id)}/pola/${encodeURIComponent(jobId)}/periksa-ai`, { json: {} }).then((r) => r.pola),
+    /** Gambar kecil hasil baca (titik_g1_sebelum, lembar_01, sampul …) sebagai Blob. */
+    polaGambar: async (id: string, jobId: string, nama: string): Promise<Blob> => {
+      let res: Response;
+      try {
+        res = await fetch(`${base}/api/projects/${encodeURIComponent(id)}/pola/${encodeURIComponent(jobId)}/gambar/${encodeURIComponent(nama)}`, { headers: authHeaders() });
+      } catch {
+        throw new ApiError(0, 'NETWORK', 'Server tidak bisa dihubungi. Pastikan server masih jalan.');
+      }
+      if (!res.ok) throw new ApiError(res.status, 'NOT_FOUND', 'Gambar tidak bisa dimuat');
+      return res.blob();
+    },
+    polaDaftar: (brandId: string) => call<{ daftar: PolaDaftarItem[]; revision: number }>('GET', `/api/beatspot-pola/${encodeURIComponent(brandId)}`),
+    polaSimpan: (brandId: string, body: { dari_job: { project_id: string; job_id: string }; nama: string; catatan?: string; pakai_pilihan?: boolean; expected_revision: number }) =>
+      call<{ id: string; peringatan: string[]; daftar: PolaDaftarItem[]; revision: number }>('POST', `/api/beatspot-pola/${encodeURIComponent(brandId)}`, { json: body }),
+    polaUbahTersimpan: (brandId: string, id: string, body: { nama?: string; catatan?: string; ubah?: PolaUbah; expected_revision: number }) =>
+      call<{ id: string; peringatan: string[]; daftar: PolaDaftarItem[]; revision: number }>('POST', `/api/beatspot-pola/${encodeURIComponent(brandId)}/${encodeURIComponent(id)}`, { json: body }),
+    polaHapus: (brandId: string, id: string, expected_revision: number) =>
+      call<{ daftar: PolaDaftarItem[]; revision: number }>('DELETE', `/api/beatspot-pola/${encodeURIComponent(brandId)}/${encodeURIComponent(id)}?expected_revision=${expected_revision}`),
     outfitStart: (id: string, sources: { kunci: string; ref: { media_id: string; version_id: string } }[], outfit: OutfitSettingsInput) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit`, { json: { sources, outfit } }).then((r) => r.job),
     outfit: (id: string, jobId: string) => call<{ outfit: OutfitView; ulang_maks: number }>('GET', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}`),
@@ -1302,7 +1333,7 @@ export function createApi(token: string | null, base = '') {
     decideReview: (id: string, expected_revision: number, status: 'lulus' | 'revisi', note?: string) =>
       call<{ state: ReviewInfo['state']; variant_approved?: boolean }>('POST', `/api/projects/${encodeURIComponent(id)}/review`, { json: { expected_revision, status, ...(note ? { note } : {}) } }),
     // U6 engine runner
-    engineInfo: () => call<{ installed: boolean; running: number; waiting: number }>('GET', '/api/engine'),
+    engineInfo: () => call<{ installed: boolean; running: number; waiting: number; demo?: boolean }>('GET', '/api/engine'),
     /** R34 Suara dari Teks: the engine's voices, a tts job, its voice over, a VO's known text. */
     engineSuara: () => call<{ tersedia: boolean; suara: TtsVoice[]; model?: TtsModelInfo[]; gaya?: TtsGayaInfo[] }>('GET', '/api/engine/suara'),
     engineTts: (id: string, tts: TtsRequest) => call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs`, { json: { mode: 'tts', tts } }).then((r) => r.job),

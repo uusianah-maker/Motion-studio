@@ -3,7 +3,8 @@ import { proyekFitur } from '../fitur';
 import type { Api, BeatspotSettings, BeatspotView, BrandKit, DiffItem, DriveEntry, EditPlan, EngineJob, EngineQc, EngineRencana, JobVo, ProjectSummary, Role } from '../api';
 import { readyJobShown } from '../lib';
 import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
-import { KatalogPanel, OutfitRun } from './OutfitView';
+import { AUDIO, DRIVE, FOLDER, type FolderIsi, driveLabel, driveLinks, sourceIds } from './beatspotLib';
+import { BeatSpotPola } from './BeatSpotPola';
 import { AudioPilihanSelect } from './PresetGaya';
 import { SuaraPilihan } from './SuaraPilihan';
 import { ENGINE_STATE, EngineProgress, PlanCard, useEngineJob } from './GenerateView';
@@ -17,35 +18,42 @@ import { ENGINE_STATE, EngineProgress, PlanCard, useEngineJob } from './Generate
  */
 const sec = (n: number) => n.toFixed(2).replace('.', ',');
 const today = () => new Date().toISOString().slice(0, 10);
-const AUDIO = /\.(wav|mp3|m4a|aac|ogg|flac)$/i;
 const MAKS_FOOTAGE = 39;
-/** Owner 25 Nov 2026: footage / sound may also come from a Google Drive share link (the server downloads it). */
-const DRIVE = /^https:\/\/(drive\.google\.com|docs\.google\.com|drive\.usercontent\.google\.com)\//i;
-const FOLDER = /\/drive\/(u\/\d+\/)?folders\//;
-type FolderIsi = { state: 'muat' } | { state: 'ok'; files: DriveEntry[] } | { state: 'gagal'; pesan: string };
-/** Links pasted one per line (or separated by spaces), duplicates dropped. */
-export function driveLinks(text: string): string[] {
-  return [...new Set(text.split(/\s+/).map((l) => l.trim()).filter(Boolean))];
-}
-/** Short label for a Drive link before it is downloaded (the file name comes from Drive). */
-const driveLabel = (l: string) => {
-  const id = l.match(/\/d\/([^/?#]+)/)?.[1] ?? l.match(/[?&]id=([^&#]+)/)?.[1] ?? l;
-  return `Google Drive …${id.slice(-6)}`;
-};
+export { driveLinks, sourceIds };
 
-/** File name → a source id the engine accepts (`$sumber:<id>`), unique in this job. */
-export function sourceIds(names: string[]): string[] {
-  const used = new Set<string>();
-  return names.map((n) => {
-    const base = (n.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'footage').slice(0, 34);
-    let id = base;
-    for (let i = 2; used.has(id.toLowerCase()); i++) id = `${base}-${i}`;
-    used.add(id.toLowerCase());
-    return id;
-  });
+/**
+ * Beat Spot = satu halaman, dua tab (contoh tampilan 15 Des 2026):
+ *  - "Ganti baju ikut video contoh" (bawaan): 5 langkah, baju diganti AI tepat di ketukan seperti video contoh.
+ *  - "Potong di ketukan (tanpa AI)": Beat Spot tahap 1 yang lama (§16), isinya tidak berubah.
+ */
+export function BeatSpotView({ api, role = 'owner', projects, active = true, onOpenProject, onProjectsChanged, onBukaKatalog }: { api: Api; role?: Role; projects: ProjectSummary[]; active?: boolean; onOpenProject: (id: string) => void; onProjectsChanged?: () => void; onBukaKatalog?: () => void }) {
+  const [tab, setTab] = useSessionState<'ai' | 'biasa'>('beatspot.tab', 'ai');
+  return (
+    <>
+      <header className="top">
+        <h1>Beat Spot</h1>
+        <div className="spacer" />
+        <span className="muted small hideNarrow">Ganti baju pakai produk katalog, tepat di ketukan seperti video contoh</span>
+      </header>
+      <div className="bpTabs" role="tablist" aria-label="Cara memakai Beat Spot">
+        <button role="tab" className={`bpTab${tab === 'ai' ? ' on' : ''}`} aria-selected={tab === 'ai'} onClick={() => setTab('ai')}>
+          <span aria-hidden="true">👗</span> Ganti baju ikut video contoh
+        </button>
+        <button role="tab" className={`bpTab${tab === 'biasa' ? ' on' : ''}`} aria-selected={tab === 'biasa'} onClick={() => setTab('biasa')}>
+          <span aria-hidden="true">✂️</span> Potong di ketukan (tanpa AI)
+        </button>
+      </div>
+      <div hidden={tab !== 'ai'}>
+        <BeatSpotPola api={api} role={role} projects={projects} active={active && tab === 'ai'} onOpenProject={onOpenProject} onProjectsChanged={onProjectsChanged} onBukaKatalog={onBukaKatalog} />
+      </div>
+      <div hidden={tab !== 'biasa'}>
+        <BeatSpotLama api={api} role={role} projects={projects} active={active && tab === 'biasa'} onOpenProject={onOpenProject} onProjectsChanged={onProjectsChanged} />
+      </div>
+    </>
+  );
 }
 
-export function BeatSpotView({ api, role = 'owner', projects, active = true, onOpenProject, onProjectsChanged }: { api: Api; role?: Role; projects: ProjectSummary[]; active?: boolean; onOpenProject: (id: string) => void; onProjectsChanged?: () => void }) {
+function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProject, onProjectsChanged }: { api: Api; role?: Role; projects: ProjectSummary[]; active?: boolean; onOpenProject: (id: string) => void; onProjectsChanged?: () => void }) {
   const readOnly = role === 'reviewer';
   const [installed, setInstalled] = useState<boolean | null>(null);
   const [brands, setBrands] = useState<BrandKit[]>([]);
@@ -53,17 +61,6 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
   const [brandId, setBrandId] = useState('');
   // R22: projects without a brand use the workspace default brand.
   const [defaultBrand, setDefaultBrand] = useState<string | null>(null);
-  // §32 owner 25 Nov ("fiturnya yang digabung"): one Beat Spot; footage marked Kreator also gets an AI catalog look.
-  const [aiOutfit, setAiOutfit] = useSessionState('beatspot.ai', false);
-  const [outfitCur, setOutfitCur] = useSessionState<{ project_id: string; job_id: string } | null>('beatspot.outfit', null);
-  const [katalogOk, setKatalogOk] = useState(false);
-  // Audit 4 Des: stable callback (an inline one made KatalogPanel reload and drop unsaved edits).
-  const onKatalog = useCallback((k: { produk: unknown[] }) => setKatalogOk(k.produk.length > 0), []);
-  /** Audit 4 Des: the Ganti Outfit (AI) run is still working: no second start meanwhile. */
-  const [outfitJalan, setOutfitJalan] = useState(false);
-  const [modelSendiri, setModelSendiri] = useState(false);
-  const [teksAtas, setTeksAtas] = useState('');
-  const [judulAkhir, setJudulAkhir] = useState('');
   const [target, setTarget] = useSessionState('beatspot.proyek', 'new');
   const [name, setName] = useState('');
   const [footage, setFootage] = useState<File[]>([]);
@@ -242,18 +239,6 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
         sumber_orang: Object.fromEntries(footageItems.map((it, i) => [ids[i]!, orang[it.key] ?? 'umum'] as const).filter(([, v]) => v === 'kreator')),
         sound: soundItem ? `$sumber:${ids[ids.length - 1]}` : null, bpm: !soundItem && b ? b : null, ketukan_per_potong: kpp, durasi: [durMin, durMax] as [number, number], tagline: tagline.trim() || null,
       };
-      if (aiOutfit) {
-        // Owner 25 Nov ("persis V2"): every footage walks 3–4 beats, then cuts on the beat to an AI picture of the
-        // same person in 1 catalog look (4 beats); top text; catalog end card. The Ganti Outfit engine (§29).
-        if (!soundItem) throw new Error('Ganti outfit (AI) butuh sound (ketukannya dibaca dari sound).');
-        const j = await api.outfitStart(projectId, sources, { sound: `$sumber:${ids[ids.length - 1]}`, model_sendiri: true, teks_atas: teksAtas.trim() || null, judul_akhir: judulAkhir.trim() || null });
-        unstarted.current = null;
-        setTarget(projectId);
-        setCurrent(null);
-        setOutfitCur({ project_id: projectId, job_id: j.job_id });
-        return;
-      }
-      setOutfitCur(null);
       const j = await api.engineBeatspot(projectId, {
         mode: 'beatspot',
         sources,
@@ -317,11 +302,6 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
 
   return (
     <>
-      <header className="top">
-        <h1>Beat Spot</h1>
-        <div className="spacer" />
-        <span className="muted small hideNarrow">Footage orang pakai produk + sound → potong tepat di ketukan, logo + end card (awareness)</span>
-      </header>
       <div className="body enginePage">
         <ErrorNotice error={error ?? jobError} />
         {installed === false && <div className="notice warn">Mesin belum dipasang di server ini. Set <code>MOTION_ENGINE_ROOT</code> ke folder repo mesin lalu jalankan ulang server.</div>}
@@ -502,39 +482,9 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
                 <input aria-label="Tagline" value={tagline} maxLength={120} onChange={(e) => setTagline(e.target.value)} />
               </label>
             </div>
-            <div className="inspFull" role="group" aria-label="Ganti outfit AI" style={{ marginTop: 8 }}>
-              <label className="row" style={{ gap: 8, alignItems: 'center' }}>
-                <input aria-label="Ganti outfit (AI)" type="checkbox" checked={aiOutfit} onChange={(e) => setAiOutfit(e.target.checked)} />
-                <span className="small">
-                  <b>👗 Ganti outfit (AI)</b> — tiap footage: orang jalan 3–4 ketukan (crop mengikuti orang), lalu tepat di ketukan berganti ke gambar AI orang yang sama memakai 1 look katalog (4 ketukan). Penutup: kartu foto katalog. Maks 5 footage, sound wajib, biaya API per gambar.
-                </span>
-              </label>
-              {aiOutfit && (
-                <div className="inspGrid" style={{ marginTop: 6 }}>
-                  <label className="inspFull">
-                    Teks atas (tetap sampai penutup)
-                    <input aria-label="Teks atas" value={teksAtas} maxLength={120} placeholder="mis. kemeja + kulot, auto rapi ke mana aja" onChange={(e) => setTeksAtas(e.target.value)} />
-                  </label>
-                  <label className="inspFull">
-                    Judul penutup katalog
-                    <input aria-label="Judul penutup katalog" value={judulAkhir} maxLength={60} placeholder="Mix & Match" onChange={(e) => setJudulAkhir(e.target.value)} />
-                  </label>
-                  <label className="inspFull row" style={{ gap: 8, alignItems: 'center' }}>
-                    <input aria-label="Model sendiri" type="checkbox" checked={modelSendiri} onChange={(e) => setModelSendiri(e.target.checked)} />
-                    <span className="small">
-                      Orang di semua footage ini <b>model / kreator sendiri</b> yang setuju bajunya diganti AI (wajib).
-                    </span>
-                  </label>
-                </div>
-              )}
-              {aiOutfit && footageItems.length > 5 && <div className="notice warn small">Ganti outfit (AI): maksimal 5 footage (dipilih {footageItems.length}).</div>}
-              {aiOutfit && !sound && !linkSound && <div className="notice warn small">Ganti outfit (AI) butuh sound.</div>}
-              {aiOutfit && (preset || vo) && <div className="notice info small">Preset dan VO dari Library tidak dipakai saat Ganti outfit (AI) aktif.</div>}
-              {aiOutfit && brand && <KatalogPanel api={api} brand={brand} readOnly={readOnly} onChanged={onKatalog} />}
-            </div>
             <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-              <button className="btn primary" disabled={!installed || !footageItems.length || linkSalah.length > 0 || folderMuat || folderGagal.length > 0 || !brand || busy || (outfitJalan && !!outfitCur && !current) || job?.state === 'berjalan' || job?.state === 'menunggu' || (aiOutfit && (footageItems.length > 5 || (!sound && !linkSound) || !modelSendiri || !katalogOk))} onClick={() => void start()}>
-                {(outfitJalan && !!outfitCur && !current) || job?.state === 'berjalan' || job?.state === 'menunggu' ? 'Sedang berjalan…' : '♪ Susun Beat Spot'}
+              <button className="btn primary" disabled={!installed || !footageItems.length || linkSalah.length > 0 || folderMuat || folderGagal.length > 0 || !brand || busy || job?.state === 'berjalan' || job?.state === 'menunggu'} onClick={() => void start()}>
+                {job?.state === 'berjalan' || job?.state === 'menunggu' ? 'Sedang berjalan…' : '♪ Susun Beat Spot'}
               </button>
               {upload !== null && <span className="muted small">{upload}…</span>}
               {!brand && <span className="muted small">{brandsLoaded ? 'Buat brand dulu di menu Brand.' : 'Memuat brand…'}</span>}
@@ -544,9 +494,6 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
         )}
         {readOnly && <div className="notice info">Peran Reviewer: bisa melihat hasil Beat Spot. Menjalankan, memilih shot dan menerapkan ke timeline dilakukan Editor / Owner.</div>}
 
-        {outfitCur && !current && (
-          <OutfitRun key={outfitCur.project_id + outfitCur.job_id} api={api} role={role} brandId={brandId} current={outfitCur} setCurrent={setOutfitCur} onOpenProject={onOpenProject} onRunning={setOutfitJalan} />
-        )}
         {job && current && (
           <section className="card" aria-label="Proses mesin">
             <h2>2 · Proses mesin</h2>

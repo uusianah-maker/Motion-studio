@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [react()],
   // ASCII-only output: the page renders correctly whatever encoding the viewer assumes.
   esbuild: { charset: 'ascii' },
-  resolve: { alias: { 'node:crypto': path.resolve(__dirname, 'src/demo/crypto-shim.ts') } },
+  resolve: { alias: { 'node:crypto': path.resolve(__dirname, 'src/demo/crypto-shim.ts'), 'node:fs': path.resolve(__dirname, 'src/demo/fs-shim.ts') } },
   build: {
     outDir: 'dist-demo',
     emptyOutDir: true,

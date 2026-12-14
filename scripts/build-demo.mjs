@@ -20,6 +20,7 @@ const b64 = async (f) => (await fsp.readFile(path.join(root, 'audit/T01/fixtures
 const mediaJson = JSON.stringify({ hook: await b64('sample_8s_9x16.mp4'), broll: await b64('sample_3s_16x9.mp4') });
 
 const page = `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Motion Studio Demo</title>
 <style>
 ${css}

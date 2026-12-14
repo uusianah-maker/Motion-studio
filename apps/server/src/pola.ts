@@ -372,12 +372,20 @@ function tersimpanRoutes(ws: Workspace): Route[] {
       handle: async ({ req, params, actor }) => {
         tulis(actor);
         const body = await readJsonBody(req);
-        onlyKeys(body, ['dari_job', 'nama', 'catatan', 'pecah', 'ubah', 'expected_revision']);
+        onlyKeys(body, ['dari_job', 'nama', 'catatan', 'pecah', 'ubah', 'pakai_pilihan', 'expected_revision']);
         const dj = dariJob(body.dari_job);
+        if (body.pakai_pilihan !== undefined && typeof body.pakai_pilihan !== 'boolean') throw bad('pakai_pilihan harus true atau false');
+        if (body.pakai_pilihan === true && body.pecah !== undefined) throw bad('pakai_pilihan tidak bisa digabung dengan pecah (pilihan tim sudah memuat pecah)');
         const rev = revisi(body.expected_revision);
         const ubah: PolaUbah = validateUbah(body.ubah);
         // Angka pola dibaca server dari hasil mesin; browser hanya memilih (pecah / ubah).
         const dasar = await polaDariJob(ws, dj.project_id, dj.job_id, { pecah: pecah(body.pecah), denganSampul: true });
+        // `pakai_pilihan`: simpan pola AKHIR yang dilihat tim (pilihan sistem / AI, geser, hapus, tambah), bukan hasil sistem mentah.
+        if (body.pakai_pilihan === true) {
+          const v = await readPolaView(ws, dj.project_id, dj.job_id);
+          if (!v.pola_akhir) throw new ApiError(409, 'NOT_READY', v.masalah[0] ?? 'Pola akhir belum sah, selesaikan pilihan dulu');
+          dasar.pola = v.pola_akhir;
+        }
         const hasil = terapkanUbah(dasar.pola, ubah, { durasi_sound: dasar.durasi });
         const s = await simpanPola(ws, params.brand_id!, { nama: body.nama, catatan: body.catatan, pola: hasil.pola, sound: dasar.sound, sampul: dasar.sampul, dari_job: dj }, rev);
         return { id: s.entri.id, peringatan: hasil.peringatan, ...(await daftarPola(ws, params.brand_id!)) };

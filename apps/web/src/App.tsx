@@ -4,6 +4,7 @@ import { AiView } from './views/AiView';
 import { BatchView } from './views/BatchView';
 import { ShotLibraryView } from './views/BatchLibrary';
 import { BrandView } from './views/BrandView';
+import { KatalogView } from './views/KatalogView';
 import { EditorView } from './views/EditorView';
 import { GenerateView } from './views/GenerateView';
 import { HasilView } from './views/HasilView';
@@ -18,7 +19,7 @@ import { TrashView } from './views/TrashView';
 import { ErrorNotice, ProjectList, useMediaQuery } from './ui';
 import { Logo } from './Logo';
 
-export type View = 'buat' | 'generate' | 'batch' | 'shots' | 'transfer' | 'beatspot' | 'suara' | 'editor' | 'hasil' | 'media' | 'brand' | 'trash' | 'storage' | 'ai' | 'team';
+export type View = 'buat' | 'generate' | 'batch' | 'shots' | 'transfer' | 'beatspot' | 'suara' | 'editor' | 'hasil' | 'media' | 'brand' | 'katalog' | 'trash' | 'storage' | 'ai' | 'team';
 
 /** The four ways of "Buat video" (shown inside it, no menu items of their own). */
 const BUAT: readonly View[] = ['generate', 'batch', 'beatspot', 'transfer', 'suara'];
@@ -65,6 +66,7 @@ const ROUTE: Record<View, string> = {
   media: 'media',
   shots: 'shot',
   brand: 'brand',
+  katalog: 'brand/katalog',
   ai: 'ai',
   team: 'tim',
   storage: 'storage',
@@ -223,7 +225,7 @@ export function App({ api, workspaceId, account = null, role = 'owner' }: { api:
                 {g.group}
               </div>
               {items.map((n) => {
-                const on = view === n.id || (n.id === 'buat' && BUAT.includes(view));
+                const on = view === n.id || (n.id === 'buat' && BUAT.includes(view)) || (n.id === 'brand' && view === 'katalog');
                 return (
                   <button key={n.id} className={`nav${on ? ' sel' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => setView(n.id)}>
                     <span className="sym" aria-hidden="true">{n.sym}</span>
@@ -262,13 +264,24 @@ export function App({ api, workspaceId, account = null, role = 'owner' }: { api:
         {BUAT.includes(view) && <BuatTabs current={view as BuatFitur} onOpen={(f) => setView(f)} onHub={() => setView('buat')} />}
         {keep('generate', <GenerateView api={api} role={role} projects={projects ?? []} onOpenProject={(id) => void openNew(id)} onProjectsChanged={() => void loadProjects()} fokus={genFokus} />)}
         {keep('batch', <BatchView api={api} role={role} projects={projects ?? []} onOpenProject={(id) => void openNew(id)} onProjectsChanged={() => void loadProjects()} active={view === 'batch'} />)}
-        {keep('beatspot', <BeatSpotView api={api} role={role} projects={projects ?? []} active={view === 'beatspot'} onOpenProject={(id) => void openNew(id)} onProjectsChanged={() => void loadProjects()} />)}
+        {keep('beatspot', <BeatSpotView api={api} role={role} projects={projects ?? []} active={view === 'beatspot'} onOpenProject={(id) => void openNew(id)} onProjectsChanged={() => void loadProjects()} onBukaKatalog={() => setView('katalog')} />)}
         {keep('suara', <SuaraView api={api} role={role} projects={projects ?? []} onOpenProject={(id) => void openNew(id)} onProjectsChanged={() => void loadProjects()} />)}
         {keep('transfer', <MotionTransferView api={api} role={role} projects={projects ?? []} active={view === 'transfer'} onProjectsChanged={() => void loadProjects()} />)}
         {keep('shots', <ShotLibraryView api={api} role={role} active={view === 'shots'} />)}
         {keep('hasil', <HasilView api={api} active={view === 'hasil'} onOpenProject={(id) => void openNew(id)} />)}
         {keep('media', <MediaView api={api} role={role} projects={projects ?? []} selectedProject={selected} />)}
+        {(view === 'brand' || view === 'katalog') && (
+          <nav className="buatTabs" aria-label="Isi menu Brand">
+            <button className={`btn small${view === 'brand' ? ' sel' : ''}`} aria-current={view === 'brand' ? 'page' : undefined} onClick={() => setView('brand')}>
+              <span aria-hidden="true">◆</span> Brand Kit
+            </button>
+            <button className={`btn small${view === 'katalog' ? ' sel' : ''}`} aria-current={view === 'katalog' ? 'page' : undefined} onClick={() => setView('katalog')}>
+              <span aria-hidden="true">📚</span> Katalog Produk
+            </button>
+          </nav>
+        )}
         {view === 'brand' && <BrandView api={api} readOnly={role !== 'owner'} />}
+        {view === 'katalog' && <KatalogView api={api} role={role} onKembali={() => setView('beatspot')} />}
         {view === 'trash' && <TrashView api={api} role={role} onProjectsChanged={() => void loadProjects()} />}
         {view === 'storage' && <StorageView api={api} role={role} />}
         {view === 'ai' && <AiView api={api} />}
