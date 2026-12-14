@@ -324,7 +324,7 @@ class OutfitPola(unittest.TestCase):
         self.assertEqual(len(video), 7 + 1)  # 4 jalan + 3 diam + penutup
         # Ukur dari ops: tiap batas potong <= 1 frame dari ketukan target (dihitung dari pola, bukan dari dokumen mesin).
         spb = 60.0 / 120
-        urut = [2, 4, 3, 4, 3, 4, 6, 3]
+        urut = [2, 4, 3, 4, 3, 4, 6, 2]
         beat = 0
         for o, n in zip(video, urut):
             self.assertLessEqual(abs(o["start_ms"] / 1000 - beat * spb), 1 / 30 + 1e-6, (o, beat))
@@ -363,9 +363,9 @@ class OutfitPola(unittest.TestCase):
         j, _ = self.siapkan("p_pen")
         doc = self.baca(j)
         pen = doc["penutup"]
-        self.assertEqual((pen["ketukan"], pen["dipangkas_ketukan"]), (3, 0))  # 1,37 dtk -> 3 ketukan (1,5 dtk)
-        self.assertAlmostEqual(pen["faktor"], 1.5 / pen["detik_file"], places=3)
-        self.assertTrue(1.09 < pen["faktor"] < 1.11, pen)
+        self.assertEqual((pen["ketukan"], pen["dipangkas_ketukan"]), (2, 0))  # 1,37 dtk -> 2 ketukan (1,0 dtk): tidak melebihi
+        self.assertLessEqual(pen["ketukan"] * doc["detik_per_ketukan"], pen["detik_file"])
+        self.assertTrue(0.79 < pen["faktor"] <= 1.0, pen)  # gerakan masih berlangsung sesudah 1,0 dtk: dimampatkan seperlunya
         seg = doc["potongan"][-1]
         self.assertEqual(seg["jenis"], "penutup")
         n, _ = outfit.jumlah_frame(j / "out" / "outfit" / "penutup.mp4")
@@ -388,12 +388,41 @@ class OutfitPola(unittest.TestCase):
     def test_faktor_penutup_dalam_rentang(self):
         import unittest.mock as mock
         brand = {"penutup": {"aset": "$p", "detik": 2}, "aset": [{"kunci": "$p", "path": str(self.data.penutup)}]}
-        for dur in (1.0, 1.2, 1.37, 1.74, 2.0, 2.6, 3.9):
+        for dur in (0.4, 1.0, 1.2, 1.37, 1.74, 2.0, 2.6, 3.9):
             with mock.patch.object(outfit, "durasi_media", return_value=dur):
                 info = outfit.rencana_penutup(brand, 0.5)
+            self.assertEqual(info["ketukan"], max(1, int(dur / 0.5 + 1e-9)), (dur, info))
+            if dur >= 0.5:
+                self.assertLessEqual(info["ketukan"] * 0.5, dur + 1e-9, (dur, info))  # tidak pernah melebihi panjang file
             self.assertGreaterEqual(info["faktor"], 0.8 - 1e-3, (dur, info))
-            self.assertLessEqual(info["faktor"], 1.25 + 1e-3, (dur, info))
-            self.assertAlmostEqual(info["ketukan"] * 0.5 / dur, info["faktor"], places=3)
+            if dur >= 0.5:
+                self.assertLessEqual(info["faktor"], 1.0 + 1e-3, (dur, info))  # tidak pernah diregang
+
+    def test_penutup_ekor_diam_dipotong_tanpa_dimampatkan(self):
+        """Seperti ending2: bergerak 0,8 dtk lalu diam sampai 1,37 dtk -> dipotong di 1,0 dtk, faktor 1."""
+        pen = self.data.d / "penutup_ekor.mp4"
+        ff("-f", "lavfi", "-t", "0.8", "-i", "mandelbrot=size=540x960:rate=30:start_scale=3:end_scale=0.05", "-vf", "tpad=stop_mode=clone:stop_duration=0.57",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", str(pen))
+        info = outfit.rencana_penutup({"penutup": {"aset": "$p", "detik": 2}, "aset": [{"kunci": "$p", "path": str(pen)}]}, 0.5)
+        self.assertEqual((info["ketukan"], info["faktor"]), (2, 1.0), info)
+
+    def test_footage_dipakai_ulang_tidak_menghasilkan_klip_sama(self):
+        """Footage 4 dtk dipakai 2 adegan jalan 5 ketukan; footage 2,5 dtk dipakai 2 adegan jalan 4 ketukan: segmen berbeda."""
+        for dur, jumlah, deteksi in ((4.0, 5, False), (4.0, 5, True), (2.5, 4, False), (2.5, 4, True)):
+            v = self.data.d / f"ulang_{dur}.mp4"
+            if not v.exists():
+                ff("-f", "lavfi", "-i", f"testsrc2=size=1080x1920:rate=30:duration={dur}", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(v))
+            info = outfit.probe(v)
+            jalur = deteksi_palsu(v, None) if deteksi else []
+            pakai = []
+            for _ in range(3):
+                rj = outfit.rencana_jalan(v, info, jalur, 0.5, None, jumlah=jumlah, hindari=list(pakai))
+                pakai.append((rj["mulai"], rj["mulai"] + rj["detik"]))
+            for a, b in zip(pakai, pakai[1:]):
+                self.assertGreater(abs(a[0] - b[0]), 0.05, (dur, deteksi, pakai))
+            if dur == 4.0:  # tumpang tindih lebih kecil dari penuh
+                tindih = max(0.0, min(pakai[0][1], pakai[1][1]) - max(pakai[0][0], pakai[1][0]))
+                self.assertLess(tindih, 2.5 - 0.05, (deteksi, pakai))
 
     def test_logo_pindah_di_batas_adegan(self):
         j, _ = self.siapkan("p_logo")
@@ -440,11 +469,11 @@ class OutfitPola(unittest.TestCase):
         self.assertIn("logo_kosong", [p["jenis"] for p in self.baca(r, "rencana.json")["peringatan"]])
 
     def test_diam_akhir_dipangkas_demi_penutup(self):
-        j, kode = self.siapkan("p_pangkas", sound="pendek")  # sound 9 dtk: cuma muat 17 ketukan, pola 26 + penutup 3
+        j, kode = self.siapkan("p_pangkas", sound="pendek")  # sound 9 dtk: cuma muat 17 ketukan, pola 26 + penutup 2
         self.assertEqual(kode, 0)
         doc = self.baca(j)
-        self.assertEqual(doc["items"][-1]["diam_ketukan"], 2)  # dipangkas dari 6, tidak di bawah DIAM_AKHIR_MIN
-        self.assertEqual(doc["penutup"]["dipangkas_ketukan"], 4)
+        self.assertEqual(doc["items"][-1]["diam_ketukan"], 1)  # dipangkas dari 6, tidak di bawah DIAM_AKHIR_MIN
+        self.assertEqual(doc["penutup"]["dipangkas_ketukan"], 5)
         r, _ = self.rakit(j, "p_pangkas_r")
         self.assertIn("sound", [p["jenis"] for p in self.baca(r, "rencana.json")["peringatan"]])  # masih kurang: dikabari, tidak diam-diam
         # Sound cukup panjang: tidak dipangkas.

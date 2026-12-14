@@ -369,7 +369,8 @@ def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target
             skor = kg["h"] * kg["skor"] * utuh * tengah * (0.5 + 0.5 * hadir) + 0.02 * t / dur
             if hindari:  # tumpang tindih sebanding: penuh = -50 %, sedikit saja (footage pendek) hampir tidak dihukum
                 tindih = sum(max(0.0, min(t, b) - max(t - L, a)) for a, b in hindari)
-                skor *= 1 - 0.5 * min(1.0, tindih / L)
+                frak = min(1.0, tindih / L)
+                skor *= 0.2 if frak >= 0.9 else 1 - 0.5 * frak  # nyaris sama dengan adegan sebelumnya: hampir dibuang
             calon.append((skor, t))
         t += 1 / 15
     if calon:
@@ -377,6 +378,20 @@ def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target
         terbaik = calon[:4]
         nilai = [(s * (0.7 + 0.3 * min(1.0, tajam(video, tt) / 120)), tt) for s, tt in terbaik]
         akhir = max(nilai)[1]
+        if hindari:  # skor masih dalam 30 % dari yang terbaik: utamakan yang tumpang tindihnya paling kecil
+            def tindih_di(tt):
+                return sum(max(0.0, min(tt, b) - max(tt - L, a)) for a, b in hindari)
+            puncak = max(s for s, _ in calon)
+            layak = [tt for s, tt in calon if s >= 0.7 * puncak]
+            akhir = min(layak, key=lambda tt: (round(tindih_di(tt), 3), -tt))
+    elif hindari:  # tanpa deteksi: akhir segmen yang paling sedikit tumpang tindih dengan yang sudah dipakai (sama: paling akhir)
+        def tindih_di(tt):
+            return sum(max(0.0, min(tt, b) - max(tt - L, a)) for a, b in hindari)
+        pilihan, tt = [], L
+        while tt <= ujung + 1e-6:
+            pilihan.append(tt)
+            tt += 1 / 15
+        akhir = min(pilihan or [ujung], key=lambda tt: (round(tindih_di(tt), 3), -tt))
     else:
         akhir = ujung
     mulai = max(0.0, akhir - L)
@@ -949,7 +964,7 @@ def rakit(job_dir: Path) -> int:
 
 MAKS_FOOTAGE_POLA = 15
 MAKS_ADEGAN = 15
-DIAM_AKHIR_MIN = 2          # ketukan: diam adegan terakhir tidak dipangkas di bawah ini demi penutup
+DIAM_AKHIR_MIN = 1          # ketukan: diam adegan terakhir tidak dipangkas di bawah ini demi penutup
 FAKTOR_MIN, FAKTOR_MAKS = 0.8, 1.25
 MARGIN_LOGO = 4             # % sisi pendek (bawaan overlay Motion Studio)
 LOGO_POLA = ("kiri_tengah_kanan", "kiri_kanan", "tetap_kanan", "mati")
@@ -1037,8 +1052,32 @@ def muat_brand(job_dir: Path, job: dict) -> dict:
         return {}
 
 
+def waktu_aktif(path: Path) -> float | None:
+    """Detik terakhir video penutup yang masih bergerak (frame terakhir yang beda dari frame sebelumnya); None bila tak terbaca."""
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return None
+    cap = cv2.VideoCapture(str(path))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    prev, terakhir, i = None, 0, 0
+    while True:
+        ok, fr = cap.read()
+        if not ok:
+            break
+        g = cv2.resize(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY), (96, 170)).astype("float32")
+        if prev is not None and float(np.abs(g - prev).mean()) > 0.3:
+            terakhir = i
+        prev, i = g, i + 1
+    cap.release()
+    return (terakhir + 1) / fps if i else None
+
+
 def rencana_penutup(brand: dict, spb: float) -> dict | None:
-    """Penutup Brand Kit (§33.5): N ketukan = round(panjang / spb), faktor regang 0,8-1,25. None = brand tanpa penutup."""
+    """Penutup Brand Kit (§33.5): N ketukan = floor(panjang / spb), minimal 1, tidak pernah melebihi panjang file.
+    Video dipotong di N ketukan (faktor 1); hanya bila gerakannya masih berlangsung sesudah itu, dimampatkan seperlunya
+    (faktor >= 0,8). None = brand tanpa penutup."""
     pen = brand.get("penutup") or {}
     aset = next((a for a in brand.get("aset", []) if pen.get("aset") and a.get("kunci") == pen["aset"] and a.get("lisensi_iklan", True)
                  and a.get("path") and Path(a["path"]).exists()), None)
@@ -1050,28 +1089,26 @@ def rencana_penutup(brand: dict, spb: float) -> dict | None:
         if not gambar:
             return None
         dur = float(pen.get("detik") or 2.0)
-    n = max(1, round(dur / spb))
-    faktor = n * spb / dur
-    if not gambar:
-        if faktor > FAKTOR_MAKS and n > 1:
-            n -= 1
-        elif faktor < FAKTOR_MIN:
-            n += 1
-        faktor = n * spb / dur
+    n = max(1, int(dur / spb + 1e-9))
+    faktor = 1.0
+    if n * spb > dur + 1e-9:  # file lebih pendek dari 1 ketukan: terpaksa diregang sedikit (batas FAKTOR_MAKS)
+        faktor = min(FAKTOR_MAKS, n * spb / dur)
+    elif not gambar:
+        aktif = waktu_aktif(Path(aset["path"]))
+        if aktif and aktif > n * spb + 0.05:
+            faktor = max(FAKTOR_MIN, n * spb / min(aktif, dur))
     return {"kunci": aset["kunci"], "path": aset["path"], "gambar": gambar, "detik_file": round(dur, 3), "ketukan": n,
             "faktor": round(faktor, 4)}
 
 
 def render_penutup(info: dict, frames: int, keluar: Path) -> None:
-    """Penutup -> klip 1080x1920 30 fps tepat `frames` frame tampil (+1 frame cadangan). Video diregang/dimampatkan supaya
-    frame terakhir file jatuh di frame terakhir klip: tanpa frame beku maupun hitam di akhir."""
+    """Penutup -> klip 1080x1920 30 fps tepat `frames` frame tampil (+1 frame cadangan). Bawaan: dipotong di panjang
+    ketukannya, tanpa diregang (faktor 1). Faktor < 1 (§33.5) hanya bila gerakan file masih berlangsung sesudah itu."""
     src = Path(info["path"])
     if info["gambar"]:
         klip_diam(src, frames, keluar)
         return
-    ns, fr = jumlah_frame(src)
-    span = ns / fr if ns and fr else info["detik_file"]
-    faktor = (frames / FPS) / max(span, 1e-3)
+    faktor = float(info.get("faktor") or 1.0)
     vf = (f"setpts=(PTS-STARTPTS)*{faktor:.6f},fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
           f"crop={W}:{H},setsar=1,tpad=stop_mode=clone:stop=3")
     ffmpeg(["-i", str(src), "-an", "-vf", vf, "-frames:v", str(frames + 1), "-c:v", "libx264", "-crf", "17", "-preset", "medium",
