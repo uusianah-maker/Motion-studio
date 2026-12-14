@@ -387,3 +387,8 @@ Terpasang 15 Des 2026 (mesin: KONTRAK-ENGINE §33.3-33.6 di repo mesin). Yang be
 - Pratinjau kasar memakai gambar sebelum/sesudah (bukan klip video) dan sound video contoh.
 - Teks "latar foto dibersihkan jadi putih otomatis" TIDAK dipasang (fiturnya belum ada).
 - Demo browser: `polaDemo.ts` memalsukan seluruh alur dengan data video contoh asli; `fs-shim.ts` memperbaiki build demo yang rusak karena `node:fs`. Bukti: `audit/BEATSPOT-V2/` (`node audit/BEATSPOT-V2/ui.mjs`, 30 pemeriksaan, desktop + HP).
+
+## Catatan untuk PK-6/PK-7 (ronde 2 PK-5)
+
+- Pola 4-4-4 lama di langkah 4 masih memakai tampilan OutfitRun lama, jadi penomoran dan susunannya belum sama dengan 5 langkah. Rapikan judulnya di PK-6/PK-7.
+- Teks contoh "latar foto dibersihkan putih otomatis" belum dipasang karena fiturnya belum ada.

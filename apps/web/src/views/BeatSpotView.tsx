@@ -26,7 +26,7 @@ export { driveLinks, sourceIds };
  *  - "Ganti baju ikut video contoh" (bawaan): 5 langkah, baju diganti AI tepat di ketukan seperti video contoh.
  *  - "Potong di ketukan (tanpa AI)": Beat Spot tahap 1 yang lama (§16), isinya tidak berubah.
  */
-export function BeatSpotView({ api, role = 'owner', projects, active = true, onOpenProject, onProjectsChanged, onBukaKatalog }: { api: Api; role?: Role; projects: ProjectSummary[]; active?: boolean; onOpenProject: (id: string) => void; onProjectsChanged?: () => void; onBukaKatalog?: () => void }) {
+export function BeatSpotView({ api, role = 'owner', projects, active = true, onOpenProject, onProjectsChanged, onBukaKatalog, onBukaBrand }: { api: Api; role?: Role; projects: ProjectSummary[]; active?: boolean; onOpenProject: (id: string) => void; onProjectsChanged?: () => void; onBukaKatalog?: () => void; onBukaBrand?: () => void }) {
   const [tab, setTab] = useSessionState<'ai' | 'biasa'>('beatspot.tab', 'ai');
   return (
     <>
@@ -44,7 +44,7 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
         </button>
       </div>
       <div hidden={tab !== 'ai'}>
-        <BeatSpotPola api={api} role={role} projects={projects} active={active && tab === 'ai'} onOpenProject={onOpenProject} onProjectsChanged={onProjectsChanged} onBukaKatalog={onBukaKatalog} />
+        <BeatSpotPola api={api} role={role} projects={projects} active={active && tab === 'ai'} onOpenProject={onOpenProject} onProjectsChanged={onProjectsChanged} onBukaKatalog={onBukaKatalog} onBukaBrand={onBukaBrand} />
       </div>
       <div hidden={tab !== 'biasa'}>
         <BeatSpotLama api={api} role={role} projects={projects} active={active && tab === 'biasa'} onOpenProject={onOpenProject} onProjectsChanged={onProjectsChanged} />

@@ -163,7 +163,7 @@ function useGambarOutfit(api: Api, cur: Cur | null, items: OutfitItem[], versi: 
   return urls;
 }
 
-export function BeatSpotPola({ api, role = 'owner', projects: _projects, active = true, onOpenProject, onProjectsChanged, onBukaKatalog }: { api: Api; role?: Role; projects: ProjectSummary[]; active?: boolean; onOpenProject: (id: string) => void; onProjectsChanged?: (() => void) | undefined; onBukaKatalog?: (() => void) | undefined }) {
+export function BeatSpotPola({ api, role = 'owner', projects: _projects, active = true, onOpenProject, onProjectsChanged, onBukaKatalog, onBukaBrand }: { api: Api; role?: Role; projects: ProjectSummary[]; active?: boolean; onOpenProject: (id: string) => void; onProjectsChanged?: (() => void) | undefined; onBukaKatalog?: (() => void) | undefined; onBukaBrand?: (() => void) | undefined }) {
   void _projects;
   const readOnly = role === 'reviewer';
   const [info, setInfo] = useState<{ installed: boolean; demo: boolean } | null>(null);
@@ -572,7 +572,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
   const buatGambar = () =>
     act('Memulai pembuatan gambar…', async () => {
       if (readOnly) return;
-      if (lama) return buatGambarLama();
+      if (lama) return mulaiLama();
       if (!outfitCur) return;
       const look: LookPilihan = {};
       for (const k of kartu) if (k.perluGambar && pilihLook[k.id]) look[k.id] = pilihLook[k.id]!;
@@ -588,13 +588,6 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
       setPlan(null);
       setStep(4);
     });
-  const buatGambarLama = async () => {
-    const x = refsLama.current;
-    if (!x || !proyek) throw new Error('Footage belum diisi.');
-    const j = await api.outfitStart(proyek, x.sources, { model_sendiri: true, ...(teksAtas.trim() ? { teks_atas: teksAtas.trim() } : {}) });
-    setLamaCur({ project_id: proyek, job_id: j.job_id });
-    setStep(4);
-  };
   // Pola lama: sound = file yang dipilih di langkah 1, ditambahkan sebagai sumber `$sumber:sound-pola`.
   const mulaiLama = () =>
     act('Memulai pembuatan gambar…', async () => {
@@ -1033,7 +1026,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                 />
               </label>
               <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                <input aria-label="Link folder Google Drive" placeholder="🔗 Link folder Google Drive" value={folderLink} disabled={readOnly} onChange={(e) => setFolderLink(e.target.value)} style={{ maxWidth: 320 }} />
+                <input aria-label="Link folder Google Drive" placeholder="🔗 Link folder Drive" value={folderLink} disabled={readOnly} onChange={(e) => setFolderLink(e.target.value)} style={{ minWidth: 220, maxWidth: 360 }} />
                 <button className="btn small" disabled={readOnly || !folderLink.trim() || !!busy} onClick={() => void dariFolder()}>
                   Dari folder Google Drive
                 </button>
@@ -1107,6 +1100,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                           : 'Video berakhir di adegan terakhir.'}
                       {penutupInfo && penutupInfo.jenis === penutup && penutupInfo.ketukan > 0 ? ` · ${penutupInfo.ketukan} ketukan` : ''}
                     </div>
+                    <button type="button" className="btn small" style={{ marginTop: 6 }} onClick={() => onBukaBrand?.()}>Ganti di Brand Kit →</button>
                     {penutup === 'brand' && !brandPenutup && <div className="small" style={{ color: 'var(--gold)' }}>Isi video penutup di Brand Kit, atau pilih jenis penutup lain di bawah.</div>}
                     {penutupPeringatan.map((p) => (
                       <div key={p} className="small" style={{ color: 'var(--gold)' }}>{p}</div>

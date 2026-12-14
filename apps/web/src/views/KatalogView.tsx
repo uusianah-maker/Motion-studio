@@ -25,6 +25,8 @@ export function KatalogView({ api, role = 'owner', onKembali }: { api: Api; role
   const [busy, setBusy] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [form, setForm] = useState<{ jenis: 'atasan' | 'bawahan'; nama: string; deskripsi: string; warna: WarnaBaru[]; folder: string } | null>(null);
+  const [driveBuka, setDriveBuka] = useState(false);
+  const [driveLink, setDriveLink] = useState('');
   const [edit, setEdit] = useState<{ id: string; nama: string; jenis: 'atasan' | 'bawahan'; deskripsi: string; warna: { id: string; nama: string }[] } | null>(null);
   const [tambahWarna, setTambahWarna] = useState<{ produk: string; file: File | null; nama: string } | null>(null);
 
@@ -132,6 +134,42 @@ export function KatalogView({ api, role = 'owner', onKembali }: { api: Api; role
       }
       await simpan(next);
       setInfo(`Katalog diperbarui: ${baru} produk baru. Cek nama warna dan jenis (atasan / bawahan) di bawah.`);
+    });
+
+  /** Folder Google Drive: aturan sama dengan unggah folder (1 subfolder = 1 produk, 1 foto = 1 warna). */
+  const dariDriveFolder = () =>
+    act('Membuka folder Google Drive…', async () => {
+      if (!kat) return;
+      const link = driveLink.trim();
+      if (!DRIVE.test(link)) throw new Error('Itu bukan link Google Drive.');
+      const root = await api.driveFolder(link);
+      const subs = root.files.filter((f) => f.jenis === 'folder');
+      if (!subs.length) throw new Error('Folder ini tidak punya subfolder produk. Untuk 1 produk saja, pakai "＋ Tambah produk" dan isi kolom link folder.');
+      const next = structuredClone(kat.produk);
+      let baru = 0;
+      for (const [i, sub] of subs.entries()) {
+        setBusy(`Membuka subfolder ${i + 1}/${subs.length}: ${sub.name}`);
+        const r = await api.driveFolder(`https://drive.google.com/drive/folders/${sub.id}`);
+        const foto = r.files.filter((f) => f.jenis === 'gambar');
+        if (!foto.length) continue;
+        let p = next.find((x) => x.nama.toLowerCase() === sub.name.trim().toLowerCase());
+        if (!p) {
+          p = { id: idUnik(sub.name, new Set(next.map((x) => x.id))), nama: sub.name.trim(), jenis: tebakJenis(sub.name), deskripsi: '', warna: [] };
+          next.push(p);
+          baru += 1;
+        }
+        for (const [j, f] of foto.entries()) {
+          setBusy(`${sub.name}: mengambil foto ${j + 1}/${foto.length}`);
+          const up = await api.importDriveLink(`https://drive.google.com/file/d/${f.id}/view`, { kind: 'shared' });
+          if (p.warna.some((w) => w.ref.version_id === up.version.version_id)) continue;
+          const nm = f.name.replace(/\.[^.]+$/, '').replace(/^\s*\d+\s*[.)_-]?\s*/, '').replace(/[_-]+/g, ' ') || `Warna ${p.warna.length + 1}`;
+          p.warna.push({ id: idUnik(nm, new Set(p.warna.map((w) => w.id))), nama: nm, ref: { media_id: up.media_id, version_id: up.version.version_id } });
+        }
+      }
+      await simpan(next);
+      setDriveLink('');
+      setDriveBuka(false);
+      setInfo(`Katalog diperbarui dari Google Drive: ${baru} produk baru. Cek nama warna dan jenis (atasan / bawahan) di bawah.`);
     });
 
   const hapusProduk = (p: KatalogProduk) =>
@@ -296,7 +334,15 @@ export function KatalogView({ api, role = 'owner', onKembali }: { api: Api; role
                   }}
                 />
               </label>
-              <span className="muted small" style={{ alignSelf: 'center' }}>Dari Google Drive: pakai kolom "link folder" di form Tambah produk.</span>
+              <button className="btn" disabled={!kat || !!busy} onClick={() => setDriveBuka((x) => !x)}>
+                🔗 Dari folder Google Drive
+              </button>
+            </div>
+          )}
+          {!readOnly && driveBuka && (
+            <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }} role="group" aria-label="Folder Google Drive katalog">
+              <input aria-label="Link folder Google Drive katalog" placeholder="https://drive.google.com/drive/folders/… (1 subfolder = 1 produk)" value={driveLink} onChange={(e) => setDriveLink(e.target.value)} style={{ flex: 1, minWidth: 220 }} />
+              <button className="btn primary" disabled={!kat || !!busy || !driveLink.trim()} onClick={() => void dariDriveFolder()}>Ambil dari folder</button>
             </div>
           )}
           {busy && <div className="small muted" role="status">{busy}</div>}

@@ -223,7 +223,7 @@ describe('PK-3 /api/beatspot-pola', () => {
     const dj = { project_id: 'b', job_id: job };
     // Tampilan job butuh status mesin yang lengkap (mode pola, selesai).
     await fsp.writeFile(path.join(engineJobDir(t.ws, 'b', job), 'status.json'), JSON.stringify({ schema: 'engine-status/1', job_id: job, project_id: 'b', mode: 'pola', state: 'siap', tahap: 'selesai', persen: 100, pesan: '', created_at: 1, started_at: 1, finished_at: 2, exit_code: 0, alasan: null, lease_id: null }));
-    const lengkap = { ...baca, tempo: { bpm: 119.93, detik_per_ketukan: 0.5003, ketukan_pertama: 0.54, ketukan: Array.from({ length: 60 }, (_, i) => Math.round((0.54 + i * 0.5003) * 1000) / 1000) }, ketukan_akhir: 45, adegan: baca.adegan.map((a) => ({ ...a, mulai: a.ketukan_mulai * 0.5, ganti: a.ketukan_ganti * 0.5, akhir: a.ketukan_akhir * 0.5 })), titik: [] };
+    const lengkap = { ...baca, tempo: { bpm: 119.93, detik_per_ketukan: 0.5003, ketukan_pertama: 0.54, ketukan: Array.from({ length: 60 }, (_, i) => Math.round((0.54 + i * 0.5003) * 1000) / 1000) }, ketukan_akhir: 45, adegan: baca.adegan.map((a) => ({ ...a, mulai: (a.ketukan_mulai ?? 0) * 0.5, ganti: (a.ketukan_ganti ?? 0) * 0.5, akhir: (a.ketukan_akhir ?? 0) * 0.5 })), titik: [] };
     await fsp.writeFile(path.join(engineJobDir(t.ws, 'b', job), 'out', 'pola.json'), JSON.stringify(lengkap));
     // Tanpa pilihan: potongan semu s1 bawaannya satu adegan (ikut AI), sama dengan hasil sistem.
     const biasa = await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Biasa', pakai_pilihan: true, expected_revision: 0 });

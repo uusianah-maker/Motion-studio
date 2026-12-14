@@ -727,3 +727,9 @@ kbd { font-size: 10px; border: 1px solid #ffffff44; border-radius: 4px; padding:
 }
 
 .bpScroll { overflow-x: auto; }
+.showHp { display: none; }
+@media (max-width: 760px) {
+  .showHp { display: block; }
+  .bpPair img, .bpPair .bpImgWait { width: 26px; height: 46px; }
+  .bpNudge button { width: 22px; height: 22px; }
+}

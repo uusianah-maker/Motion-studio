@@ -117,6 +117,7 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, warna, geser, on
       </button>
     </span>
   );
+  const pill = (w: Warna | null) => (w === 'hijau' ? <span className="bpPill g">sistem ✓ AI ✓</span> : w === 'kuning' ? <span className="bpPill y">pilih dulu</span> : <span className="bpPill">hasil sistem</span>);
   return (
     <>
       <div className="bpScroll">
@@ -145,6 +146,7 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, warna, geser, on
                       </>
                     ) : null}
                   </div>
+                  <div className="showHp" style={{ marginTop: 4 }}>{pill(w)}</div>
                 </td>
                 <td>
                   {a.diam_ketukan > 0 ? (
@@ -163,7 +165,7 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, warna, geser, on
                   {a.diam_ketukan > 0 && i < adegan.length - 1 ? nudge(`f${a.no}`, a.diam_ketukan, true) : <b>{a.diam_ketukan}</b>} <span className="small muted bpUnit">ketukan</span>
                 </td>
                 <td className="hideHp">
-                  {w === 'hijau' ? <span className="bpPill g">sistem ✓ AI ✓</span> : w === 'kuning' ? <span className="bpPill y">pilih dulu</span> : <span className="bpPill">hasil sistem</span>}
+                  {pill(w)}
                 </td>
               </tr>
             );
