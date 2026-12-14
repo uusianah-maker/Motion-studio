@@ -40,6 +40,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: HttpErrorCode,
     message: string,
+    /** AI calls: what the failed request already cost (retries + failover), so callers can add it to their own totals. */
+    readonly spent_usd: number = 0,
   ) {
     super(message);
     this.name = 'ApiError';

@@ -12,6 +12,7 @@ import {
   daftarPola,
   hapusPolaTersimpan,
   isJobId,
+  loadRegistry,
   pilihPola,
   POLA_AI_ULANG_MAKS,
   polaGambarFile,
@@ -83,6 +84,17 @@ export interface PolaDeps {
 
 export function polaRoutes(ws: Workspace, deps: PolaDeps = {}): Route[] {
   return createPola(ws, deps).routes;
+}
+
+/** Di atas durasi ini 4 gambar per detik menghasilkan lebih dari 7 lembar (7 lembar x 24 gambar / 4 = 42 dtk). */
+export const POLA_LEMBAR_PANJANG_DTK = 42;
+/** Durasi video contoh dari data media (detik); 0 bila tidak diketahui. */
+async function durasiSumber(ws: Workspace, input: { sources?: { ref: { version_id: string } }[] }): Promise<number> {
+  const v = input.sources?.[0]?.ref.version_id;
+  if (!v) return 0;
+  const reg = await loadRegistry(ws).catch(() => null);
+  const ms = reg?.versions[v]?.probe?.duration_ms;
+  return typeof ms === 'number' && Number.isFinite(ms) ? ms / 1000 : 0;
 }
 
 const jobParam = (j: string | undefined): string => {
@@ -160,9 +172,12 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
       } catch (e) {
         // Batas biaya / koneksi gagal: tidak ada yang dikirim atau biaya sudah dicatat router.
         const kode = e instanceof ApiError ? e.code : '';
+        const spent = e instanceof ApiError ? e.spent_usd : 0;
         const teks = kode === 'BUDGET_EXCEEDED' ? `batas biaya AI: ${e instanceof Error ? e.message : ''}` : e instanceof Error ? e.message : 'AI gagal';
         await updatePolaApp(ws, p, j, (s) => {
-          if (kode === 'BUDGET_EXCEEDED') s.ai.percobaan = Math.max(0, s.ai.percobaan - 1); // tidak ada yang dikirim
+          // Biaya panggilan yang gagal tapi mungkin tertagih (500 / timeout) sudah masuk buku biaya: jumlahkan juga di sini.
+          if (spent > 0) s.ai.biaya_usd = Math.round((s.ai.biaya_usd + spent) * 1e6) / 1e6;
+          if (kode === 'BUDGET_EXCEEDED' && spent === 0) s.ai.percobaan = Math.max(0, s.ai.percobaan - 1); // tidak ada yang dikirim
           s.ai.status = 'gagal';
           s.ai.alasan = scrubPaths(teks).slice(0, 300);
           s.ai.selesai_at = now();
@@ -180,6 +195,8 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
           s.ai.status = 'selesai';
           s.ai.alasan = null;
           s.ai_jawaban = hasil.ai;
+          s.ai.gambar_dibuang = hasil.gambar_dibuang;
+          s.ai.terlihat_sampai = hasil.terlihat_sampai;
         } else {
           s.ai.status = 'gagal';
           s.ai.alasan = scrubPaths(hasil.alasan).slice(0, 300);
@@ -214,7 +231,7 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
   /** Tampilan; pemeriksaan yang sudah antre / jalan di server ini terlihat 'memeriksa' walau berkas belum ditulis. */
   const lihat = async (p: string, j: string): Promise<PolaView> => {
     const v = await readPolaView(ws, p, j);
-    if (aktif.has(kunci(p, j)) && v.ai.status !== 'memeriksa') return { ...v, ai: { ...v.ai, status: 'memeriksa', alasan: null, sisa_ulang: 0, pesan: 'AI sedang memeriksa' } };
+    if (aktif.has(kunci(p, j)) && v.ai.status !== 'memeriksa') return { ...v, ai: { ...v.ai, status: 'memeriksa', alasan: null, sisa_periksa: 0, sisa_ulang: 0, pesan: 'AI sedang memeriksa' } };
     return v;
   };
   const user = (actor: string) => {
@@ -231,7 +248,10 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         const body = await readJsonBody(req);
         onlyKeys(body, ['sources', 'ai', 'lembar_hz']);
         if (body.ai !== undefined && typeof body.ai !== 'boolean') throw bad('ai harus true atau false');
-        const input = validateEngineJob({ mode: 'pola', project_id: params.project_id, sources: body.sources, pola: body.lembar_hz === undefined ? {} : { lembar_hz: body.lembar_hz } });
+        const input0 = validateEngineJob({ mode: 'pola', project_id: params.project_id, sources: body.sources, pola: body.lembar_hz === undefined ? {} : { lembar_hz: body.lembar_hz } });
+        // Video panjang: 4 gambar per detik berarti lebih dari 7 lembar kontak dan AI tidak melihat bagian akhir.
+        // Bila tim tidak memilih sendiri, pakai 2 gambar per detik supaya semuanya muat sampai 60 dtk.
+        const input = body.lembar_hz === undefined && (await durasiSumber(ws, input0)) > POLA_LEMBAR_PANJANG_DTK ? { ...input0, pola: { lembar_hz: 2 as const } } : input0;
         const job = await deps.engine.enqueue(input.project_id, async () => {
           const st = await prepareEngineJob(ws, input);
           // Pilihan tim "tanpa AI" ditulis SEBELUM job masuk antrean, supaya tidak pernah terlambat.

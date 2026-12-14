@@ -208,3 +208,29 @@ describe('tandaKeAdegan', () => {
     expect(code(() => tandaKeAdegan([{ id: 'g1', jenis: 'ganti', k: 2 }, { id: 'f1', jenis: 'batas', k: 2 }], 0, 8))).toBe('EDIT_INVALID');
   });
 });
+
+describe('bandingkanPola: AI hanya melihat sebagian video', () => {
+  const ai: AiPola = { ganti_baju: gDetik.map((d) => T(d)), ganti_footage: fDetik.map((d) => T(d)), potongan_semu: [], diam: [], catatan: '', dibuang: 0 };
+  it('titik sesudah batas lihat = abu (tanpa_ai), bukan hanya_sistem kuning; titik di dalam tetap dibanding', () => {
+    const g = bandingkanPola(baca(), ai, { terlihatSampai: 12 });
+    const b = Object.fromEntries(g.butir.map((x) => [x.id, x]));
+    expect(b.g1!.status).toBe('sepakat');
+    expect(b.f3!.status).toBe('sepakat'); // 10,9 dtk
+    for (const id of ['g4', 'g5', 'g6', 'f4', 'f5']) expect([id, b[id]!.status, b[id]!.warna]).toEqual([id, 'tanpa_ai', 'abu']);
+    expect(b.s1!.status).toBe('hanya_sistem'); // 11,67 dtk masih di dalam 12 -> tetap dibanding
+  });
+  it('potongan semu di luar rentang abu; di dalam rentang tetap kuning; tanpa batas = perilaku lama', () => {
+    expect(bandingkanPola(baca(), ai, { terlihatSampai: 11 }).butir.find((x) => x.id === 's1')!.warna).toBe('abu');
+    expect(bandingkanPola(baca(), ai, { terlihatSampai: 12 }).butir.find((x) => x.id === 's1')!.warna).toBe('kuning');
+    const penuh = bandingkanPola(baca(), ai);
+    expect(penuh.terlihat_sampai).toBeNull();
+    expect(penuh.butir.filter((x) => x.warna === 'abu')).toHaveLength(0);
+    expect(bandingkanPola(baca(), ai, { terlihatSampai: null }).teks).toBe(penuh.teks);
+  });
+  it('teks memuat rentang; AI mati = batas diabaikan', () => {
+    expect(bandingkanPola(baca(), ai, { terlihatSampai: 12 }).teks).toMatch(/AI hanya memeriksa 0–12 dtk/);
+    const mati = bandingkanPola(baca(), null, { terlihatSampai: 12 });
+    expect(mati.terlihat_sampai).toBeNull();
+    expect(mati.teks).toBe('AI tidak memeriksa; memakai hasil sistem');
+  });
+});

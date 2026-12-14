@@ -30,6 +30,10 @@ export interface PolaAppAi {
   percobaan: number;
   mulai_at: number | null;
   selesai_at: number | null;
+  /** Gambar kecil yang tidak muat dikirim (batas jumlah / ukuran) pada pemeriksaan terakhir. */
+  gambar_dibuang: number;
+  /** AI hanya melihat 0..X detik video pada pemeriksaan terakhir (null = melihat semuanya). */
+  terlihat_sampai: number | null;
 }
 export interface PolaApp {
   schema: 'pola-app/1';
@@ -47,7 +51,7 @@ export interface PolaApp {
 const baru = (): PolaApp => ({
   schema: 'pola-app/1',
   revisi: 0,
-  ai: { status: 'menunggu', alasan: null, provider: null, model: null, biaya_usd: 0, percobaan: 0, mulai_at: null, selesai_at: null },
+  ai: { status: 'menunggu', alasan: null, provider: null, model: null, biaya_usd: 0, percobaan: 0, mulai_at: null, selesai_at: null, gambar_dibuang: 0, terlihat_sampai: null },
   ai_jawaban: null,
   pilihan: {},
   geser: {},
@@ -80,6 +84,8 @@ function pulihkan(x: unknown, durasi: number | null): PolaApp {
     p.ai.percobaan = Number.isSafeInteger(a.percobaan) && (a.percobaan as number) >= 0 ? (a.percobaan as number) : 0;
     p.ai.mulai_at = typeof a.mulai_at === 'number' ? a.mulai_at : null;
     p.ai.selesai_at = typeof a.selesai_at === 'number' ? a.selesai_at : null;
+    p.ai.gambar_dibuang = Number.isSafeInteger(a.gambar_dibuang) && (a.gambar_dibuang as number) >= 0 && (a.gambar_dibuang as number) <= 100 ? (a.gambar_dibuang as number) : 0;
+    p.ai.terlihat_sampai = typeof a.terlihat_sampai === 'number' && Number.isFinite(a.terlihat_sampai) && a.terlihat_sampai > 0 && a.terlihat_sampai <= 7200 ? a.terlihat_sampai : null;
   }
   p.ai_jawaban = x.ai_jawaban ? bacaAiTersimpan(x.ai_jawaban, durasi) : null;
   if (isObj(x.pilihan)) for (const [k, v] of Object.entries(x.pilihan).slice(0, 200)) if (/^(?:[gfs]\d{1,2}|ai-(?:ganti_baju|ganti_footage)-\d{1,2})$/.test(k) && (v === 'sistem' || v === 'ai')) p.pilihan[k] = v;
@@ -128,7 +134,11 @@ export interface PolaView {
     sampul: boolean;
     diam: { dari: number; sampai: number }[];
   } | null;
-  ai: PolaAppAi & { sisa_ulang: number; pesan: string | null };
+  /**
+   * `sisa_periksa` = berapa kali AI masih boleh dipanggil untuk job ini (pemeriksaan pertama + 2 ulang = 3 jatah).
+   * `sisa_ulang` = berapa kali tombol "Periksa ulang" masih boleh dipakai (0–2); sebelum ada pemeriksaan apa pun tetap 2.
+   */
+  ai: PolaAppAi & { sisa_periksa: number; sisa_ulang: number; pesan: string | null };
   gabungan: PolaGabungan | null;
   adegan: PolaAdeganView[];
   pola_akhir: Pola | null;
@@ -149,7 +159,7 @@ export function ubahDariApp(app: Pick<PolaApp, 'geser' | 'hapus' | 'tambah'>): P
 /** Hitung gabungan + pola akhir dari hasil baca, jawaban AI dan pilihan. Tidak melempar untuk pilihan tidak sah. */
 export function hitungPola(baca: PolaBaca, app: PolaApp, opts: { durasiSound?: number | null } = {}): { gabungan: PolaGabungan; pola: Pola | null; masalah: string[]; peringatan: string[] } {
   const ai = app.ai.status === 'selesai' ? app.ai_jawaban : null;
-  const gabungan = bandingkanPola(baca, ai, { pilihan: app.pilihan });
+  const gabungan = bandingkanPola(baca, ai, { pilihan: app.pilihan, terlihatSampai: app.ai.terlihat_sampai });
   const dasar = polaAkhir(baca, gabungan);
   if (!dasar.pola) return { gabungan, pola: null, masalah: dasar.masalah, peringatan: dasar.peringatan };
   try {
@@ -179,10 +189,13 @@ export async function readPolaView(ws: Workspace, projectId: string, jobId: stri
   const { status, baca } = await readPolaBaca(ws, projectId, jobId);
   const app = await readPolaApp(ws, projectId, jobId, baca?.durasi ?? null);
   const sisa = Math.max(0, 1 + POLA_AI_ULANG_MAKS - app.ai.percobaan);
+  const sisaUlang = Math.min(POLA_AI_ULANG_MAKS, sisa);
+  const lihat = app.ai.terlihat_sampai === null ? null : `AI hanya memeriksa 0–${Math.round(app.ai.terlihat_sampai * 10) / 10} dtk; bagian sesudahnya tidak dilihat AI`;
   const ai = {
     ...app.ai,
-    sisa_ulang: app.ai.status === 'memeriksa' ? 0 : sisa,
-    pesan: app.ai.status === 'selesai' ? null : app.ai.status === 'menunggu' ? null : `AI tidak memeriksa${app.ai.alasan ? `: ${app.ai.alasan}` : ''}`,
+    sisa_periksa: app.ai.status === 'memeriksa' ? 0 : sisa,
+    sisa_ulang: app.ai.status === 'memeriksa' ? 0 : sisaUlang,
+    pesan: app.ai.status === 'selesai' ? lihat : app.ai.status === 'menunggu' ? null : `AI tidak memeriksa${app.ai.alasan ? `: ${app.ai.alasan}` : ''}`,
   };
   if (!baca) return { job: { ...status, alasan: status.alasan ? scrubPaths(status.alasan) : null }, baca: null, ai, gabungan: null, adegan: [], pola_akhir: null, sah: false, masalah: [], peringatan: [], revisi: app.revisi };
   const h = hitungPola(baca, app);

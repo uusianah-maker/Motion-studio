@@ -87,7 +87,7 @@ export function createRouter(opts: RouterOptions) {
 
   async function call<T>(
     cap: Capability,
-    meta: { project_id: string | null; estimate: (c: Connection) => number; skip?: (c: Connection) => string | null },
+    meta: { project_id: string | null; estimate: (c: Connection) => number; skip?: (c: Connection) => string | null; /** The request carries pictures: a 400 (model without picture support) says nothing about the connection's health. */ images?: boolean },
     fn: (target: CallTarget, signal: AbortSignal, connection: Connection) => Promise<{ value: T; usage: Usage; request_id: string | null }>,
   ): Promise<{ value: T; connection: Connection; cost_usd: number; usage: Usage; attempts: number }> {
     const settings = opts.store.settings();
@@ -141,7 +141,9 @@ export function createRouter(opts: RouterOptions) {
           spent += charged;
           if (reservation) await opts.gate!.settle(reservation, { connection: c, cost_usd: charged, usage: err.extra.usage ?? ZERO, capability: cap, project_id: meta.project_id, request_id: err.requestId, outcome: 'failed' }).catch(() => undefined);
           await audit(opts.ws, { op: 'ai.call', actor: 'ai', outcome: 'failed', capability: cap, connection_id: c.connection_id, provider: c.provider, model: c.model, attempt, error_class: err.cls, status: err.status, request_id: err.requestId, cost_usd: charged, project_id: meta.project_id }).catch(() => undefined);
-          c.last_error = { class: err.cls, status: err.status, message: err.message.slice(0, 200), at: now() };
+          // A model that cannot take pictures answers 400: the connection stays healthy for text jobs.
+          const keepHealth = meta.images === true && err.cls === 'bad_request';
+          if (!keepHealth) c.last_error = { class: err.cls, status: err.status, message: err.message.slice(0, 200), at: now() };
           if (err.cls === 'auth' || err.cls === 'billing') {
             c.status = 'needs_admin';
             await opts.store.touch().catch(() => undefined);
@@ -165,7 +167,7 @@ export function createRouter(opts: RouterOptions) {
               continue;
             }
           }
-          c.status = 'error';
+          if (!keepHealth) c.status = 'error';
           if (retryable) c.cooldown_until = now() + Math.max(settings.cooldown_ms, err.retryAfterMs ?? 0);
           await opts.store.touch().catch(() => undefined);
           failures.push(`${c.label}: ${err.message}`);
@@ -186,8 +188,8 @@ export function createRouter(opts: RouterOptions) {
       if (!settings.failover) break;
     }
     // Every connection tried was refused by the budget: that is the answer (402, as before).
-    if (budgetBlocked && budgetBlocks === failures.length) throw new ApiError(402, 'BUDGET_EXCEEDED', failures.join('; '));
-    throw new ApiError(503, 'AI_UNAVAILABLE', `Semua koneksi AI gagal, tidak ada perubahan yang dibuat. ${failures.join('; ')}`);
+    if (budgetBlocked && budgetBlocks === failures.length) throw new ApiError(402, 'BUDGET_EXCEEDED', failures.join('; '), spent);
+    throw new ApiError(503, 'AI_UNAVAILABLE', `Semua koneksi AI gagal, tidak ada perubahan yang dibuat. ${failures.join('; ')}`, spent);
   }
 
   /** First connection the router would try for this capability (cost preview). */

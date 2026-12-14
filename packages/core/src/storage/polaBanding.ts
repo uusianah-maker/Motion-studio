@@ -258,6 +258,8 @@ export interface PolaGabungan {
   ai_aktif: boolean;
   butir: ButirBanding[];
   ringkasan: { sepakat: number; perlu_dipilih: number; total_titik_ganti: number };
+  /** AI hanya melihat 0..X detik video (gambar bagian akhir tidak terkirim); null = melihat semuanya. */
+  terlihat_sampai: number | null;
   teks: string;
 }
 
@@ -273,7 +275,10 @@ interface Calon {
  * terdekat memakai ketukan sistem. Per jenis, titik dipasangkan serakah menurut jarak terkecil;
  * satu temuan AI hanya dipakai sekali. `pilihan` = pilihan tim yang sudah ada (id butir → pihak).
  */
-export function bandingkanPola(baca: PolaBaca, ai: AiPola | null, opts: { pilihan?: Record<string, Pihak>; toleransi?: number } = {}): PolaGabungan {
+export function bandingkanPola(baca: PolaBaca, ai: AiPola | null, opts: { pilihan?: Record<string, Pihak>; toleransi?: number; terlihatSampai?: number | null } = {}): PolaGabungan {
+  const batasLihat = typeof opts.terlihatSampai === 'number' && opts.terlihatSampai > 0 ? opts.terlihatSampai : null;
+  /** Titik di luar gambar yang dilihat AI: AI tidak pernah menilainya, jadi abu (bukan 'hanya sistem' kuning). */
+  const diLuar = (detik: number) => !!ai && batasLihat !== null && detik > batasLihat;
   const tol = opts.toleransi ?? POLA_BANDING.toleransi;
   const bedaMaks = Math.max(tol, POLA_BANDING.bedaMaks);
   const titikById = new Map(baca.titik.map((t) => [t.id, t]));
@@ -320,7 +325,7 @@ export function bandingkanPola(baca: PolaBaca, ai: AiPola | null, opts: { piliha
       const aIdx = sPair.get(sIdx);
       const a = aIdx === undefined ? null : list[aIdx]!;
       if (aIdx !== undefined && jenis === 'ganti_footage') dipakaiAiFoot.add(aIdx);
-      const status: StatusButir = !ai ? 'tanpa_ai' : a ? (Math.abs(a.k - t.k) <= tol ? 'sepakat' : 'beda_waktu') : 'hanya_sistem';
+      const status: StatusButir = !ai || diLuar(t.detik) ? 'tanpa_ai' : a ? (Math.abs(a.k - t.k) <= tol ? 'sepakat' : 'beda_waktu') : 'hanya_sistem';
       pakai({
         id: t.id,
         jenis,
@@ -365,8 +370,8 @@ export function bandingkanPola(baca: PolaBaca, ai: AiPola | null, opts: { piliha
     pakai({
       id: sm.id,
       jenis: 'potongan_semu',
-      status: ai ? 'hanya_sistem' : 'tanpa_ai',
-      warna: ai ? 'kuning' : 'abu',
+      status: ai && !diLuar(sm.detik) ? 'hanya_sistem' : 'tanpa_ai',
+      warna: ai && !diLuar(sm.detik) ? 'kuning' : 'abu',
       sistem: { detik: sm.detik, k: sm.ketukan },
       ai: s ? { detik: s.detik, k: s.k, alasan: s.alasan } : null,
       bawaan: 'ai',
@@ -384,10 +389,11 @@ export function bandingkanPola(baca: PolaBaca, ai: AiPola | null, opts: { piliha
   butir.sort((p, q) => urut(p) - urut(q));
   const ganti = butir.filter((b) => b.jenis === 'ganti_baju' && b.sistem);
   const ringkasan = { sepakat: ganti.filter((b) => b.status === 'sepakat').length, perlu_dipilih: butir.filter((b) => b.warna === 'kuning').length, total_titik_ganti: ganti.length };
+  const lihat = ai && batasLihat !== null ? ` · AI hanya memeriksa 0–${Math.round(batasLihat * 10) / 10} dtk` : '';
   const teks = !ai
     ? 'AI tidak memeriksa; memakai hasil sistem'
-    : `Sepakat di ${ringkasan.sepakat} dari ${ringkasan.total_titik_ganti} titik${ringkasan.perlu_dipilih ? ` · ${ringkasan.perlu_dipilih} perlu dipilih` : ''}`;
-  return { ai_aktif: !!ai, butir, ringkasan, teks };
+    : `Sepakat di ${ringkasan.sepakat} dari ${ringkasan.total_titik_ganti} titik${ringkasan.perlu_dipilih ? ` · ${ringkasan.perlu_dipilih} perlu dipilih` : ''}${lihat}`;
+  return { ai_aktif: !!ai, butir, ringkasan, terlihat_sampai: ai ? batasLihat : null, teks };
 }
 
 /** Adegan (1-berbasis) tempat ketukan k jatuh, untuk teks kartu. */

@@ -44,6 +44,8 @@ const anthropicReply = (text: string, usage = { input_tokens: 9000, output_token
 
 interface Opts {
   koneksi?: boolean | 'openai' | 'gemini';
+  /** Koneksi planner kedua di penyedia lain (OpenAI; failover hanya pindah ke penyedia berbeda), untuk uji failover. */
+  kedua?: boolean;
   budget?: { daily_usd: number; monthly_usd: number; per_request_usd: number };
 }
 async function setup(opts: Opts = {}) {
@@ -65,6 +67,7 @@ async function setup(opts: Opts = {}) {
   if (opts.budget) await store.setSettings({ ...store.settings(), budget: opts.budget });
   const provider = opts.koneksi === 'openai' ? 'openai' : opts.koneksi === 'gemini' ? 'gemini' : 'anthropic';
   if (opts.koneksi !== false) await store.add({ provider, label: 'Copilot palsu', model: 'model-uji', capabilities: ['planner'], base_url: fake.url, priority: 1, enabled: true, prices: PRICES, api_key: KEY });
+  if (opts.kedua) await store.add({ provider: 'openai', label: 'Copilot cadangan', model: 'model-cadangan', capabilities: ['planner'], base_url: fake.url, priority: 2, enabled: true, prices: PRICES, api_key: KEY });
   const ledger = await openSpendGate({ ws, store, stateDir });
   const router = createRouter({ ws, store, gate: ledger.gate, sleep: async () => undefined });
   let role: Role = 'editor';
@@ -151,7 +154,8 @@ describe('PK-2 AI pemeriksa: sepakat', () => {
     t.fake.state.planJson = aiSama();
     const job = await t.mulai();
     const v = await t.tunggu(job, ['selesai']);
-    expect(v.ai).toMatchObject({ status: 'selesai', alasan: null, provider: 'anthropic', model: 'model-uji', percobaan: 1, sisa_ulang: 2 });
+    expect(v.ai).toMatchObject({ status: 'selesai', alasan: null, provider: 'anthropic', model: 'model-uji', percobaan: 1, sisa_periksa: 2, sisa_ulang: 2, gambar_dibuang: 0, terlihat_sampai: null, pesan: null });
+    expect(v.gabungan.terlihat_sampai).toBeNull();
     expect(v.ai.biaya_usd).toBeCloseTo((9000 * 4 + 400 * 20) / 1e6, 6);
     const r = ids(v.gabungan.butir);
     for (const id of ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'f1', 'f2', 'f3', 'f4', 'f5']) expect(r[id], id).toBe('sepakat/hijau/sistem');
@@ -285,6 +289,10 @@ describe('PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (a
     expect(v.ai.alasan).not.toContain('RAHASIA');
     expect(v.ai.alasan).not.toMatch(/[A-Za-z]:[\\/]/);
     expect(t.fake.count('anthropic.messages')).toBe(3);
+    // Biaya di job = jumlah biaya di buku biaya (panggilan gagal yang mungkin tertagih ikut dihitung).
+    await t.ledger.flush();
+    expect(t.ledger.summary().month.usd).toBeGreaterThan(0);
+    expect(v.ai.biaya_usd).toBeCloseTo(t.ledger.summary().month.usd, 6);
     await alurJalan(t, v, job);
     // periksa ulang (sekarang penyedia normal; jeda sesudah gagal dilewati)
     await t.store.update(t.store.connections()[0]!.connection_id, { cooldown_until: 0, status: 'ok' });
@@ -329,7 +337,8 @@ describe('PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (a
     const v = await t.tunggu(job, ['gagal']);
     expect(v.ai.alasan).toMatch(/^batas biaya AI/);
     expect(v.ai.percobaan).toBe(0);
-    expect(v.ai.sisa_ulang).toBe(3);
+    expect(v.ai.sisa_periksa).toBe(3);
+    expect(v.ai.sisa_ulang).toBe(2); // "periksa ulang" paling banyak 2 kali, walau belum ada pemeriksaan sama sekali
     expect(t.fake.state.requests).toHaveLength(0); // tidak ada yang dikirim
     await alurJalan(t, v, job);
   });
@@ -355,7 +364,7 @@ describe('PK-2 periksa ulang, antrean, pulih, gambar, peran', () => {
       await t.pola.idle();
     }
     const v = (await t.lihat(job)).json.pola;
-    expect(v.ai).toMatchObject({ status: 'selesai', percobaan: 3, sisa_ulang: 0 });
+    expect(v.ai).toMatchObject({ status: 'selesai', percobaan: 3, sisa_periksa: 0, sisa_ulang: 0 });
     expect(v.ai.biaya_usd).toBeCloseTo(3 * ((9000 * 4 + 400 * 20) / 1e6), 6);
     const tolak = await t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {});
     expect(tolak.status).toBe(409);
@@ -479,5 +488,119 @@ describe('PK-2 gambar dalam format tiap penyedia', () => {
     expect(parts[parts.length - 1]!.text).toBeTruthy();
     expect(rg.headers['x-goog-api-key']).toBe(KEY);
     expect(JSON.stringify(rg.body)).not.toContain('RAHASIA');
+  });
+});
+
+describe('PK-2 failover antar koneksi AI', () => {
+  it('koneksi pertama menjawab 400 (model tanpa gambar), koneksi kedua berhasil; status koneksi pertama TIDAK rusak', async () => {
+    const t = await setup({ kedua: true });
+    t.fake.queue('anthropic.messages', { status: 400, body: { error: { type: 'invalid_request_error', message: 'model ini tidak menerima gambar' } } });
+    t.fake.state.planJson = aiSama();
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['selesai']);
+    expect(v.ai).toMatchObject({ status: 'selesai', provider: 'openai', model: 'model-cadangan', percobaan: 1 });
+    expect(t.fake.count('anthropic.messages')).toBe(1); // 400 tidak diulang
+    expect(t.fake.count('openai.chat')).toBe(1);
+    expect(v.gabungan.ringkasan.sepakat).toBe(6);
+    // Koneksi teks yang sehat tidak ditandai rusak hanya karena permintaan bergambar ditolak.
+    const [c1] = t.store.connections();
+    expect(c1!.status).not.toBe('error');
+    expect(c1!.last_error).toBeNull();
+  });
+
+  it('dua koneksi sama-sama gagal -> status gagal, alur tetap jalan, biaya job = buku biaya', async () => {
+    const t = await setup({ kedua: true });
+    t.fake.queue('anthropic.messages', { status: 400, body: { error: { type: 'invalid_request_error', message: 'tanpa gambar' } } });
+    t.fake.queue('openai.chat', { status: 400, body: { error: { type: 'invalid_request_error', message: 'tanpa gambar juga' } } });
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['gagal']);
+    expect(v.ai.alasan).toMatch(/Semua koneksi AI gagal/);
+    expect(v.ai.pesan).toMatch(/^AI tidak memeriksa/);
+    expect(v.gabungan.ai_aktif).toBe(false);
+    expect(v.sah).toBe(true);
+    expect(v.pola_akhir.adegan).toHaveLength(6);
+    await t.ledger.flush();
+    expect(v.ai.biaya_usd).toBeCloseTo(t.ledger.summary().month.usd, 6);
+    for (const c of t.store.connections()) expect(c.status).not.toBe('error');
+  });
+});
+
+/** Hasil baca palsu untuk video 60 dtk: hasil baca contoh diregangkan 2,6x, daftar lembar kontak 6 dtk per lembar (4 gambar per dtk). */
+async function jadikanVideoPanjang(t: T, job: string): Promise<{ faktor: number }> {
+  const faktor = 2.6;
+  const dir = engineJobDir(t.ws, 'b', job);
+  const file = path.join(dir, 'out', 'pola.json');
+  const baca = JSON.parse(await fsp.readFile(file, 'utf8'));
+  const r = (n: number) => Math.round(n * faktor * 1000) / 1000;
+  baca.video.durasi = 60;
+  baca.tempo = { ...baca.tempo, bpm: Math.round((baca.tempo.bpm / faktor) * 100) / 100, detik_per_ketukan: r(baca.tempo.detik_per_ketukan), ketukan_pertama: r(baca.tempo.ketukan_pertama), ketukan: baca.tempo.ketukan.map(r) };
+  for (const a of baca.adegan) Object.assign(a, { mulai: r(a.mulai), ganti: r(a.ganti), akhir: r(a.akhir) });
+  for (const x of [...baca.titik, ...baca.potongan_semu]) x.detik = r(x.detik);
+  baca.diam = baca.diam.map((d: { dari: number; sampai: number }) => ({ dari: r(d.dari), sampai: r(d.sampai) }));
+  baca.lembar = Array.from({ length: 10 }, (_, i) => ({ file: `pola/lembar_${String(i + 1).padStart(2, '0')}.jpg`, dari: i * 6, sampai: (i + 1) * 6, hz: 4, kolom: 6, baris: 4 }));
+  const jpeg = await fsp.readFile(path.join(dir, 'out', 'pola', 'lembar_01.jpg'));
+  for (const l of baca.lembar) await fsp.writeFile(path.join(dir, 'out', l.file), jpeg);
+  await fsp.writeFile(file, JSON.stringify(baca));
+  return { faktor };
+}
+
+describe('PK-2 video panjang: AI hanya melihat sebagian lembar kontak', () => {
+  it('60 dtk dengan 10 lembar: 7 lembar + lembar titik dikirim, titik di bagian akhir abu (bukan kuning), pesan rentang dan jumlah gambar dibuang disimpan', async () => {
+    const t = await setup();
+    const job = await t.mulai({ ai: false });
+    await t.tunggu(job, ['mati']);
+    const { faktor } = await jadikanVideoPanjang(t, job);
+    // AI menjawab untuk SEMUA titik (termasuk yang di luar gambar yang dikirim): yang di luar rentang dibuang dari jawaban.
+    const ai = aiSama();
+    ai.ganti_baju = gDetik.map((d) => ({ detik: d * faktor, alasan: 'baju berubah' }));
+    ai.ganti_footage = fDetik.map((d) => ({ detik: d * faktor, alasan: 'orang berbeda' }));
+    ai.diam = [{ dari: 1.47 * faktor, sampai: 3.7 * faktor }];
+    t.fake.state.planJson = ai;
+    const r = await t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {});
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const v = await t.tunggu(job, ['selesai']);
+    // 10 lembar + lembar titik = 11 gambar; batas 8 -> 3 lembar belakang (36-60 dtk) dibuang
+    const req = t.fake.state.requests.filter((x) => x.key === 'anthropic.messages');
+    expect(req).toHaveLength(1);
+    const content = (req[0]!.body as { messages: { content: unknown }[] }).messages[0]!.content as { type: string; text?: string }[];
+    expect(content.filter((c) => c.type === 'image')).toHaveLength(8);
+    const kirim = JSON.parse(content[content.length - 1]!.text!);
+    expect(kirim.rentang_terlihat_detik).toEqual([0, 42]);
+    // yang dikirim ke AI hanya titik di dalam rentang
+    for (const x of [...kirim.hasil_sistem.ganti_baju, ...kirim.hasil_sistem.ganti_footage]) expect(x.detik).toBeLessThanOrEqual(42);
+    expect(kirim.hasil_sistem.ganti_baju.length).toBeLessThan(6);
+    expect(JSON.stringify(req[0]!.body)).toContain('rentang_terlihat_detik');
+
+    expect(v.ai).toMatchObject({ status: 'selesai', gambar_dibuang: 3, terlihat_sampai: 42 });
+    expect(v.ai.pesan).toMatch(/AI hanya memeriksa 0–42 dtk/);
+    expect(v.gabungan.terlihat_sampai).toBe(42);
+    expect(v.gabungan.teks).toMatch(/AI hanya memeriksa 0–42 dtk/);
+    const b = Object.fromEntries(v.gabungan.butir.map((x: { id: string; status: string; warna: string; sistem: { detik: number } | null }) => [x.id, x]));
+    for (const id of ['g1', 'g2', 'g3', 'f1', 'f2', 'f3']) expect(b[id].status, id).toBe('sepakat'); // < 42 dtk
+    for (const id of ['g5', 'g6', 'f5']) {
+      expect(b[id].sistem.detik).toBeGreaterThan(42);
+      expect(b[id].status, id).toBe('tanpa_ai');
+      expect(b[id].warna, id).toBe('abu');
+    }
+    expect(v.gabungan.butir.some((x: { status: string }) => x.status === 'hanya_ai')).toBe(false);
+    expect(v.sah).toBe(true);
+    expect(v.pola_akhir.adegan).toHaveLength(6); // bawaan butir abu = hasil sistem
+  });
+
+  it('video di atas 42 dtk: server memilih 2 gambar per detik sendiri; pilihan tim (lembar_hz) tetap dihormati; video pendek tetap 4', async () => {
+    const t = await setup({ koneksi: false });
+    const regFile = path.join(t.ws.root, '.motionstudio', 'registry.json');
+    const reg = JSON.parse(await fsp.readFile(regFile, 'utf8'));
+    const ver = t.sources[0]!.ref.version_id as string;
+    const hz = async (job: string) => JSON.parse(await fsp.readFile(path.join(engineJobDir(t.ws, 'b', job), 'job.json'), 'utf8')).pola.lembar_hz as number;
+    const atur = async (detik: number) => {
+      reg.versions[ver].probe = { duration_ms: detik * 1000, width: 720, height: 1280, video_codec: 'h264', audio_codec: 'aac' };
+      await fsp.writeFile(regFile, JSON.stringify(reg));
+    };
+    await atur(60);
+    expect(await hz(await t.mulai())).toBe(2);
+    expect(await hz(await t.mulai({ lembar_hz: 4 }))).toBe(4);
+    await atur(23.43);
+    expect(await hz(await t.mulai())).toBe(4);
   });
 });
