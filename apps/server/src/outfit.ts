@@ -33,6 +33,7 @@ import {
 } from './core.js';
 import { ApiError } from './errors.js';
 import { readJsonBody } from './http.js';
+import type { Role } from './roles.js';
 import { onlyKeys } from './routes.js';
 import { sendBytes } from './stream.js';
 
@@ -203,6 +204,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
   // One ensure at a time per run: the engine hook and the page may ask at the same moment, and two
   // passes must never queue the same (paid) picture twice.
   const ensuring = new Map<string, Promise<void>>();
+  const sedangMulai = new Set<string>(); // job yang sedang diproses "buat-gambar"
   const ensure = (p: string, j: string): Promise<void> => {
     const k = `${p}/${j}`;
     const next = (ensuring.get(k) ?? Promise.resolve()).then(() => ensureOnce(p, j));
@@ -277,11 +279,14 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     if (outfitIn === undefined) return { sources: sourcesIn, outfit: { tahap: 'siapkan' } };
     if (typeof outfitIn !== 'object' || outfitIn === null || Array.isArray(outfitIn)) throw new ApiError(400, 'BAD_REQUEST', 'outfit harus objek');
     const { pola_dari, ...rest } = outfitIn as Record<string, unknown>;
-    for (const k of ['pola', 'pola_data', 'tahap'] as const) {
-      if (k in rest && k !== 'tahap') throw new ApiError(400, 'BAD_REQUEST', 'Angka pola tidak diterima dari browser: kirim pola_dari (job_id atau tersimpan)');
+    for (const k of ['pola', 'pola_data']) {
+      if (k in rest) throw new ApiError(400, 'BAD_REQUEST', 'Angka pola tidak diterima dari browser: kirim pola_dari (job_id atau tersimpan)');
     }
+    // `tahap` dari browser tidak dipercaya: selalu ditimpa 'siapkan' (tahap rakit hanya dibuat server).
     const outfit: Record<string, unknown> = { ...rest, tahap: 'siapkan' };
     if (pola_dari === undefined) return { sources: sourcesIn, outfit };
+    // Mode pola: gambar AI berbayar hanya boleh mulai lewat "buat-gambar" (cek kunci, batas, dan perkiraan total biaya).
+    outfit.mulai_gambar = false;
     const dari = validatePolaDari(pola_dari);
     const pu = await polaUntukOutfit(ws, projectId, dari);
     outfit.pola_data = pu.pola;
@@ -299,9 +304,11 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
   };
 
   /** Perkiraan biaya gambar AI: jumlah gambar × harga per gambar (null bila harga belum diisi). */
-  const perkiraanBiaya = async (jumlah: number) => {
+  const perkiraanBiaya = async (jumlah: number, role: Role) => {
     const u = await usage();
-    return { jumlah_gambar: jumlah, harga_per_gambar: u.harga_per_gambar, total: u.harga_per_gambar === null ? null : Math.round(u.harga_per_gambar * jumlah * 100) / 100, mata_uang: u.mata_uang, batas: u.batas, terpakai: u.biaya };
+    const dasar = { jumlah_gambar: jumlah, harga_per_gambar: u.harga_per_gambar, total: u.harga_per_gambar === null ? null : Math.round(u.harga_per_gambar * jumlah * 100) / 100, mata_uang: u.mata_uang };
+    // Batas bulanan dan pemakaian AI gambar milik owner (roles.ts): peran lain hanya melihat harga dan total.
+    return role === 'owner' ? { ...dasar, batas: u.batas, terpakai: u.biaya } : dasar;
   };
 
   const needSiapkan = async (p: string, j: string) => {
@@ -360,14 +367,14 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     {
       method: 'GET',
       path: '/api/projects/:project_id/outfit/:job_id',
-      handle: async ({ params }) => {
+      handle: async ({ params, role }) => {
         const p = params.project_id!;
         const j = jobParam(params.job_id);
         await needSiapkan(p, j);
         const s = await readEngineStatus(ws, p, j);
         if (s.state === 'siap') await ensure(p, j).catch((e: unknown) => deps.onError?.(e));
         const view = await readOutfitView(ws, p, j);
-        return { outfit: { ...view, perkiraan_biaya: await perkiraanBiaya(view.perkiraan_gambar) }, ulang_maks: ULANG_MAKS };
+        return { outfit: { ...view, perkiraan_biaya: await perkiraanBiaya(view.perkiraan_gambar, role) }, ulang_maks: ULANG_MAKS };
       },
     },
     {
@@ -450,39 +457,52 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         await needSiapkan(p, j);
         const body = await readJsonBody(req);
         onlyKeys(body, ['look', 'kunci', 'logo_pola', 'penutup', 'teks_atas']);
-        if (!deps.imageAi.raw().sealed_key) throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → AI gambar)');
-        const input = await outfitChangeInput(ws, p, j, { ...body, mulai_gambar: true });
-        const jumlah = (await readSiapkanDoc(ws, p, j))?.items.filter((i) => i.perlu_gambar !== false).length ?? 0;
+        // Gambar berbayar tidak boleh dimulai dua kali dari job yang sama (dua tab, dua anggota tim, halaman lama):
+        // satu permintaan sekali jalan per job, dan job yang sudah digantikan job baru tidak bisa dipakai lagi.
+        const kunciMulai = `${p}/${j}`;
+        if (sedangMulai.has(kunciMulai)) throw new ApiError(409, 'BUSY', 'Gambar sedang dimulai oleh permintaan lain; muat ulang halaman dulu');
+        sedangMulai.add(kunciMulai);
         try {
-          await checkBudget();
-          const u = await usage();
-          if (u.batas !== null && u.harga_per_gambar !== null && jumlah > 0 && u.biaya + u.harga_per_gambar * jumlah > u.batas) {
-            throw new ImageGenError(`Perkiraan biaya ${jumlah} gambar (${Math.round(u.harga_per_gambar * jumlah * 100) / 100} ${u.mata_uang}) melewati batas bulan ini (terpakai ${u.biaya} dari ${u.batas} ${u.mata_uang})`, 'quota');
+          if ((await readOutfitState(ws, p, j)).diganti_oleh) throw new ApiError(409, 'BUSY', 'Gambar sudah dimulai di job baru, muat ulang halaman');
+          if (!deps.imageAi.raw().sealed_key) throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → AI gambar)');
+          const input = await outfitChangeInput(ws, p, j, { ...body, mulai_gambar: true });
+          const jumlah = (await readSiapkanDoc(ws, p, j))?.items.filter((i) => i.perlu_gambar !== false).length ?? 0;
+          try {
+            await checkBudget();
+            const u = await usage();
+            if (u.batas !== null && u.harga_per_gambar !== null && jumlah > 0 && u.biaya + u.harga_per_gambar * jumlah > u.batas) {
+              throw new ImageGenError(`Perkiraan biaya ${jumlah} gambar (${Math.round(u.harga_per_gambar * jumlah * 100) / 100} ${u.mata_uang}) melewati batas bulan ini (terpakai ${u.biaya} dari ${u.batas} ${u.mata_uang})`, 'quota');
+            }
+          } catch (e) {
+            if (e instanceof ImageGenError) throw new ApiError(409, 'BUSY', e.message);
+            throw e;
           }
-        } catch (e) {
-          if (e instanceof ImageGenError) throw new ApiError(409, 'BUSY', e.message);
-          throw e;
-        }
-        if (await outfitSama(ws, p, j, input)) {
-          await updateOutfitState(ws, p, j, (x) => {
-            x.mulai_gambar = true;
-            x.berhenti = false;
-          });
-          await audit(ws, { op: 'outfit.buat_gambar', actor, outcome: 'ok', project_id: p, job_id: j, baru: false });
-          await ensure(p, j).catch((e: unknown) => deps.onError?.(e));
-          return { job: await readEngineStatus(ws, p, j), baru: false };
-        }
-        const job = await deps.engine.enqueue(p, () =>
-          prepareEngineJob(ws, input).then(async (s) => {
-            await updateOutfitState(ws, p, s.job_id, (x) => {
-              x.salin_dari = j;
+          if (await outfitSama(ws, p, j, input)) {
+            await updateOutfitState(ws, p, j, (x) => {
               x.mulai_gambar = true;
+              x.berhenti = false;
             });
-            return s;
-          }),
-        );
-        await audit(ws, { op: 'outfit.buat_gambar', actor, outcome: 'ok', project_id: p, job_id: job.job_id, baru: true });
-        return { job, baru: true };
+            await audit(ws, { op: 'outfit.buat_gambar', actor, outcome: 'ok', project_id: p, job_id: j, baru: false });
+            await ensure(p, j).catch((e: unknown) => deps.onError?.(e));
+            return { job: await readEngineStatus(ws, p, j), baru: false };
+          }
+          const job = await deps.engine.enqueue(p, () =>
+            prepareEngineJob(ws, input).then(async (s) => {
+              await updateOutfitState(ws, p, s.job_id, (x) => {
+                x.salin_dari = j;
+                x.mulai_gambar = true;
+              });
+              await updateOutfitState(ws, p, j, (x) => {
+                x.diganti_oleh = s.job_id;
+              });
+              return s;
+            }),
+          );
+          await audit(ws, { op: 'outfit.buat_gambar', actor, outcome: 'ok', project_id: p, job_id: job.job_id, baru: true });
+          return { job, baru: true };
+        } finally {
+          sedangMulai.delete(kunciMulai);
+        }
       },
     },
     {

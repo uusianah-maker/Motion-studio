@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ButirBanding, KatalogProduk } from '../src/api';
 import { usulkanLook } from '../src/views/PilihProduk';
 import { butirTeks } from '../src/views/PolaTimeline';
-import { driveLinks, sourceIds } from '../src/views/beatspotLib';
+import { driveLinks, ketCek, sourceIds, tempoTeks } from '../src/views/beatspotLib';
 import { posisiLogo, uang } from '../src/views/BeatSpotPola';
 import { katalogDariDrive } from '../src/views/katalogDrive';
 
@@ -44,6 +44,28 @@ describe('posisi logo dan teks butir', () => {
     expect(t.judul).toContain('Adegan 4');
     expect(t.sistem).toContain('2 adegan');
     expect(t.ai).toContain('1 adegan');
+  });
+  it('pilihan "ikut AI" menyebut panjang jalan adegan; tanpa angka bila belum diketahui', () => {
+    const b = { id: 's1', jenis: 'potongan_semu', status: 'hanya_sistem', warna: 'kuning', sistem: { detik: 11.67, k: 22 }, ai: null, bawaan: 'ai', pilihan: 'ai', adegan: 4, gambar: null } as ButirBanding;
+    expect(butirTeks(b, 5).ai).toBe('Ikut AI: 1 adegan (jalan 5 ketukan)');
+    expect(butirTeks(b).ai).toBe('Ikut AI: 1 adegan');
+  });
+  it('kode pemeriksa gambar jadi kalimat sehari-hari, tanpa kode, garis bawah, atau angka teknis', () => {
+    const t = ketCek([
+      { cek: 'baju_berubah', lulus: false },
+      { cek: 'latar_tetap', lulus: false },
+      { cek: 'warna_bawahan', lulus: false },
+      { cek: 'ukuran', lulus: false },
+      { cek: 'ukuran', lulus: true },
+      { cek: 'kode_baru_entah', lulus: false },
+    ]);
+    expect(t).toBe('baju belum berubah; latar ikut berubah; warna celana belum sesuai; ukuran gambar belum sesuai; ada yang perlu dicek tim');
+    expect(t).not.toMatch(/[a-z]+_[a-z_]+|korelasi|\d/);
+    expect(ketCek([{ cek: 'ukuran', lulus: true }])).toBe('');
+  });
+  it('tempo tampil satu angka di belakang koma (119,9), bukan dibulatkan', () => {
+    expect(tempoTeks(119.93)).toBe('119,9');
+    expect(tempoTeks(120)).toBe('120,0');
   });
   it('nama sumber unik dan link Drive dibersihkan', () => {
     expect(sourceIds(['a b.mp4', 'a b.mov', 'x.mp4'])).toEqual(['a-b', 'a-b-2', 'x']);
@@ -122,7 +144,7 @@ describe('teks butir potongan semu tanpa jawaban AI', () => {
     const t = butirTeks(b);
     expect(t.isi).toContain('AI tidak melihat ganti baju di sini');
     expect(t.isi).toContain('kamera');
-    expect(t.ai).toBe('Ikut AI: tetap 1 adegan');
+    expect(t.ai).toBe('Ikut AI: 1 adegan');
   });
 });
 

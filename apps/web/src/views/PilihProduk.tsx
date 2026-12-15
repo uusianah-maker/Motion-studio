@@ -1,3 +1,4 @@
+import { type ReactNode, useEffect, useRef } from 'react';
 import type { Api, KatalogProduk } from '../api';
 import { KatFoto } from './polaUi';
 
@@ -12,6 +13,27 @@ export interface KartuAdegan {
   no: number;
   /** false = adegan tanpa ganti baju (diam 0): tidak ada produk yang dipilih. */
   perluGambar: boolean;
+}
+/**
+ * Barisan foto yang bisa digeser ke samping: sesudah usulan, usulan ulang, atau ganti jenis produk, geser barisan
+ * (hanya ke samping, halaman tidak ikut bergulir) supaya foto yang terpilih (bingkai ungu) selalu kelihatan.
+ */
+function ChipBaris({ pilihan, children }: { pilihan: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const baris = ref.current;
+    const on = baris?.querySelector<HTMLElement>('.bpChip.on');
+    if (!baris || !on) return;
+    const b = baris.getBoundingClientRect();
+    const o = on.getBoundingClientRect();
+    if (o.left < b.left) baris.scrollLeft += o.left - b.left - 6;
+    else if (o.right > b.right) baris.scrollLeft += o.right - b.right + 6;
+  }, [pilihan]);
+  return (
+    <div className="bpChips" ref={ref}>
+      {children}
+    </div>
+  );
 }
 const kode = (p: KatalogProduk, warnaId: string) => `${p.id}/${warnaId}`;
 const pisah = (v: string | null) => {
@@ -62,7 +84,7 @@ export function PilihProduk({ api, produk, kartu, pilih, kunci, onPilih, onKunci
           </div>
         )}
         {tampil ? (
-          <div className="bpChips">
+          <ChipBaris pilihan={`${tampil.id}|${cur ?? ''}`}>
             {tampil.warna.map((w) => {
               const on = prod?.id === tampil.id && warna?.id === w.id;
               return (
@@ -72,7 +94,7 @@ export function PilihProduk({ api, produk, kartu, pilih, kunci, onPilih, onKunci
                 </button>
               );
             })}
-          </div>
+          </ChipBaris>
         ) : (
           <div className="small muted">Belum ada produk {jenis} di katalog.</div>
         )}

@@ -22,7 +22,7 @@ export type Warna = 'hijau' | 'kuning' | 'abu';
 
 export const detikKetukan = (k: number, bpm: number) => Math.round(((k * 60) / bpm) * 100) / 100;
 
-export function PolaTimeline({ adegan, bpm, warna }: { adegan: AdeganBaris[]; bpm: number; warna: (no: number) => Warna }) {
+export function PolaTimeline({ adegan, bpm, warna, tanpaAi = null }: { adegan: AdeganBaris[]; bpm: number; warna: (no: number) => Warna; tanpaAi?: string | null }) {
   const total = adegan.reduce((n, a) => n + a.jalan_ketukan + a.diam_ketukan, 0) || 1;
   const spb = 60 / bpm;
   const detikTotal = total * spb;
@@ -79,14 +79,23 @@ export function PolaTimeline({ adegan, bpm, warna }: { adegan: AdeganBaris[]; bp
           <i style={{ background: '#4b3a9c' }} />
           Diam (sudah ganti baju)
         </span>
-        <span>
-          <i style={{ background: 'var(--green)' }} />
-          Sistem &amp; AI sepakat
-        </span>
-        <span>
-          <i style={{ background: 'var(--gold)' }} />
-          Perlu dipilih
-        </span>
+        {tanpaAi ? (
+          <span>
+            <i style={{ background: 'var(--muted)' }} />
+            {tanpaAi}
+          </span>
+        ) : (
+          <>
+            <span>
+              <i style={{ background: 'var(--green)' }} />
+              Sistem &amp; AI sepakat
+            </span>
+            <span>
+              <i style={{ background: 'var(--gold)' }} />
+              Perlu dipilih
+            </span>
+          </>
+        )}
         <span>Garis tipis = 1 ketukan</span>
       </div>
     </div>
@@ -108,13 +117,14 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, awal = 0, warna,
   bisaGeser: boolean;
   tambah?: { onTambah: () => void; boleh: boolean } | undefined;
 }) {
-  const nudge = (id: string, nilai: number, sah: boolean) => (
+  // Label pembaca layar memakai nomor adegan dan nama bagian ("jalan" / "diam"), bukan id internal g1 / f1.
+  const nudge = (id: string, nilai: number, sah: boolean, label: string) => (
     <span className="bpNudge">
-      <button type="button" aria-label={`Kurangi 1 ketukan (${id})`} disabled={!bisaGeser || !sah || (geser[id] ?? 0) <= -1} onClick={() => onGeser(id, -1)}>
+      <button type="button" aria-label={`Kurangi 1 ketukan ${label}`} disabled={!bisaGeser || !sah || (geser[id] ?? 0) <= -1} onClick={() => onGeser(id, -1)}>
         −
       </button>
       <b>{nilai}</b>
-      <button type="button" aria-label={`Tambah 1 ketukan (${id})`} disabled={!bisaGeser || !sah || (geser[id] ?? 0) >= 1} onClick={() => onGeser(id, 1)}>
+      <button type="button" aria-label={`Tambah 1 ketukan ${label}`} disabled={!bisaGeser || !sah || (geser[id] ?? 0) >= 1} onClick={() => onGeser(id, 1)}>
         +
       </button>
     </span>
@@ -153,7 +163,7 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, awal = 0, warna,
                 <td>
                   {a.diam_ketukan > 0 ? (
                     <>
-                      {dtk(awal + detikKetukan(a.ketukan_ganti, bpm), 2)}
+                      <span className="bpNow">{dtk(awal + detikKetukan(a.ketukan_ganti, bpm), 2)}</span>
                       <div className="small muted bpUnit">ketukan ke-{a.ketukan_ganti + 1}</div>
                     </>
                   ) : (
@@ -161,10 +171,10 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, awal = 0, warna,
                   )}
                 </td>
                 <td>
-                  {a.diam_ketukan > 0 ? nudge(`g${a.no}`, a.jalan_ketukan, true) : <b>{a.jalan_ketukan}</b>} <span className="small muted bpUnit">ketukan</span>
+                  {a.diam_ketukan > 0 ? nudge(`g${a.no}`, a.jalan_ketukan, true, `jalan adegan ${a.no}`) : <b>{a.jalan_ketukan}</b>} <span className="small muted bpUnit">ketukan</span>
                 </td>
                 <td>
-                  {a.diam_ketukan > 0 && i < adegan.length - 1 ? nudge(`f${a.no}`, a.diam_ketukan, true) : <b>{a.diam_ketukan}</b>} <span className="small muted bpUnit">ketukan</span>
+                  {a.diam_ketukan > 0 && i < adegan.length - 1 ? nudge(`f${a.no}`, a.diam_ketukan, true, `diam adegan ${a.no}`) : <b>{a.diam_ketukan}</b>} <span className="small muted bpUnit">ketukan</span>
                   {a.diam_ketukan > 0 && i === adegan.length - 1 && <div className="small muted">diatur otomatis supaya penutup pas di ketukan</div>}
                 </td>
                 <td className="hideHp">
@@ -186,7 +196,7 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, awal = 0, warna,
 }
 
 /** Teks satu butir kuning untuk kartu pilihan: apa kata sistem, apa kata AI, dan dua pilihannya. */
-export function butirTeks(b: ButirBanding): { judul: string; isi: string; sistem: string; ai: string } {
+export function butirTeks(b: ButirBanding, jalanSatuAdegan?: number): { judul: string; isi: string; sistem: string; ai: string } {
   const s = b.sistem ? `${dtk(b.sistem.detik)}` : '';
   const a = b.ai ? `${dtk(b.ai.detik)}` : '';
   const jenis = b.jenis === 'ganti_baju' ? 'titik ganti baju' : b.jenis === 'ganti_footage' ? 'titik ganti footage' : 'potongan';
@@ -195,7 +205,7 @@ export function butirTeks(b: ButirBanding): { judul: string; isi: string; sistem
       judul: `Adegan ${b.adegan}: sistem melihat potongan di ${s}`,
       isi: b.ai ? `AI juga menyebutnya, tapi menilai: ${b.ai.alasan}` : 'AI tidak melihat ganti baju di sini. Kemungkinan orangnya masih sama dan hanya kamera yang bergeser, jadi bukan ganti baju.',
       sistem: 'Ikut sistem: dipecah jadi 2 adegan',
-      ai: 'Ikut AI: tetap 1 adegan',
+      ai: `Ikut AI: 1 adegan${jalanSatuAdegan ? ` (jalan ${jalanSatuAdegan} ketukan)` : ''}`,
     };
   }
   if (b.status === 'beda_waktu') return { judul: `Adegan ${b.adegan}: ${jenis} beda waktu`, isi: `Sistem ${s}, AI ${a}.${b.ai?.alasan ? ` Kata AI: ${b.ai.alasan}` : ''}`, sistem: `Ikut sistem (${s})`, ai: `Ikut AI (${a})` };

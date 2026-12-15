@@ -12,7 +12,9 @@ const demo = pathToFileURL(path.join(root, 'demo/motion-studio-demo.html')).href
 const video = path.join(root, 'audit/T01/fixtures/sample_8s_9x16.mp4');
 const results = [];
 // Istilah Inggris yang tidak boleh terlihat tim (aturan owner: bahasa sehari-hari).
-const TERLARANG = /\b(undo|timeline|look|frame|IDR|BPM|end card|tagline|preset|Choose Files|No file chosen|VO dari Library)\b/i;
+const TERLARANG = /\b(undo|timeline|look|frame|IDR|BPM|end card|tagline|preset|Choose Files|No file chosen|VO dari Library|MOTION_ENGINE_ROOT)\b/i;
+// Kode mesin bergaris bawah (baju_berubah, latar_tetap, dst) tidak boleh terlihat tim.
+const KODE_MESIN = /\b[a-z]+_[a-z_]+\b/g;
 const check = (id, ok, detail = '') => {
   results.push({ id, ok: !!ok });
   console.log(`${ok ? 'PASS' : 'FAIL'} ${id}${detail ? ` — ${detail}` : ''}`);
@@ -100,9 +102,30 @@ async function jalan(nama, viewport) {
     const teks = await page.locator('body').innerText();
     const kena = teks.match(new RegExp(TERLARANG.source, 'gi')) ?? [];
     check(`${nama} ${n} tanpa istilah Inggris`, kena.length === 0, [...new Set(kena)].join(', '));
+    const kode = teks.match(KODE_MESIN) ?? [];
+    check(`${nama} ${n} tanpa kode mesin bergaris bawah`, kode.length === 0, [...new Set(kode)].join(', '));
   };
 
-  // Langkah 1
+  // Langkah 1: sebelum ada isian, tombol nonaktif harus punya alasan yang terlihat dan title.
+  const bacaAwal = page.getByRole('button', { name: 'Baca video contoh' });
+  const lanjutAwal = page.getByRole('button', { name: /Lanjut: isi footage/ });
+  check(`${nama} L1 tombol baca nonaktif + title + alasan terlihat`, (await bacaAwal.isDisabled()) && !!(await bacaAwal.getAttribute('title')) && /Pilih video contoh/.test(await page.getByRole('status', { name: 'Alasan belum bisa baca' }).innerText().catch(() => '')));
+  check(`${nama} L1 tombol lanjut nonaktif + title + alasan terlihat`, (await lanjutAwal.isDisabled()) && !!(await lanjutAwal.getAttribute('title')) && /Baca video contoh dulu/.test(await page.getByRole('status', { name: 'Alasan belum bisa lanjut' }).innerText().catch(() => '')));
+  // Skenario AI dimatikan: keterangan garis waktu tidak boleh menulis "Sistem & AI sepakat" / "Perlu dipilih".
+  await page.locator('input[aria-label="Video contoh"]').setInputFiles(video);
+  await page.getByLabel('Cek juga dengan AI').uncheck();
+  await page.getByRole('button', { name: 'Baca video contoh' }).click();
+  await page.getByText('tidak memeriksa').first().waitFor({ timeout: 20000 });
+  await page.getByRole('group', { name: 'Garis waktu pola' }).waitFor();
+  const tl = await page.getByRole('group', { name: 'Garis waktu pola' }).innerText();
+  check(`${nama} L1 AI mati: garis waktu tanpa "Sistem & AI sepakat" dan "Perlu dipilih"`, !/Sistem & AI sepakat|Perlu dipilih/.test(tl) && /Hasil sistem \(AI tidak memeriksa\)/.test(tl), tl.replace(/\s+/g, ' ').slice(-120));
+  await page.evaluate(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+  await page.reload();
+  await page.getByRole('tab', { name: /Ganti baju ikut video contoh/ }).waitFor();
+  // Langkah 1 (alur utama, AI menyala)
   await page.locator('input[aria-label="Video contoh"]').setInputFiles(video);
   await page.getByRole('button', { name: 'Baca video contoh' }).click();
   await page.getByText('Sepakat di 6 titik ganti baju · 1 potongan lain perlu dipilih').waitFor({ timeout: 20000 });
@@ -112,6 +135,16 @@ async function jalan(nama, viewport) {
   await page.waitForTimeout(400);
   check(`${nama} L1 kalimat potongan semu menjelaskan pendapat AI`, /AI tidak melihat ganti baju di sini/.test(await page.locator('body').innerText()));
   await tanpaInggris('L1');
+  check(`${nama} L1 tempo satu angka di belakang koma (119,9) dan titik ganti baju dihitung dari hasil baca`, /119,9 ketukan per menit · 6 adegan · 6 titik ganti baju/.test(await page.locator('body').innerText()));
+  check(`${nama} L1 pilihan AI menyebut panjang jalan`, (await page.getByLabel(/Ikut AI: 1 adegan \(jalan 5 ketukan\)/).count()) === 1);
+  const tlAi = await page.getByRole('group', { name: 'Garis waktu pola' }).innerText();
+  check(`${nama} L1 AI menyala: keterangan "Sistem & AI sepakat" dan "Perlu dipilih" ada`, /Sistem & AI sepakat/.test(tlAi) && /Perlu dipilih/.test(tlAi));
+  const tombolGeser = await page.locator('button[aria-label^="Kurangi 1 ketukan"], button[aria-label^="Tambah 1 ketukan"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  check(`${nama} L1 label tombol geser pakai nomor adegan, bukan g1/f1`, tombolGeser.length >= 10 && tombolGeser.every((l) => /ketukan (jalan|diam) adegan \d+$/.test(l)), tombolGeser.slice(0, 3).join(' | '));
+  const lencana = await page.evaluate(() => [...document.querySelectorAll('table[aria-label="Pola per adegan"] .bpPill')].filter((p) => p.offsetParent !== null).map((p) => Math.round(p.getBoundingClientRect().height)));
+  check(`${nama} L1 lencana tidak patah jadi dua baris`, lencana.length > 0 && lencana.every((h) => h < 26), lencana.slice(0, 4).join(','));
+  const titikTeks = await page.evaluate(() => [...document.querySelectorAll('table[aria-label="Pola per adegan"] tbody tr td:nth-child(2) .bpNow')].map((e) => Math.round(e.getBoundingClientRect().height)));
+  check(`${nama} L1 waktu titik ganti tidak patah`, titikTeks.length >= 6 && titikTeks.every((h) => h < 24), titikTeks.join(','));
   check(`${nama} L1 adegan terakhir diberi keterangan diam`, /diatur otomatis supaya penutup pas di ketukan/.test(await page.locator('body').innerText()));
   check(`${nama} L1 satuan ketukan tampil di tabel (juga di HP)`, (await page.locator('table[aria-label="Pola per adegan"] .bpUnit:visible').count()) >= 6);
   await shot('1-video-contoh', ['Waktu ganti baju', 'Simpan sebagai pola tersimpan', 'Sepakat di 6 titik ganti baju']);
@@ -119,14 +152,14 @@ async function jalan(nama, viewport) {
   await page.getByLabel(/Ikut sistem: dipecah jadi 2 adegan/).check();
   await page.waitForFunction(() => document.querySelectorAll('table[aria-label="Pola per adegan"] tbody tr').length === 7);
   check(`${nama} L1 pecah jadi 7 adegan`, true);
-  await page.getByLabel(/Ikut AI: tetap 1 adegan/).check();
+  await page.getByLabel(/Ikut AI: 1 adegan/).check();
   await page.waitForFunction(() => document.querySelectorAll('table[aria-label="Pola per adegan"] tbody tr').length === 6);
   // geser ±1 ketukan
   const jalan1 = await page.locator('table[aria-label="Pola per adegan"] tbody tr').first().locator('.bpNudge b').first().innerText();
-  await page.getByRole('button', { name: 'Tambah 1 ketukan (g1)' }).click();
+  await page.getByRole('button', { name: 'Tambah 1 ketukan jalan adegan 1' }).click();
   await page.waitForFunction((v) => document.querySelector('table[aria-label="Pola per adegan"] tbody tr .bpNudge b')?.textContent !== v, jalan1);
   check(`${nama} L1 geser +1 ketukan`, true);
-  await page.getByRole('button', { name: 'Kurangi 1 ketukan (g1)' }).click();
+  await page.getByRole('button', { name: 'Kurangi 1 ketukan jalan adegan 1' }).click();
   // simpan pola
   await page.getByRole('button', { name: /Simpan sebagai pola tersimpan/ }).click();
   await page.getByLabel('Nama pola tersimpan').fill('Uji audit');
@@ -138,6 +171,8 @@ async function jalan(nama, viewport) {
   // Langkah 2
   await page.getByText('Klik atau seret footage').first().waitFor();
   check(`${nama} L2 enam kotak adegan`, (await page.locator('.bpSlot[data-adegan]').count()) === 6);
+  const drive = page.getByRole('button', { name: 'Dari folder Google Drive' });
+  check(`${nama} L2 tombol folder Drive nonaktif punya alasan (title)`, (await drive.isDisabled()) && /Tempel link folder/.test((await drive.getAttribute('title')) ?? ''));
   // Tombol lanjut nonaktif harus disertai alasan yang terlihat.
   await page.locator('input[aria-label="Isi banyak footage"]').setInputFiles(Array(3).fill(video));
   await page.getByText(/cukup panjang/).first().waitFor();
@@ -148,6 +183,7 @@ async function jalan(nama, viewport) {
   await page.locator('input[aria-label="Isi banyak footage"]').setInputFiles(Array(3).fill(video));
   await page.waitForFunction(() => document.querySelectorAll('.bpSlot[data-adegan]').length === 6);
   await page.getByLabel('Model sendiri').check();
+  check(`${nama} L2 kartu file menyebut orang dicek saat disiapkan`, /cukup panjang \([\d,]+ dtk\) · orang dicek saat disiapkan/.test(await page.locator('body').innerText()));
   check(`${nama} L2 alasan hilang saat lengkap`, (await page.getByRole('status', { name: 'Alasan belum bisa lanjut' }).count()) === 0);
   await tanpaInggris('L2');
   await shot('2-footage', ['Adegan 1', 'Adegan 6']);
@@ -159,6 +195,20 @@ async function jalan(nama, viewport) {
   await page.getByRole('button', { name: 'Kunci produk adegan 2' }).click();
   check(`${nama} L3 gembok`, (await page.getByText('Terkunci, tidak diganti usulan otomatis').count()) === 1);
   await page.getByRole('button', { name: /Usulkan ulang/ }).click();
+  await page.waitForTimeout(400);
+  const luar = await page.evaluate(() =>
+    [...document.querySelectorAll('.bpChips')].flatMap((row) => {
+      const on = row.querySelector('.bpChip.on');
+      if (!on) return [];
+      const b = row.getBoundingClientRect();
+      const o = on.getBoundingClientRect();
+      return o.left < b.left - 1 || o.right > b.right + 1 ? [on.getAttribute('aria-label')] : [];
+    }),
+  );
+  check(`${nama} L3 foto terpilih (bingkai ungu) selalu terlihat di barisnya`, luar.length === 0, luar.slice(0, 4).join(' | '));
+  const jenisPenutup = await page.getByLabel('Jenis penutup').locator('option').allInnerTexts();
+  check(`${nama} L3 penutup hanya video brand / tanpa (tanpa kartu foto katalog)`, JSON.stringify(jenisPenutup) === JSON.stringify(['Video penutup brand', 'Tanpa penutup']), jenisPenutup.join(' | '));
+  check(`${nama} L3 keterangan logo menyebut posisi atas`, /Logo dari Brand Kit, posisi atas\./.test(await page.locator('body').innerText()));
   await page.getByText(/dipakai 2 ketukan \(1,0 dtk\)/).first().waitFor({ timeout: 8000 }).catch(() => {});
   const teks3 = await page.locator('body').innerText();
   check(`${nama} L3 teks penutup jelas`, /video penutup 1,37 dtk/.test(teks3) && /dipakai 2 ketukan \(1,0 dtk\)/.test(teks3));
@@ -176,6 +226,8 @@ async function jalan(nama, viewport) {
   // Langkah 4
   await page.getByText('Siap dicek').waitFor({ timeout: 40000 });
   check(`${nama} L4 enam kartu sebelum/sesudah`, (await page.locator('.bpBacard').count()) === 6);
+  const kartu3 = await page.locator('.bpBacard[data-adegan="a3"]').innerText();
+  check(`${nama} L4 gambar "perlu dicek" dijelaskan dengan kalimat biasa`, /perlu dicek/.test(kartu3) && /baju belum berubah/.test(kartu3) && /latar ikut berubah/.test(kartu3) && !/[a-z]+_[a-z_]+|korelasi|\d,\d/.test(kartu3.replace(/Adegan \d/, '')), kartu3.replace(/\s+/g, ' ').slice(0, 160));
   await page.getByRole('button', { name: /Putar pratinjau kasar/ }).click();
   await page.waitForTimeout(700);
   await tanpaInggris('L4');
@@ -218,6 +270,18 @@ async function jalan(nama, viewport) {
   await page.getByRole('button', { name: /Tambah produk/ }).click();
   await page.getByRole('group', { name: 'Tambah produk baru' }).waitFor();
   await shot('7-katalog', ['Tambah produk baru']);
+  // K2: 1 produk baru bisa ditambah tanpa menyiapkan folder: isi formulir, foto warna, simpan, muncul di katalog.
+  const png = path.join(here, 'uji-foto-warna.png');
+  await fsp.writeFile(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  await page.getByLabel('Jenis', { exact: true }).selectOption('bawahan');
+  await page.getByLabel('Nama produk baru').fill('Rok Uji');
+  await page.getByLabel('Keterangan produk baru').fill('rok panjang untuk uji');
+  await page.locator('input[aria-label="Foto warna 1"]').setInputFiles(png);
+  await page.getByLabel('Nama warna baru 1').fill('Sage');
+  await page.getByRole('button', { name: 'Simpan produk' }).click();
+  await page.getByText(/Produk "Rok Uji" tersimpan \(1 warna\)/).waitFor({ timeout: 10000 });
+  check(`${nama} K2 produk baru tersimpan dan muncul di katalog (4 produk)`, (await page.locator('.bpProd').count()) === 4 && (await page.locator('.bpProd', { hasText: 'Rok Uji' }).count()) === 1);
+  await fsp.rm(png, { force: true });
 
   check(`${nama} tanpa galat konsol`, errors.length === 0, errors.join(' | ').slice(0, 300));
   await ctx.close();

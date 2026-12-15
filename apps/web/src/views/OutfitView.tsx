@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api, BrandKit, DiffItem, EditPlan, EngineQc, EngineRencana, Katalog, KatalogProduk, OutfitItem, OutfitView as OutfitViewData, Role } from '../api';
 import { ErrorNotice } from '../ui';
 import { EngineProgress, PlanCard, useEngineJob } from './GenerateView';
+import { ketCek } from './beatspotLib';
 
 /**
  * §29/§32 Ganti Outfit parts used by the Beat Spot page (owner 25 Nov: one Beat Spot): the Katalog
@@ -416,7 +417,7 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
                     {it.qc && (
                       <div className="small" style={{ marginTop: 4 }}>
                         <span className={`badge ${it.qc.lulus ? 'ok' : 'bad'}`}>{it.qc.lulus ? 'QC lulus' : 'Perlu dicek'}</span>{' '}
-                        {!it.qc.lulus && it.qc.cek.filter((c) => !c.lulus).map((c) => `${c.cek} (${c.ket})`).join('; ')}
+                        {!it.qc.lulus && ketCek(it.qc.cek)}
                       </div>
                     )}
                     {!readOnly && (

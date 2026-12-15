@@ -31,6 +31,8 @@ export interface OutfitAppState {
   rakit_job: string | null;
   /** A look change: pictures of an earlier siapkan job that may be reused (same frame + prompt). */
   salin_dari: string | null;
+  /** Job siapkan baru yang memulai gambar menggantikan job ini ("buat gambar" dengan isi beda): job ini tidak boleh memulai gambar lagi. */
+  diganti_oleh?: string | null;
   /** `null` = automatic; the team pressed "berhenti" (nothing more is made for this run). */
   berhenti: boolean;
   /**

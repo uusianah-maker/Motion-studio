@@ -62,8 +62,18 @@ describe('job pola: siapkan, jalan (mesin palsu), tampilan, pilihan', () => {
     const hasil = await runEngineJob(fx.ws, cfg, 'b', st.job_id);
     expect(hasil.state).toBe('siap');
     const v = await readPolaView(fx.ws, 'b', st.job_id);
-    expect(v.baca).toMatchObject({ jumlah_adegan: 6, bpm: 119.93, sampul: true });
+    expect(v.baca).toMatchObject({ jumlah_adegan: 6, jumlah_ganti_baju: 6, bpm: 119.93, sampul: true });
     expect(v.baca!.lembar).toEqual(['lembar_01', 'lembar_02', 'lembar_03', 'lembar_04']);
+    // Adegan terakhir tanpa diam (tanpa titik ganti baju): jumlah titik ganti baju bukan sama dengan jumlah adegan.
+    const berkas = path.join(engineJobDir(fx.ws, 'b', st.job_id), 'out', 'pola.json');
+    const asli = await fsp.readFile(berkas, 'utf8');
+    const baca = JSON.parse(asli);
+    baca.adegan[5].diam_ketukan = 0;
+    baca.adegan[5].ketukan_akhir = baca.adegan[5].ketukan_ganti;
+    baca.titik = baca.titik.filter((t: { id: string }) => t.id !== 'g6');
+    await fsp.writeFile(berkas, JSON.stringify(baca));
+    expect((await readPolaView(fx.ws, 'b', st.job_id)).baca).toMatchObject({ jumlah_adegan: 6, jumlah_ganti_baju: 5 });
+    await fsp.writeFile(berkas, asli);
     expect(v.gabungan!.ai_aktif).toBe(false);
     expect(v.ai.status).toBe('menunggu');
     expect(v.pola_akhir!.adegan.map((a) => `${a.jalan_ketukan}-${a.diam_ketukan}`).join(' ')).toBe('2-4 4-3 5-3 5-3 5-4 4-3');

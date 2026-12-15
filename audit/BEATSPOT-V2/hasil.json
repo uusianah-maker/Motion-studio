@@ -8,6 +8,18 @@
   "ok": true
  },
  {
+  "id": "desktop L1 tombol baca nonaktif + title + alasan terlihat",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 tombol lanjut nonaktif + title + alasan terlihat",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 AI mati: garis waktu tanpa \"Sistem & AI sepakat\" dan \"Perlu dipilih\"",
+  "ok": true
+ },
+ {
   "id": "desktop L1 butir kuning potongan semu",
   "ok": true
  },
@@ -21,6 +33,34 @@
  },
  {
   "id": "desktop L1 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 tanpa kode mesin bergaris bawah",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 tempo satu angka di belakang koma (119,9) dan titik ganti baju dihitung dari hasil baca",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 pilihan AI menyebut panjang jalan",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 AI menyala: keterangan \"Sistem & AI sepakat\" dan \"Perlu dipilih\" ada",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 label tombol geser pakai nomor adegan, bukan g1/f1",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 lencana tidak patah jadi dua baris",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 waktu titik ganti tidak patah",
   "ok": true
  },
  {
@@ -72,6 +112,10 @@
   "ok": true
  },
  {
+  "id": "desktop L2 tombol folder Drive nonaktif punya alasan (title)",
+  "ok": true
+ },
+ {
   "id": "desktop L2 tombol lanjut nonaktif",
   "ok": true
  },
@@ -80,11 +124,19 @@
   "ok": true
  },
  {
+  "id": "desktop L2 kartu file menyebut orang dicek saat disiapkan",
+  "ok": true
+ },
+ {
   "id": "desktop L2 alasan hilang saat lengkap",
   "ok": true
  },
  {
   "id": "desktop L2 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop L2 tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -116,11 +168,27 @@
   "ok": true
  },
  {
+  "id": "desktop L3 foto terpilih (bingkai ungu) selalu terlihat di barisnya",
+  "ok": true
+ },
+ {
+  "id": "desktop L3 penutup hanya video brand / tanpa (tanpa kartu foto katalog)",
+  "ok": true
+ },
+ {
+  "id": "desktop L3 keterangan logo menyebut posisi atas",
+  "ok": true
+ },
+ {
   "id": "desktop L3 teks penutup jelas",
   "ok": true
  },
  {
   "id": "desktop L3 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop L3 tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -184,7 +252,15 @@
   "ok": true
  },
  {
+  "id": "desktop L4 gambar \"perlu dicek\" dijelaskan dengan kalimat biasa",
+  "ok": true
+ },
+ {
   "id": "desktop L4 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop L4 tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -213,6 +289,10 @@
  },
  {
   "id": "desktop L5 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop L5 tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -248,6 +328,10 @@
   "ok": true
  },
  {
+  "id": "desktop L5b tanpa kode mesin bergaris bawah",
+  "ok": true
+ },
+ {
   "id": "desktop 5b-sudah-disetujui tidak ada yang keluar layar",
   "ok": true
  },
@@ -269,6 +353,10 @@
  },
  {
   "id": "desktop tab lama tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop tab lama tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -312,6 +400,10 @@
   "ok": true
  },
  {
+  "id": "desktop K2 produk baru tersimpan dan muncul di katalog (4 produk)",
+  "ok": true
+ },
+ {
   "id": "desktop tanpa galat konsol",
   "ok": true
  },
@@ -321,6 +413,18 @@
  },
  {
   "id": "hp tanpa \"Spot Spot\"",
+  "ok": true
+ },
+ {
+  "id": "hp L1 tombol baca nonaktif + title + alasan terlihat",
+  "ok": true
+ },
+ {
+  "id": "hp L1 tombol lanjut nonaktif + title + alasan terlihat",
+  "ok": true
+ },
+ {
+  "id": "hp L1 AI mati: garis waktu tanpa \"Sistem & AI sepakat\" dan \"Perlu dipilih\"",
   "ok": true
  },
  {
@@ -337,6 +441,34 @@
  },
  {
   "id": "hp L1 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp L1 tanpa kode mesin bergaris bawah",
+  "ok": true
+ },
+ {
+  "id": "hp L1 tempo satu angka di belakang koma (119,9) dan titik ganti baju dihitung dari hasil baca",
+  "ok": true
+ },
+ {
+  "id": "hp L1 pilihan AI menyebut panjang jalan",
+  "ok": true
+ },
+ {
+  "id": "hp L1 AI menyala: keterangan \"Sistem & AI sepakat\" dan \"Perlu dipilih\" ada",
+  "ok": true
+ },
+ {
+  "id": "hp L1 label tombol geser pakai nomor adegan, bukan g1/f1",
+  "ok": true
+ },
+ {
+  "id": "hp L1 lencana tidak patah jadi dua baris",
+  "ok": true
+ },
+ {
+  "id": "hp L1 waktu titik ganti tidak patah",
   "ok": true
  },
  {
@@ -388,6 +520,10 @@
   "ok": true
  },
  {
+  "id": "hp L2 tombol folder Drive nonaktif punya alasan (title)",
+  "ok": true
+ },
+ {
   "id": "hp L2 tombol lanjut nonaktif",
   "ok": true
  },
@@ -396,11 +532,19 @@
   "ok": true
  },
  {
+  "id": "hp L2 kartu file menyebut orang dicek saat disiapkan",
+  "ok": true
+ },
+ {
   "id": "hp L2 alasan hilang saat lengkap",
   "ok": true
  },
  {
   "id": "hp L2 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp L2 tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -432,11 +576,27 @@
   "ok": true
  },
  {
+  "id": "hp L3 foto terpilih (bingkai ungu) selalu terlihat di barisnya",
+  "ok": true
+ },
+ {
+  "id": "hp L3 penutup hanya video brand / tanpa (tanpa kartu foto katalog)",
+  "ok": true
+ },
+ {
+  "id": "hp L3 keterangan logo menyebut posisi atas",
+  "ok": true
+ },
+ {
   "id": "hp L3 teks penutup jelas",
   "ok": true
  },
  {
   "id": "hp L3 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp L3 tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -500,7 +660,15 @@
   "ok": true
  },
  {
+  "id": "hp L4 gambar \"perlu dicek\" dijelaskan dengan kalimat biasa",
+  "ok": true
+ },
+ {
   "id": "hp L4 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp L4 tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -529,6 +697,10 @@
  },
  {
   "id": "hp L5 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp L5 tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -564,6 +736,10 @@
   "ok": true
  },
  {
+  "id": "hp L5b tanpa kode mesin bergaris bawah",
+  "ok": true
+ },
+ {
   "id": "hp 5b-sudah-disetujui tidak ada yang keluar layar",
   "ok": true
  },
@@ -585,6 +761,10 @@
  },
  {
   "id": "hp tab lama tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp tab lama tanpa kode mesin bergaris bawah",
   "ok": true
  },
  {
@@ -625,6 +805,10 @@
  },
  {
   "id": "hp 7-katalog terlihat utuh: Tambah produk baru",
+  "ok": true
+ },
+ {
+  "id": "hp K2 produk baru tersimpan dan muncul di katalog (4 produk)",
   "ok": true
  },
  {

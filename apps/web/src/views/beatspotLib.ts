@@ -34,6 +34,22 @@ export function sourceIds(names: string[]): string[] {
 /** Detik → "3,7 dtk" (koma desimal, gaya Indonesia). */
 export const dtk = (n: number | null | undefined, d = 1) => (typeof n === 'number' && Number.isFinite(n) ? `${n.toFixed(d).replace('.', ',')} dtk` : '–');
 
+/** Tempo untuk tampilan: satu angka di belakang koma ("119,9"), bukan dibulatkan ke bilangan bulat. */
+export const tempoTeks = (bpm: number): string => bpm.toFixed(1).replace('.', ',');
+
+/**
+ * Hasil periksa gambar AI yang tidak lulus -> kalimat sehari-hari (kode mesin dan angka teknisnya tidak ditampilkan).
+ * Sama dengan KET_CEK di mesin (outfit.py); kode yang tidak dikenal tetap jadi kalimat biasa.
+ */
+const KET_CEK: Record<string, string> = {
+  ukuran: 'ukuran gambar belum sesuai',
+  latar_tetap: 'latar ikut berubah',
+  baju_berubah: 'baju belum berubah',
+  warna_bawahan: 'warna celana belum sesuai',
+};
+export const ketCek = (cek: { cek: string; lulus: boolean }[]): string =>
+  [...new Set(cek.filter((c) => !c.lulus).map((c) => KET_CEK[c.cek] ?? 'ada yang perlu dicek tim'))].join('; ');
+
 /** Panjang footage minimal untuk satu adegan: sama persis dengan mesin (outfit.py: jalan_ketukan x detik per ketukan + 0,1 dtk). */
 export const butuhDetik = (jalanKetukan: number, spb: number): number => jalanKetukan * spb + 0.1;
 

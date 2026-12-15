@@ -297,3 +297,89 @@ describe('PK-4 Ganti Outfit membaca pola (sisi app)', () => {
     expect((await t.call('/api/projects/b/outfit', { sources: [...enam, sound], outfit: { sound: '$sumber:snd', model_sendiri: true } })).status).toBe(422);
   }, 180_000);
 });
+
+describe('PK-4 ronde 3: biaya, peran, dan klik ganda', () => {
+  const siap = async (t: Awaited<ReturnType<typeof setup>>, harga: number | null, batas: number | null) => {
+    await t.call(`/api/katalog/${t.brandId}`, { produk: t.katalog, expected_revision: 0 });
+    await t.imageAi.setKey(KEY);
+    await t.imageAi.setConfig({ provider: 'openai', endpoint: null, model: null, budget: { amount: batas, currency: 'IDR' }, harga_per_gambar: harga });
+    const pj = await t.mulaiPola();
+    const start = await t.call('/api/projects/b/outfit', { sources: t.footage, outfit: { model_sendiri: true, pola_dari: { job_id: pj }, adegan: adegan6(), mulai_gambar: false } });
+    expect(start.status, JSON.stringify(start.json)).toBe(200);
+    const jid = start.json.job.job_id as string;
+    const v = await t.until(jid, ['menunggu_gambar']);
+    return { pj, jid, v };
+  };
+
+  it.skipIf(!hasFfmpeg)('perkiraan total melewati batas bulan ini (satu gambar masih muat): 409, tidak ada gambar, buku pakai tidak bertambah', async () => {
+    const t = await setup();
+    const { jid, v } = await siap(t, 2000, 5000);
+    expect(v.perkiraan_gambar).toBeGreaterThanOrEqual(3);
+    const r = await t.call(`/api/projects/b/outfit/${jid}/buat-gambar`, {});
+    expect(r.status, JSON.stringify(r.json)).toBe(409);
+    expect(r.json.error.message).toMatch(/Perkiraan biaya .*melewati batas/);
+    await new Promise((ok) => setTimeout(ok, 500));
+    expect(t.seen).toHaveLength(0);
+    const buku = await fsp.readFile(path.join(t.dir, 'state', 'ai-gambar-pakai.jsonl'), 'utf8').catch(() => '');
+    expect(buku.trim()).toBe('');
+    const sesudah = (await t.call(`/api/projects/b/outfit/${jid}`)).json.outfit;
+    expect(sesudah.mulai_gambar).toBe(false);
+    expect(sesudah.tahap).toBe('menunggu_gambar');
+  }, 180_000);
+
+  it.skipIf(!hasFfmpeg)('mode pola tanpa mulai_gambar tetap menahan gambar: gambar berbayar hanya lewat "buat-gambar"', async () => {
+    const t = await setup();
+    await t.call(`/api/katalog/${t.brandId}`, { produk: t.katalog, expected_revision: 0 });
+    await t.imageAi.setKey(KEY);
+    const pj = await t.mulaiPola();
+    for (const tambahan of [{}, { mulai_gambar: true }]) {
+      const start = await t.call('/api/projects/b/outfit', { sources: t.footage, outfit: { model_sendiri: true, pola_dari: { job_id: pj }, adegan: adegan6(), ...tambahan } });
+      expect(start.status, JSON.stringify(start.json)).toBe(200);
+      const v = await t.until(start.json.job.job_id, ['menunggu_gambar']);
+      expect(v.mulai_gambar).toBe(false);
+    }
+    await new Promise((ok) => setTimeout(ok, 500));
+    expect(t.seen).toHaveLength(0);
+  }, 180_000);
+
+  it.skipIf(!hasFfmpeg)('dua "buat gambar" bersamaan dengan look berbeda: hanya satu job baru dan gambar tidak dibuat dua kali', async () => {
+    const t = await setup();
+    const { jid, v } = await siap(t, null, null);
+    const a = { kunci: ['a1'], look: { a1: { atasan: 'kemeja/biru', bawahan: 'lucy-pants/black' } } };
+    const b = { kunci: ['a1'], look: { a1: { atasan: 'kemeja/krem', bawahan: 'lucy-pants/ivory' } } };
+    const [ra, rb] = await Promise.all([t.call(`/api/projects/b/outfit/${jid}/buat-gambar`, a), t.call(`/api/projects/b/outfit/${jid}/buat-gambar`, b)]);
+    expect([ra.status, rb.status].sort(), JSON.stringify([ra.json, rb.json])).toEqual([200, 409]);
+    const menang = ra.status === 200 ? ra : rb;
+    const kalah = ra.status === 200 ? rb : ra;
+    expect(kalah.json.error.message).toMatch(/muat ulang/);
+    const j2 = menang.json.job.job_id as string;
+    const v2 = await t.until(j2, ['siap']);
+    expect(t.seen).toHaveLength(v.perkiraan_gambar);
+    expect(v2.items.filter((i: { perlu_gambar: boolean }) => i.perlu_gambar)).toHaveLength(v.perkiraan_gambar);
+    // Permintaan lama yang datang terlambat (halaman belum dimuat ulang): ditolak, job lama tidak memulai gambar sendiri.
+    const lambat = await t.call(`/api/projects/b/outfit/${jid}/buat-gambar`, b);
+    expect(lambat.status).toBe(409);
+    expect(lambat.json.error.message).toMatch(/job baru/);
+    await t.until(j2, ['siap']);
+    expect(t.seen).toHaveLength(v.perkiraan_gambar);
+    expect((await t.call(`/api/projects/b/outfit/${jid}`)).json.outfit.mulai_gambar).toBe(false);
+  }, 180_000);
+
+  it.skipIf(!hasFfmpeg)('batas bulanan dan pemakaian AI gambar hanya dilihat owner; editor dan reviewer hanya harga dan total', async () => {
+    const t = await setup();
+    const { jid } = await siap(t, 350, 100_000);
+    t.asRole('owner');
+    const o = (await t.call(`/api/projects/b/outfit/${jid}`)).json.outfit.perkiraan_biaya;
+    expect(o).toMatchObject({ harga_per_gambar: 350, batas: 100_000, terpakai: 0 });
+    for (const r of ['editor', 'reviewer'] as const) {
+      t.asRole(r);
+      const x = await t.call(`/api/projects/b/outfit/${jid}`);
+      expect(x.status).toBe(200);
+      expect(x.json.outfit.perkiraan_biaya).toMatchObject({ harga_per_gambar: 350, mata_uang: 'IDR' });
+      expect(x.json.outfit.perkiraan_biaya.total).toBe(x.json.outfit.perkiraan_gambar * 350);
+      expect(x.json.outfit.perkiraan_biaya).not.toHaveProperty('batas');
+      expect(x.json.outfit.perkiraan_biaya).not.toHaveProperty('terpakai');
+      expect(JSON.stringify(x.json)).not.toContain('100000');
+    }
+  }, 180_000);
+});

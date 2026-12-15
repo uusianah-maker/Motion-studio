@@ -117,13 +117,13 @@ export async function jalankanUi({ server, W, ai, check, bukti, log, wsRoot, cal
       await page.getByLabel(/Ikut sistem: dipecah jadi 2 adegan/).click();
       await tungguFungsi(page, () => document.querySelectorAll('table[aria-label="Pola per adegan"] tbody tr').length === 7, null, 15000);
       cek('L1 pilih "ikut sistem" -> 7 adegan', true);
-      await page.getByLabel(/Ikut AI: tetap 1 adegan/).click();
+      await page.getByLabel(/Ikut AI: 1 adegan/).click();
       await tungguFungsi(page, () => document.querySelectorAll('table[aria-label="Pola per adegan"] tbody tr').length === 6, null, 15000);
       cek('L1 pilih kembali "ikut AI" -> 6 adegan', true);
       const a1 = await page.locator('table[aria-label="Pola per adegan"] tbody tr').first().locator('.bpNudge b').first().innerText();
-      await page.getByRole('button', { name: 'Tambah 1 ketukan (g1)' }).click();
+      await page.getByRole('button', { name: 'Tambah 1 ketukan jalan adegan 1' }).click();
       await tungguFungsi(page, (v) => document.querySelector('table[aria-label="Pola per adegan"] tbody tr .bpNudge b')?.textContent !== v, a1, 15000);
-      await page.getByRole('button', { name: 'Kurangi 1 ketukan (g1)' }).click();
+      await page.getByRole('button', { name: 'Kurangi 1 ketukan jalan adegan 1' }).click();
       await tungguFungsi(page, (v) => document.querySelector('table[aria-label="Pola per adegan"] tbody tr .bpNudge b')?.textContent === v, a1, 15000);
       cek('L1 geser ±1 ketukan dan kembali', true);
       await page.getByRole('button', { name: /Simpan sebagai pola tersimpan/ }).click();

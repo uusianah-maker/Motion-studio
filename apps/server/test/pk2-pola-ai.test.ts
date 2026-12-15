@@ -396,11 +396,14 @@ describe('PK-2 periksa ulang, antrean, pulih, gambar, peran', () => {
     const [a, b] = await Promise.all([t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {}), t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {})]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     // selama memeriksa, /pilih menampilkan "AI sedang memeriksa" (bukan "Periksa ulang AI gagal")
-    let p = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { expected_revisi: (await t.lihat(job)).json.pola.revisi });
-    for (let i = 0; i < 5 && p.status === 409; i++) p = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { expected_revisi: (await t.lihat(job)).json.pola.revisi }); // revisi ikut naik saat AI mulai memeriksa
+    // Status AI berubah (mulai memeriksa) tidak menaikkan nomor revisi pilihan tim: klik tim langsung diterima, tanpa ulang.
+    const revisiAwal = (await t.lihat(job)).json.pola.revisi as number;
+    const p = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { expected_revisi: revisiAwal });
     expect(p.status, JSON.stringify(p.json)).toBe(200);
     expect(p.json.pola.ai).toMatchObject({ status: 'memeriksa', pesan: 'AI sedang memeriksa' });
     await t.pola.idle();
+    // sesudah AI selesai, revisi hanya naik karena pilihan tim tadi (1 kali), bukan karena status AI
+    expect((await t.lihat(job)).json.pola.revisi).toBe(revisiAwal + 1);
     expect(t.fake.count('anthropic.messages') - sebelum).toBe(1);
     expect((await t.lihat(job)).json.pola.ai.percobaan).toBe(2);
   });

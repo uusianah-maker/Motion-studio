@@ -1,6 +1,6 @@
 # PRD: Beat Spot, ganti baju ikut video contoh
 
-Versi 0.1 · 15 Des 2026 · Penyusun: Rangga (Claude) · **Status: contoh tampilan DISETUJUI owner; PK-0 sampai PK-6 sudah dikerjakan (cabang `fitur/beatspot-pola`), PK-7 (audit akhir + rilis) menunggu izin owner. Yang masih menunggu keputusan owner: H1c (diam terakhir 3 → 1 ketukan, penutup 2 ketukan, frame hitam di awal dan frame diam di akhir `ending2`) dan 1 kali uji AI sungguhan (biaya kecil, ±40 gambar) untuk ukuran berhasil "sistem dan AI sepakat di ≥ 5 dari 6 titik"**
+Versi 0.1 · 15 Des 2026 · Penyusun: Rangga (Claude) · **Status: contoh tampilan DISETUJUI owner; PK-0 sampai PK-6 sudah dikerjakan (cabang `fitur/beatspot-pola`), PK-7 (audit akhir + rilis) menunggu izin owner (pertanyaan untuk owner dalam bahasa sehari-hari ada di `docs/HANDOFF-BEATSPOT-POLA-2026-12-15.md`). Yang masih menunggu keputusan owner: H1c (diam terakhir 3 → 1 ketukan, penutup 2 ketukan, frame hitam di awal dan frame diam di akhir `ending2`) dan 1 kali uji AI sungguhan (biaya kecil, ±40 gambar) untuk ukuran berhasil "sistem dan AI sepakat di ≥ 5 dari 6 titik"**
 
 Contoh tampilan: `docs/preview/beatspot-v2.html` (dibuka di browser).
 Paket kerja: `docs/PAKET-KERJA-BEATSPOT-IKUT-VIDEO-CONTOH-2026-12-15.md`.

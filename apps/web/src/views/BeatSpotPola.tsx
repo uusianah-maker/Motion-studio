@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Api, BrandKit, DiffItem, EditPlan, EngineQc, EngineRencana, Katalog, LogoPola, OutfitItem, OutfitView, PolaDaftarItem, PolaView, ProjectSummary, Role } from '../api';
+import type { Api, BrandKit, ButirBanding, DiffItem, EditPlan, EngineQc, EngineRencana, Katalog, LogoPola, OutfitItem, OutfitView, PolaDaftarItem, PolaView, ProjectSummary, Role } from '../api';
 import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
-import { DRIVE, butuhDetik, cukupPanjang, dtk, sourceIds } from './beatspotLib';
+import { DRIVE, butuhDetik, cukupPanjang, dtk, ketCek, sourceIds, tempoTeks } from './beatspotLib';
 import { OutfitRun } from './OutfitView';
 import { type KartuAdegan, type LookPilihan, PilihProduk, usulkanLook } from './PilihProduk';
 import { type AdeganBaris, PolaTabel, PolaTimeline, type Warna, butirTeks } from './PolaTimeline';
@@ -25,9 +25,10 @@ const LOGO_PILIHAN: { id: LogoPola; label: string; posisi: ('kiri' | 'tengah' | 
   { id: 'tetap_kanan', label: 'Tetap di kanan', posisi: ['kanan'] },
   { id: 'mati', label: 'Tanpa logo', posisi: [] },
 ];
-const PENUTUP_PILIHAN: { id: 'brand' | 'katalog' | 'tanpa'; label: string }[] = [
+// Keputusan owner (PRD 7 no. 3): kartu foto katalog tidak dipakai sebagai penutup di halaman ini. Mode lama 4-4-4 tetap memakainya di mesin.
+type PenutupJenis = 'brand' | 'tanpa';
+const PENUTUP_PILIHAN: { id: PenutupJenis; label: string }[] = [
   { id: 'brand', label: 'Video penutup brand' },
-  { id: 'katalog', label: 'Kartu foto katalog' },
   { id: 'tanpa', label: 'Tanpa penutup' },
 ];
 export const posisiLogo = (pola: LogoPola, i: number): 'kiri' | 'tengah' | 'kanan' | null => {
@@ -247,7 +248,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
   const [pilihLook, setPilihLook] = useState<LookPilihan>({});
   const [kunci, setKunci] = useState<ReadonlySet<string>>(new Set());
   const [logoPola, setLogoPola] = useState<LogoPola>('kiri_tengah_kanan');
-  const [penutup, setPenutup] = useState<'brand' | 'katalog' | 'tanpa'>('brand');
+  const [penutup, setPenutup] = useState<PenutupJenis>('brand');
   const [teksAtas, setTeksAtas] = useState('');
   const [namaProyek, setNamaProyek] = useState('');
   const [fokusLook, setFokusLook] = useState<string | null>(null);
@@ -734,7 +735,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
     if (bisaKe(n)) setStep(n);
   };
 
-  const sistemStatus = !view ? (bacaCur ? { pill: 'membaca…', cls: 'y', teks: 'Mesin sedang membaca video contoh.' } : null) : view.job.state === 'siap' && view.baca ? { pill: 'selesai', cls: 'g', teks: `${Math.round(view.baca.bpm)} ketukan per menit · ${view.baca.jumlah_adegan} adegan · ${view.baca.jumlah_adegan} titik ganti baju` } : view.job.state === 'gagal' || view.job.state === 'ditolak' ? { pill: 'gagal', cls: 'r', teks: view.job.alasan ?? 'Video contoh tidak bisa dibaca.' } : { pill: `membaca ${Math.round(view.job.persen)}%`, cls: 'y', teks: view.job.pesan || 'Mesin sedang membaca video contoh.' };
+  const sistemStatus = !view ? (bacaCur ? { pill: 'membaca…', cls: 'y', teks: 'Mesin sedang membaca video contoh.' } : null) : view.job.state === 'siap' && view.baca ? { pill: 'selesai', cls: 'g', teks: `${tempoTeks(view.baca.bpm)} ketukan per menit · ${view.baca.jumlah_adegan} adegan · ${view.baca.jumlah_ganti_baju} titik ganti baju` } : view.job.state === 'gagal' || view.job.state === 'ditolak' ? { pill: 'gagal', cls: 'r', teks: view.job.alasan ?? 'Video contoh tidak bisa dibaca.' } : { pill: `membaca ${Math.round(view.job.persen)}%`, cls: 'y', teks: view.job.pesan || 'Mesin sedang membaca video contoh.' };
   const aiStatus = (() => {
     if (!bacaCur) return null;
     if (!view) return { pill: 'menunggu', cls: '', teks: '' };
@@ -745,6 +746,30 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
     return { pill: 'tidak memeriksa', cls: '', teks: a.pesan ?? 'AI tidak memeriksa; memakai hasil sistem.' };
   })();
   const spesialSisa = view?.ai.sisa_ulang ?? 0;
+  /** Keterangan garis waktu bila AI tidak ikut menilai: jangan menulis "Sistem & AI sepakat" kalau AI tidak memeriksa. */
+  const legendaTanpaAi: string | null = lama
+    ? 'Pola lama 4-4-4'
+    : itemTersimpan
+      ? 'Pola tersimpan'
+      : !view
+        ? 'Hasil sistem'
+        : view.gabungan?.ai_aktif
+          ? null
+          : view.ai.status === 'menunggu' || view.ai.status === 'memeriksa'
+            ? 'Hasil sistem (AI belum selesai memeriksa)'
+            : 'Hasil sistem (AI tidak memeriksa)';
+  /** Potongan ragu: panjang jalan kalau tetap 1 adegan (pola akhir bisa sedang dipecah atau tidak). */
+  const jalanSatuAdegan = (b: ButirBanding): number | undefined => {
+    if (b.jenis !== 'potongan_semu' || !b.sistem) return undefined;
+    const k = b.sistem.k;
+    const kedua = adegan.find((a) => a.ketukan_mulai === k);
+    const pertama = adegan.find((a) => a.ketukan_ganti === k && a.diam_ketukan === 0);
+    if (kedua && pertama) return pertama.jalan_ketukan + kedua.jalan_ketukan;
+    return adegan.find((a) => a.ketukan_mulai <= k && k < a.ketukan_ganti)?.jalan_ketukan;
+  };
+  /** Alasan tombol langkah 1 belum bisa dipakai (tampil di halaman, bukan hanya tombol abu-abu). */
+  const alasanBaca = readOnly ? null : !adaSumberContoh ? 'Pilih video contoh dari komputer atau tempel link Google Drive dulu.' : !mesinSiap ? 'Mesin belum siap; hubungi owner.' : !brand ? 'Pilih brand dulu.' : null;
+  const alasanLanjut1 = readOnly || (adaPola && sah) ? null : !adaPola ? (bacaCur && !view?.baca ? 'Tunggu video contoh selesai dibaca.' : 'Baca video contoh dulu, atau pilih pola tersimpan.') : 'Pola dari video ini belum sah; ubah pilihan di atas.';
   const posisiSemua = adegan.map((_, i) => posisiLogo(logoPola, i));
   const penutupInfo = ovView?.penutup ?? null;
   const penutupPeringatan = penutupInfo?.peringatan ?? [];
@@ -755,7 +780,13 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
       <ErrorNotice error={error ?? pv.error ?? ov.error} />
       {info && !mesinSiap && (
         <div className="notice warn">
-          Mesin belum dipasang di server ini. Set <code>MOTION_ENGINE_ROOT</code> ke folder repo mesin lalu jalankan ulang server.
+          Mesin belum siap di server ini. Hubungi owner.
+          {role === 'owner' && (
+            <>
+              {' '}
+              Untuk owner: isi <code>MOTION_ENGINE_ROOT</code> dengan folder repo mesin, lalu jalankan ulang server.
+            </>
+          )}
         </div>
       )}
       {readOnly && <div className="notice info">Peran Reviewer: bisa melihat. Membaca video contoh, memilih produk dan menyetujui dilakukan Editor / Owner.</div>}
@@ -829,9 +860,10 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                 <label className="row small" style={{ gap: 6 }}>
                   <input type="checkbox" aria-label="Cek juga dengan AI" checked={cekAi} disabled={readOnly} onChange={(e) => setCekAi(e.target.checked)} /> Cek juga dengan AI (ada biaya kecil; tanpa AI hanya hasil sistem)
                 </label>
-                <button className="btn primary" disabled={readOnly || !mesinSiap || !brand || !adaSumberContoh || !!busy} onClick={() => void bacaVideo()}>
+                <button className="btn primary" disabled={readOnly || !mesinSiap || !brand || !adaSumberContoh || !!busy} title={alasanBaca ?? undefined} onClick={() => void bacaVideo()}>
                   {bacaCur ? '↻ Baca video ini' : 'Baca video contoh'}
                 </button>
+                {alasanBaca && <span className="small muted" role="status" aria-label="Alasan belum bisa baca">{alasanBaca}</span>}
               </div>
             )}
             {lama && (
@@ -846,7 +878,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                       ))}
                     </select>
                   </label>
-                  <button className="btn small" disabled={readOnly || !mesinSiap || !brand || !adaSumberContoh || !!busy} onClick={() => void bacaVideo()}>
+                  <button className="btn small" disabled={readOnly || !mesinSiap || !brand || !adaSumberContoh || !!busy} title={alasanBaca ?? undefined} onClick={() => void bacaVideo()}>
                     {baca?.sound ? '✓ Sound dipakai (ganti)' : 'Pakai sebagai sound'}
                   </button>
                 </div>
@@ -912,9 +944,9 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
 
             {adegan.length > 0 && (
               <>
-                <PolaTimeline adegan={adegan} bpm={bpm} warna={(no) => warnaAdegan(no) ?? 'abu'} />
+                <PolaTimeline adegan={adegan} bpm={bpm} warna={(no) => warnaAdegan(no) ?? 'abu'} tanpaAi={legendaTanpaAi} />
                 {kuning.map((b) => {
-                  const t = butirTeks(b);
+                  const t = butirTeks(b, jalanSatuAdegan(b));
                   const pilih = tim.pilihan[b.id] ?? b.pilihan;
                   const [a, c] = b.jenis === 'potongan_semu' ? (['ai', 'sistem'] as const) : (['sistem', 'ai'] as const);
                   const labelDari = (p: 'sistem' | 'ai') => (p === 'sistem' ? t.sistem : t.ai);
@@ -969,10 +1001,15 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                   </span>
                 )}
               </div>
-              <button className="btn primary" disabled={!adaPola || !sah || !!busy} onClick={() => setStep(2)}>
+              <button className="btn primary" disabled={!adaPola || !sah || !!busy} title={alasanLanjut1 ?? undefined} onClick={() => setStep(2)}>
                 Lanjut: isi footage →
               </button>
             </div>
+            {alasanLanjut1 && (
+              <div className="small muted" role="status" aria-label="Alasan belum bisa lanjut" style={{ textAlign: 'right', marginTop: 6 }}>
+                Belum bisa lanjut: {alasanLanjut1}
+              </div>
+            )}
           </section>
         )}
 
@@ -1021,7 +1058,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                       ) : s.dari ? (
                         <span className="muted">✓ memakai footage yang sama</span>
                       ) : (
-                        <span className="muted">✓ {typeof s.detik === 'number' ? `cukup panjang (${dtk(s.detik)})` : s.link ? 'dari Google Drive, panjangnya dicek saat disiapkan' : 'dipilih'}</span>
+                        <span className="muted">✓ {typeof s.detik === 'number' ? `cukup panjang (${dtk(s.detik)}) · orang dicek saat disiapkan` : s.link ? 'dari Google Drive, panjangnya dan orangnya dicek saat disiapkan' : 'dipilih · orang dicek saat disiapkan'}</span>
                       )}
                     </div>
                     <div className="row small" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
@@ -1090,7 +1127,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
               </label>
               <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                 <input aria-label="Link folder Google Drive" placeholder="🔗 Link folder Drive" value={folderLink} disabled={readOnly} onChange={(e) => setFolderLink(e.target.value)} style={{ minWidth: 220, maxWidth: 360 }} />
-                <button className="btn small" disabled={readOnly || !folderLink.trim() || !!busy} onClick={() => void dariFolder()}>
+                <button className="btn small" disabled={readOnly || !folderLink.trim() || !!busy} title={!folderLink.trim() ? 'Tempel link folder Google Drive dulu' : undefined} onClick={() => void dariFolder()}>
                   Dari folder Google Drive
                 </button>
               </span>
@@ -1170,9 +1207,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                         ? brandPenutup
                           ? `Dari Brand Kit ${brand?.name ?? ''}${penutupInfo && penutupInfo.jenis === 'brand' && penutupInfo.detik ? ` · video penutup ${dtk(penutupInfo.detik, 2)}` : ''} · mulai tepat di ketukan sesudah adegan ${adegan.length}`
                           : 'Brand Kit belum punya video penutup.'
-                        : penutup === 'katalog'
-                          ? 'Kartu foto katalog asli di akhir video.'
-                          : 'Video berakhir di adegan terakhir.'}
+                        : 'Video berakhir di adegan terakhir.'}
                       {penutupInfo && penutupInfo.jenis === penutup && penutupInfo.ketukan > 0 ? ` · dipakai ${penutupInfo.ketukan} ketukan (${dtk(penutupInfo.ketukan * 60 / (ovView?.bpm ?? bpm))})` : ''}
                     </div>
                     <button type="button" className="btn small" style={{ marginTop: 6 }} onClick={() => onBukaBrand?.()}>Ganti di Brand Kit →</button>
@@ -1214,7 +1249,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                     ))}
                   </div>
                   {!brand?.logo && <div className="small" style={{ color: 'var(--gold)', marginTop: 6 }}>Brand Kit belum punya logo; tidak ada logo yang dipasang.</div>}
-                  <div className="small muted" style={{ marginTop: 6 }}>Logo dari Brand Kit. Pindah tepat di ketukan saat adegan berganti. Lihat hasilnya di langkah 4.</div>
+                  <div className="small muted" style={{ marginTop: 6 }}>Logo dari Brand Kit, posisi atas. Pindah tepat di ketukan saat adegan berganti. Lihat hasilnya di langkah 4.</div>
                 </div>
               </>
             )}
@@ -1314,7 +1349,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                             {it.terkunci ? ' 🔒' : ''}
                           </div>
                         )}
-                        {it.qc && !it.qc.lulus && <div className="small" style={{ color: 'var(--gold)' }}>{it.qc.cek.filter((c) => !c.lulus).map((c) => `${c.cek} (${c.ket})`).join('; ')}</div>}
+                        {it.qc && !it.qc.lulus && <div className="small" style={{ color: 'var(--gold)' }}>Perlu dicek: {ketCek(it.qc.cek)}</div>}
                         {it.gambar.status === 'gagal' && <div className="small" style={{ color: 'var(--red)' }}>{it.gambar.alasan ?? 'Gagal'}</div>}
                         {!readOnly && it.perlu_gambar && (
                           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -1357,7 +1392,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
               <>
                 <div className="bpSummary">
                   <div className="stat"><small>Durasi</small><b>{dtk(ovView?.durasi ?? null)}</b></div>
-                  <div className="stat"><small>Tempo</small><b>{ovView?.bpm ? Math.round(ovView.bpm) : '–'}</b> <span className="small muted">ketukan/menit</span></div>
+                  <div className="stat"><small>Tempo</small><b>{ovView?.bpm ? tempoTeks(ovView.bpm) : '–'}</b> <span className="small muted">ketukan/menit</span></div>
                   <div className="stat"><small>Adegan</small><b>{ovView?.items.length ?? adegan.length}</b></div>
                   <div className="stat">
                     <small>Ketepatan potong</small>

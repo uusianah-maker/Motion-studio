@@ -99,14 +99,19 @@ export async function readPolaApp(ws: Workspace, projectId: string, jobId: strin
   return pulihkan(await bacaJson<unknown>(berkas(ws, projectId, jobId)), durasi);
 }
 
-/** Serial per job: rute dan pemeriksa AI sama-sama menulis berkas ini. */
+/**
+ * Serial per job: rute dan pemeriksa AI sama-sama menulis berkas ini.
+ * `revisi` = nomor pilihan TIM (dipakai untuk mendeteksi pilihan yang bentrok antar orang): hanya naik bila
+ * `naikRevisi` (pilihPola). Perubahan status AI (mulai memeriksa, selesai, gagal) tidak menaikkannya, supaya
+ * klik tim saat AI memeriksa tidak ditolak seolah-olah diubah orang lain.
+ */
 const chains = new Map<string, Promise<unknown>>();
-export async function updatePolaApp(ws: Workspace, projectId: string, jobId: string, fn: (s: PolaApp) => void | Promise<void>, durasi: number | null = null): Promise<PolaApp> {
+export async function updatePolaApp(ws: Workspace, projectId: string, jobId: string, fn: (s: PolaApp) => void | Promise<void>, durasi: number | null = null, naikRevisi = false): Promise<PolaApp> {
   const k = `${ws.root}|${projectId}/${jobId}`;
   const run = (chains.get(k) ?? Promise.resolve()).then(async () => {
     const s = await readPolaApp(ws, projectId, jobId, durasi);
     await fn(s);
-    s.revisi += 1;
+    if (naikRevisi) s.revisi += 1;
     await writeJsonAtomic(berkas(ws, projectId, jobId), s);
     return s;
   });
@@ -127,6 +132,8 @@ export interface PolaView {
     bpm: number;
     ketukan_pertama: number;
     jumlah_adegan: number;
+    /** Titik ganti baju hasil baca (adegan terakhir tanpa diam tidak punya titik): bukan sama dengan jumlah adegan. */
+    jumlah_ganti_baju: number;
     ketukan_mulai: number;
     ketukan_akhir: number;
     peringatan: string[];
@@ -211,7 +218,7 @@ export async function readPolaView(ws: Workspace, projectId: string, jobId: stri
   const sampul = await fsp.stat(path.join(engineJobDir(ws, projectId, jobId), 'out', 'pola', 'sampul.jpg')).then((s) => s.isFile(), () => false);
   return {
     job: status,
-    baca: { durasi: baca.durasi, bpm: baca.bpm, ketukan_pertama: baca.ketukan_pertama, jumlah_adegan: baca.adegan.length, ketukan_mulai: baca.ketukan_mulai, ketukan_akhir: baca.ketukan_akhir, peringatan: baca.peringatan, lembar: baca.lembar.map((l) => l.file), sampul, diam: baca.diam },
+    baca: { durasi: baca.durasi, bpm: baca.bpm, ketukan_pertama: baca.ketukan_pertama, jumlah_adegan: baca.adegan.length, jumlah_ganti_baju: baca.titik.filter((t) => t.jenis === 'ganti_baju').length, ketukan_mulai: baca.ketukan_mulai, ketukan_akhir: baca.ketukan_akhir, peringatan: baca.peringatan, lembar: baca.lembar.map((l) => l.file), sampul, diam: baca.diam },
     ai,
     gabungan: h.gabungan,
     adegan,
@@ -258,6 +265,7 @@ export async function pilihPola(ws: Workspace, projectId: string, jobId: string,
       s.tambah = next.tambah;
     },
     baca.durasi,
+    true,
   );
   return readPolaView(ws, projectId, jobId);
 }

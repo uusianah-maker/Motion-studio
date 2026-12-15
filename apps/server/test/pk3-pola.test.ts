@@ -100,7 +100,7 @@ describe('PK-3 /api/beatspot-pola', () => {
     // g1 +1 → 3-3 ; hapus a6 → diam a5 jadi 4+7 = 11 ; tambah 1 → salinan a5 (5-11)
     expect(jd(h.json.pola)).toBe('3-3 4-3 5-3 5-3 5-11 5-11');
     expect((await t.call('GET', `/api/beatspot-pola/${brand}`)).json.revision).toBe(1);
-    const hj = await t.call('POST', '/api/beatspot-pola-hitung', { dari_job: { project_id: 'b', job_id: job }, pecah: ['s1'] });
+    const hj = await t.call('POST', '/api/beatspot-pola-hitung', { dari_job: { project_id: 'b', job_id: job }, brand_id: brand, pecah: ['s1'] });
     expect(jd(hj.json.pola)).toBe('2-4 4-3 5-3 1-0 4-3 5-4 4-3');
     expect(hj.json.tanda.slice(0, 2)).toEqual([{ id: 'g1', jenis: 'ganti', adegan: 1, k: 2 }, { id: 'f1', jenis: 'batas', adegan: 1, k: 6 }]);
 
@@ -221,6 +221,7 @@ describe('PK-3 /api/beatspot-pola', () => {
     expect(salah.json.error.message).toMatch(/milik brand lain/);
     expect((await t.call('GET', `/api/beatspot-pola/${lain}`)).json.daftar).toHaveLength(1); // hanya pola bawaan
     // pratinjau dengan brand tujuan: brand lain ditolak, brand sendiri jalan
+    expect((await t.call('POST', '/api/beatspot-pola-hitung', { dari_job: dj })).status).toBe(400); // tanpa brand_id: tidak boleh (celah baca lintas brand)
     expect((await t.call('POST', '/api/beatspot-pola-hitung', { dari_job: dj, brand_id: lain })).status).toBe(422);
     expect((await t.call('POST', '/api/beatspot-pola-hitung', { dari_job: dj, brand_id: brand })).status).toBe(200);
     // ditolak karena nama kosong / revisi salah: jumlah media bersama tetap

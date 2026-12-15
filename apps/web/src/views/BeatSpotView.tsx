@@ -123,7 +123,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
   const brandRev = useBrandRev();
   useEffect(() => {
     if (!active) return;
-    void api.engineInfo().then((r) => setInstalled(r.installed), setError);
+    void api.engineInfo().then((r) => setInstalled(r.installed || !!r.demo), setError); // demo: mesin tiruan dianggap terpasang
     void api.brands().then((r) => {
       setBrands(r.brands);
       setBrandsLoaded(true);
@@ -329,7 +329,17 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
     <>
       <div className="body enginePage">
         <ErrorNotice error={error ?? jobError} />
-        {installed === false && <div className="notice warn">Mesin belum dipasang di server ini. Set <code>MOTION_ENGINE_ROOT</code> ke folder repo mesin lalu jalankan ulang server.</div>}
+        {installed === false && (
+          <div className="notice warn">
+            Mesin belum siap di server ini. Hubungi owner.
+            {role === 'owner' && (
+              <>
+                {' '}
+                Untuk owner: isi <code>MOTION_ENGINE_ROOT</code> dengan folder repo mesin, lalu jalankan ulang server.
+              </>
+            )}
+          </div>
+        )}
         {!readOnly && (
           <section className="card" aria-label="Footage dan sound">
             <h2>1 · Footage &amp; sound</h2>
@@ -513,6 +523,14 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
               </button>
               {upload !== null && <span className="muted small">{upload}…</span>}
               {!brand && <span className="muted small">{brandsLoaded ? 'Buat brand dulu di menu Brand.' : 'Memuat brand…'}</span>}
+              {brand && !busy && !(job?.state === 'berjalan' || job?.state === 'menunggu') && (
+                <>
+                  {installed === false && <span className="muted small" role="status" aria-label="Alasan belum bisa susun">Belum bisa disusun: mesin belum siap.</span>}
+                  {installed !== false && !footageItems.length && <span className="muted small" role="status" aria-label="Alasan belum bisa susun">Belum bisa disusun: pilih footage dulu (dari komputer atau link Google Drive).</span>}
+                  {installed !== false && footageItems.length > 0 && linkSalah.length > 0 && <span className="muted small" role="status" aria-label="Alasan belum bisa susun">Belum bisa disusun: ada link yang bukan link Google Drive.</span>}
+                  {installed !== false && footageItems.length > 0 && !linkSalah.length && (folderMuat || folderGagal.length > 0) && <span className="muted small" role="status" aria-label="Alasan belum bisa susun">Belum bisa disusun: {folderMuat ? 'isi folder Google Drive masih dibaca.' : 'folder Google Drive belum bisa dibaca, perbaiki dulu.'}</span>}
+                </>
+              )}
               <span className="muted small">Tanpa blur wajah; orang umum hanya dipakai kalau memang memakai produk brand.</span>
             </div>
           </section>

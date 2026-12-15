@@ -175,7 +175,7 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
     butir.push({ id: 's1', jenis: 'potongan_semu', status: aiBerjalan ? 'hanya_sistem' : 'tanpa_ai', warna: aiBerjalan ? 'kuning' : 'abu', sistem: { detik: SEMU.detik, k: SEMU.ketukan }, ai: null, bawaan: 'ai', pilihan: b.app.pilihan.s1 ?? 'ai', adegan: SEMU.adegan, gambar: { sebelum: 'titik_g4_sebelum', sesudah: 'titik_g4_sesudah' } });
     const view: PolaView = {
       job: { schema: 'engine-status/1', job_id: b.job_id, project_id: b.project_id, mode: 'pola', state: jobSiap ? 'siap' : 'berjalan', tahap: 'baca', persen: jobSiap ? 100 : Math.min(95, Math.round((t / 1600) * 100)), pesan: jobSiap ? 'selesai' : 'membaca ketukan dan bagian diam', created_at: b.mulai, started_at: b.mulai, finished_at: jobSiap ? b.mulai + 1600 : null, exit_code: jobSiap ? 0 : null, alasan: null, lease_id: null },
-      baca: jobSiap ? { durasi: 23.43, bpm: 119.93, ketukan_pertama: KETUKAN_PERTAMA, jumlah_adegan: 6, ketukan_mulai: 0, ketukan_akhir: 45, peringatan: [], lembar: [], sampul: false, diam: [] } : null,
+      baca: jobSiap ? { durasi: 23.43, bpm: 119.93, ketukan_pertama: KETUKAN_PERTAMA, jumlah_adegan: 6, jumlah_ganti_baju: 6, ketukan_mulai: 0, ketukan_akhir: 45, peringatan: [], lembar: [], sampul: false, diam: [] } : null,
       ai: { status: aiStatus, alasan: !b.ai ? 'dimatikan tim' : null, provider: null, model: null, biaya_usd: 0, percobaan: b.ai ? 1 + b.app.periksa : 0, mulai_at: null, selesai_at: null, gambar_dibuang: 0, terlihat_sampai: null, sisa_periksa: aiStatus === 'memeriksa' ? 0 : Math.max(0, 3 - (b.ai ? 1 + b.app.periksa : 0)), sisa_ulang: aiStatus === 'memeriksa' ? 0 : Math.max(0, 2 - b.app.periksa), pesan: !b.ai ? 'AI tidak memeriksa: dimatikan tim' : null },
       gabungan: jobSiap ? { ai_aktif: aiBerjalan, butir, ringkasan: { sepakat: aiBerjalan ? 6 : 0, perlu_dipilih: aiBerjalan ? 1 : 0, total_titik_ganti: 6 }, terlihat_sampai: null, teks: aiBerjalan ? 'Sepakat di 6 titik ganti baju · 1 potongan lain perlu dipilih' : 'AI tidak memeriksa; memakai hasil sistem' } : null,
       adegan: jobSiap ? baris : [],
@@ -246,7 +246,13 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
         jalan: { ketukan: a.jalan, mulai: Math.round(kum * SPB * 1000) / 1000 },
         look: { atasan: a.diam ? lookDari(lk.atasan) : null, bawahan: a.diam ? lookDari(lk.bawahan) : null, dipilih: o.kunci.includes(a.id) ? 'tim' : 'otomatis' },
         gambar: { status: st, ulang: o.ulang[a.id] ?? 0, ulang_sisa: 2 - (o.ulang[a.id] ?? 0), alasan: null, dipakai_ulang: false },
-        qc: st === 'siap' && a.diam > 0 ? { lulus: true, cek: [{ cek: 'orang sama', lulus: true, ket: 'wajah dan pose sama' }] } : null,
+        // Adegan 3 sengaja "perlu dicek" supaya kalimat peringatannya (bukan kode mesin) ikut diuji di halaman.
+        qc:
+          st === 'siap' && a.diam > 0
+            ? a.id === 'a3'
+              ? { lulus: false, cek: [{ cek: 'baju_berubah', lulus: false, ket: 'perubahan 3,2' }, { cek: 'latar_tetap', lulus: false, ket: 'korelasi 0,81, selisih 12' }] }
+              : { lulus: true, cek: [{ cek: 'orang sama', lulus: true, ket: 'wajah dan pose sama' }] }
+            : null,
         adegan: a.id,
         sumber_footage: a.footage,
         diam_ketukan: a.diam,

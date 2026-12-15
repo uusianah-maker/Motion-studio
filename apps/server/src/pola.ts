@@ -449,10 +449,11 @@ function tersimpanRoutes(ws: Workspace): Route[] {
         const ubah = validateUbah(body.ubah);
         if (body.dari_job !== undefined) {
           if (body.id !== undefined) throw bad('Pilih salah satu: video contoh atau pola tersimpan');
+          if (typeof body.brand_id !== 'string' || !body.brand_id) throw bad('brand_id wajib diisi untuk membaca pola dari video contoh');
           const dj = dariJob(body.dari_job);
           const dasar = await polaDariJob(ws, dj.project_id, dj.job_id, { pecah: pecah(body.pecah) });
-          // brand_id (opsional) = brand tujuan: video contoh milik brand lain ditolak, sama seperti saat menyimpan.
-          if (body.brand_id !== undefined) samaBrand(dasar, typeof body.brand_id === 'string' ? body.brand_id : '');
+          // brand_id (wajib) = brand tujuan: video contoh milik brand lain ditolak, sama seperti saat menyimpan.
+          samaBrand(dasar, body.brand_id as string);
           const hasil = terapkanUbah(dasar.pola, ubah, { durasi_sound: dasar.durasi });
           return ringkasan(hasil.pola, hasil.peringatan);
         }

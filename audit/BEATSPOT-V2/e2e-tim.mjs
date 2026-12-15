@@ -107,6 +107,8 @@ export async function jalankanTim({ W, ai, check, bukti, log, wsRoot, kunci }) {
       const oj = bukti.tim?.outfitJid;
       const get = await Promise.all([call(`/api/projects/p-tim/pola/${pj}`), call(`/api/katalog/${W.brandId}`), call(`/api/beatspot-pola/${W.brandId}`), call(`/api/projects/p-tim/outfit/${oj}`)]);
       check('TIM-R01 Reviewer boleh MELIHAT: hasil baca, katalog, pola tersimpan, hasil Ganti Outfit (200)', get.every((r) => r.status === 200), get.map((r) => r.status).join('/'));
+      const biaya = get[3].json?.outfit?.perkiraan_biaya ?? {};
+      check('TIM-R07 Reviewer tidak melihat batas bulanan dan pemakaian AI gambar milik owner (hanya harga dan total)', !('batas' in biaya) && !('terpakai' in biaya) && 'harga_per_gambar' in biaya, JSON.stringify(biaya));
       const gambar = await call(`/api/projects/p-tim/pola/${pj}/gambar/lembar_titik`);
       check('TIM-R02 Reviewer boleh melihat gambar kecil hasil baca', gambar.status === 200, String(gambar.status));
       const jobSebelum = daftarJob(wsRoot, 'p-tim').length;
@@ -130,6 +132,9 @@ export async function jalankanTim({ W, ai, check, bukti, log, wsRoot, kunci }) {
       await page.getByText(/Peran Reviewer: bisa melihat\. Membaca video contoh/).waitFor({ timeout: 15000 });
       check('TIM-R05 Reviewer: halaman menampilkan "Peran Reviewer: bisa melihat" dan tombol baca mati', (await page.getByRole('button', { name: 'Baca video contoh' }).isDisabled()) && (await page.locator('input[aria-label="Video contoh"]').isDisabled()));
       await buatPemotret(page, 'reviewer', check)('1-reviewer', ['Peran Reviewer: bisa melihat. Membaca video contoh']);
+      await page.evaluate(() => (window.location.hash = '#/brand/katalog'));
+      await page.waitForTimeout(1500);
+      check('TIM-R08 Reviewer: halaman Katalog tidak punya tombol tambah produk', (await page.getByRole('button', { name: /Tambah produk|Tambah warna/ }).count()) === 0 && (await page.locator('input[aria-label="Unggah folder katalog"]').count()) === 0);
       check('TIM-R06 Reviewer tanpa galat konsol tak terduga', errs.reviewer.length === 0, errs.reviewer.join(' | ').slice(0, 200));
       await ctx.close();
     }
