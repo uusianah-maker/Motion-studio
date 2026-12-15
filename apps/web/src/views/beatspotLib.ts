@@ -33,3 +33,13 @@ export function sourceIds(names: string[]): string[] {
 
 /** Detik → "3,7 dtk" (koma desimal, gaya Indonesia). */
 export const dtk = (n: number | null | undefined, d = 1) => (typeof n === 'number' && Number.isFinite(n) ? `${n.toFixed(d).replace('.', ',')} dtk` : '–');
+
+/** Panjang footage minimal untuk satu adegan: sama persis dengan mesin (outfit.py: jalan_ketukan x detik per ketukan + 0,1 dtk). */
+export const butuhDetik = (jalanKetukan: number, spb: number): number => jalanKetukan * spb + 0.1;
+
+/**
+ * Apakah footage di satu kotak cukup panjang? `pinjam` = panjang footage yang dipinjam dari kotak lain
+ * (kotak peminjam dicek terhadap kebutuhannya sendiri). Panjang belum diketahui = dianggap cukup (dicek lagi saat disiapkan).
+ */
+export const cukupPanjang = (detik: number | undefined, jalanKetukan: number, spb: number): boolean =>
+  typeof detik !== 'number' || detik >= butuhDetik(jalanKetukan, spb);

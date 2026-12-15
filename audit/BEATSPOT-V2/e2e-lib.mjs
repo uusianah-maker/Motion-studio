@@ -77,6 +77,16 @@ export async function siapkanMesin() {
   return { data: ENGINE_DATA, tools };
 }
 
+/**
+ * Bersihkan folder kerja uji dengan aman: sambungan (junction) folder alat diputus DULU (rmdir hanya melepas sambungan,
+ * isi folder alat live tidak tersentuh), baru sisanya dihapus. Jangan pernah `rm -rf` folder uji langsung.
+ */
+export async function bersihkanKerja(dir = WORK) {
+  const tools = path.join(dir, 'mesin', 'tools');
+  if (await exists(tools)) await fsp.rmdir(tools); // junction: melepas sambungan saja
+  await fsp.rm(dir, { recursive: true, force: true, maxRetries: 5 });
+}
+
 /** Salin bahan dari workspace live (baca saja) ke WORK/bahan. Sekali saja: berkas yang sudah ada dipakai lagi. */
 export async function salinBahan() {
   const dir = path.join(WORK, 'bahan');
@@ -162,6 +172,7 @@ export async function mulaiAiPalsu({ tmp }) {
     gambar: [], // {prompt, jumlah_gambar, bentuk}
     teks: [], // {jumlah_gambar}
     nomor: 0,
+    asing: [], // permintaan ke jalur selain /v1/models, /v1/images/edits, /v1/chat/completions (harus kosong)
   };
   const tint = (n) => [70, -70, 80, -80, 60, -60][n % 6];
   const server = http.createServer(async (req, res) => {
@@ -211,6 +222,7 @@ export async function mulaiAiPalsu({ tmp }) {
       const isi = { ganti_baju: gb, ganti_footage: gf, potongan_semu: semu, diam: sis.diam, catatan: `AI palsu (${state.mode})` };
       return json(200, { choices: [{ message: { role: 'assistant', content: JSON.stringify(isi) }, finish_reason: 'stop' }], usage: { prompt_tokens: 9000, completion_tokens: 400 } });
     }
+    state.asing.push(`${req.method} ${url.pathname}`);
     return json(404, { error: { message: 'tidak ada' } });
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));

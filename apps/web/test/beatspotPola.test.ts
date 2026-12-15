@@ -125,3 +125,19 @@ describe('teks butir potongan semu tanpa jawaban AI', () => {
     expect(t.ai).toBe('Ikut AI: tetap 1 adegan');
   });
 });
+
+describe('panjang footage minimal (sama dengan mesin)', () => {
+  it('jalan 5 ketukan di 120 BPM butuh 2,6 dtk: 2,48 ditolak, 2,6 diterima', async () => {
+    const { butuhDetik, cukupPanjang } = await import('../src/views/beatspotLib');
+    expect(butuhDetik(5, 0.5)).toBeCloseTo(2.6, 6);
+    expect(cukupPanjang(2.48, 5, 0.5)).toBe(false);
+    expect(cukupPanjang(2.5, 5, 0.5)).toBe(false);
+    expect(cukupPanjang(2.6, 5, 0.5)).toBe(true);
+    expect(cukupPanjang(undefined, 5, 0.5)).toBe(true);
+  });
+  it('footage pinjaman 1,8 dtk tidak cukup untuk adegan jalan 5 ketukan', async () => {
+    const { cukupPanjang } = await import('../src/views/beatspotLib');
+    expect(cukupPanjang(1.8, 5, 0.5)).toBe(false);
+    expect(cukupPanjang(1.8, 2, 0.5)).toBe(true);
+  });
+});

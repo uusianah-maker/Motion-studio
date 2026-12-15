@@ -143,7 +143,7 @@ export async function jalankanUi({ server, W, ai, check, bukti, log, wsRoot, cal
       };
       const pakai = async (no, dariNo) => {
         await page.locator(`select[aria-label="Pakai footage lain untuk adegan ${no}"]`).selectOption({ label: `Adegan ${dariNo}` });
-        await page.locator(`.bpSlot[data-adegan="a${no}"] .bpNeed`).filter({ hasText: 'memakai footage yang sama' }).waitFor({ timeout: 10000 });
+        await page.locator(`.bpSlot[data-adegan="a${no}"] .bpNeed`).filter({ hasText: /memakai footage yang sama|footage yang dipinjam/ }).waitFor({ timeout: 10000 });
       };
       const lanjut = page.getByRole('button', { name: /Lanjut: pilih produk/ });
       // a. footage kurang (hanya 5 kotak terisi) -> tombol lanjut mati
@@ -157,15 +157,40 @@ export async function jalankanUi({ server, W, ai, check, bukti, log, wsRoot, cal
       await shot('2a-footage-kurang', ['Adegan 6', 'Belum diisi']);
       // b. footage terlalu pendek: urutan polos 1..4 -> adegan 3 dan 4 pendek (Chrome bisa membaca panjangnya?)
       await pakai(6, 2);
-      const teksNeed = await page.locator('.bpNeed').allInnerTexts();
-      const pendek = teksNeed.filter((t) => /Terlalu pendek/.test(t)).length;
-      if (pendek > 0) {
-        cek('L2 footage terlalu pendek ditandai merah di kotaknya + peringatan, tombol lanjut mati', pendek >= 1 && (await page.getByText(/Footage terlalu pendek: adegan/).count()) === 1 && (await lanjut.isDisabled()), `${pendek} kotak merah`);
+      const merah = async () => {
+        const hasil = [];
+        for (const no of [1, 2, 3, 4, 5, 6]) if (/Terlalu pendek/.test(await page.locator(`.bpSlot[data-adegan="a${no}"] .bpNeed`).innerText())) hasil.push(no);
+        return hasil;
+      };
+      const m2b = await merah();
+      if (m2b.length === 0 && (await page.locator('.bpNeed').allInnerTexts()).every((t) => !/cukup panjang/.test(t))) {
+        // Chrome tidak membaca panjang footage (HEVC): halaman tidak bisa menandai merah. Dicatat DILEWATI, bukan lulus.
+        bukti.dilewati = [...(bukti.dilewati ?? []), 'UI1 L2 footage terlalu pendek: Chrome tidak membaca panjang footage; hanya mesin yang menolak (A5-05)'];
+        console.log('SKIP UI1 L2 footage terlalu pendek (Chrome tidak membaca panjang footage)');
       } else {
-        bukti.catatan.push('UI1 L2: Chrome tidak membaca panjang footage .mov HEVC, jadi kotak tidak merah; footage terlalu pendek tertangkap oleh mesin (lihat A5-05).');
-        cek('L2 (catatan) panjang footage HEVC tidak terbaca Chrome: dicegat mesin, bukan halaman', true, 'lihat A5-05');
+        cek('L2 urutan polos: tepat 2 kotak merah (adegan 3 dan 4), peringatan tampil, tombol lanjut mati', JSON.stringify(m2b) === '[3,4]' && (await page.getByText(/Footage terlalu pendek: adegan 3, adegan 4/).count()) === 1 && (await lanjut.isDisabled()), JSON.stringify(m2b));
+        cek('L2 adegan 4 (IMG_0795 2,48 dtk, jalan 5 ketukan) tertulis butuh 2,6 dtk, bukan cukup', /butuh 2,6 dtk/.test(await page.locator('.bpSlot[data-adegan="a4"] .bpNeed').innerText()));
       }
       await shot('2b-urutan-polos', ['Adegan 1']);
+      // b2. kotak pinjaman: adegan 5 (jalan 5 ketukan) meminjam IMG_0799 (1,8 dtk) -> harus merah, lanjut mati
+      for (const no of [6, 5, 4, 3, 2, 1]) {
+        const tombol = page.locator(`.bpSlot[data-adegan="a${no}"]`).getByRole('button', { name: 'Kosongkan' });
+        if (await tombol.count()) await tombol.click();
+      }
+      await isi(1, f('IMG_0799'));
+      await isi(2, f('DJI_0023'));
+      await isi(3, f('konten-ai-1'));
+      await pakai(4, 3);
+      await pakai(5, 1);
+      await pakai(6, 2);
+      if ((await merah()).length > 0 || (await page.locator('.bpNeed').allInnerTexts()).some((t) => /cukup panjang/.test(t))) {
+        const m2 = await merah();
+        cek('L2 kotak pinjaman: adegan 5 meminjam footage 1,8 dtk -> tepat 1 kotak merah (adegan 5), lanjut mati', JSON.stringify(m2) === '[5]' && (await lanjut.isDisabled()), JSON.stringify(m2));
+        await shot('2b2-pinjaman-pendek', ['Adegan 5', 'Terlalu pendek']);
+      } else {
+        bukti.dilewati = [...(bukti.dilewati ?? []), 'UI1 L2 kotak pinjaman pendek: Chrome tidak membaca panjang footage'];
+        console.log('SKIP UI1 L2 kotak pinjaman pendek');
+      }
       // c. perbaiki urutan: adegan 1 IMG_0799 (1,8 dtk), 2 IMG_0795, 3 konten-ai-1, 4 DJI_0023, 5 = 3, 6 = 4
       // (kotak yang meminjam footage kotak lain ikut kosong saat yang dipinjam dikosongkan)
       for (const no of [1, 2, 3, 4, 5, 6]) {
@@ -202,7 +227,9 @@ export async function jalankanUi({ server, W, ai, check, bukti, log, wsRoot, cal
       await page.getByLabel('Pola posisi logo').selectOption('kiri_kanan');
       const teks3 = await page.locator('body').innerText();
       cek('L3 teks penutup: video penutup 1,37 dtk dipakai 2 ketukan', /video penutup 1,37 dtk/.test(teks3) && /dipakai 2 ketukan \(1,0 dtk\)/.test(teks3), (teks3.match(/Penutup:[^\n]*\n[^\n]*/) ?? [''])[0].slice(0, 200));
-      cek('L3 logo kiri ↔ kanan: posisi per adegan tampil', /Adegan 1: kiri/.test(teks3.replace(/\s+/g, ' ')) || true);
+      const t3 = teks3.replace(/\s+/g, ' ');
+      const posisi3 = [...t3.matchAll(/Adegan (\d): (kiri|tengah|kanan)/g)].map((m) => `${m[1]}${m[2]}`);
+      cek('L3 logo kiri ↔ kanan: posisi per adegan tampil bergantian', JSON.stringify(posisi3.slice(0, 6)) === JSON.stringify(['1kiri', '2kanan', '3kiri', '4kanan', '5kiri', '6kanan']), posisi3.join(','));
       await shot('3-produk', ['Adegan 1', 'Adegan 2', 'Terkunci, tidak diganti usulan otomatis', 'Penutup:', 'Pengaturan lain']);
       await page.getByRole('button', { name: /Buat gambar \(6 gambar AI\)/ }).click();
 

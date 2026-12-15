@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api, BrandKit, DiffItem, EditPlan, EngineQc, EngineRencana, Katalog, LogoPola, OutfitItem, OutfitView, PolaDaftarItem, PolaView, ProjectSummary, Role } from '../api';
 import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
-import { DRIVE, dtk, sourceIds } from './beatspotLib';
+import { DRIVE, butuhDetik, cukupPanjang, dtk, sourceIds } from './beatspotLib';
 import { OutfitRun } from './OutfitView';
 import { type KartuAdegan, type LookPilihan, PilihProduk, usulkanLook } from './PilihProduk';
 import { type AdeganBaris, PolaTabel, PolaTimeline, type Warna, butirTeks } from './PolaTimeline';
@@ -422,12 +422,14 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
       for (const [k, v] of Object.entries(n)) if (v.dari === id) delete n[k];
       return n;
     });
-  const perlu = (a: AdeganBaris) => Math.round(a.jalan_ketukan * spb * 10) / 10;
+  const perlu = (a: AdeganBaris) => butuhDetik(a.jalan_ketukan, spb);
+  /** Panjang footage yang benar-benar dipakai kotak ini (kotak pinjaman memakai footage kotak asalnya). */
+  const detikPakai = (s: Slot): number | undefined => (s.dari ? slot[s.dari]?.detik : s.detik);
   const slotOk = (a: AdeganBaris): boolean => {
     const s = slot[a.id];
     if (!s) return false;
-    if (s.dari) return !!slot[s.dari] && !slot[s.dari]!.dari;
-    return !(typeof s.detik === 'number' && s.detik < perlu(a) - 0.05);
+    if (s.dari && (!slot[s.dari] || slot[s.dari]!.dari)) return false;
+    return cukupPanjang(detikPakai(s), a.jalan_ketukan, spb);
   };
   const isiBanyak = async (files: File[]) => {
     const kosong = adegan.filter((a) => !slot[a.id]);
@@ -472,7 +474,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
     else void kirimPilih({ hapus: [...tim.hapus, sisa[idx]!] });
   };
   const semuaIsi = adegan.length > 0 && adegan.every(slotOk);
-  const tooShort = adegan.filter((a) => slot[a.id] && !slot[a.id]!.dari && !slotOk(a));
+  const tooShort = adegan.filter((a) => slot[a.id] && !slotOk(a) && typeof detikPakai(slot[a.id]!) === 'number');
   const soundLamaOk = !lama || !!baca?.sound;
 
   // ---------------------------------------------------------------- mulai: siapkan klip jalan + usulan produk
@@ -961,10 +963,10 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                     <div className="bpNeed">
                       {!s ? (
                         <span style={{ color: 'var(--gold)' }}>Belum diisi</span>
+                      ) : !cukupPanjang(detikPakai(s), a.jalan_ketukan, spb) ? (
+                        <span style={{ color: 'var(--red)' }}>Terlalu pendek: butuh {dtk(perlu(a))}, footage {s.dari ? 'yang dipinjam' : 'ini'} {dtk(detikPakai(s)!)}</span>
                       ) : s.dari ? (
                         <span className="muted">✓ memakai footage yang sama</span>
-                      ) : typeof s.detik === 'number' && s.detik < perlu(a) - 0.05 ? (
-                        <span style={{ color: 'var(--red)' }}>Terlalu pendek: butuh {dtk(perlu(a))}, footage ini {dtk(s.detik)}</span>
                       ) : (
                         <span className="muted">✓ {typeof s.detik === 'number' ? `cukup panjang (${dtk(s.detik)})` : s.link ? 'dari Google Drive, panjangnya dicek saat disiapkan' : 'dipilih'}</span>
                       )}

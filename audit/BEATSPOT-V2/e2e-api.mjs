@@ -105,7 +105,7 @@ export async function ukurDraf({ wsRoot, pid, polaJid, outfitJid }) {
   const outfit = bacaJson(path.join(jobDir(wsRoot, pid, outfitJid), 'out', 'outfit.json'));
   const ket = pola.tempo.ketukan;
   const k0 = pola.ketukan_mulai;
-  const detikKetukan = (k) => (k < ket.length ? ket[k0 + k] - ket[k0] : ket[ket.length - 1] - ket[k0] + (k - (ket.length - 1)) * pola.tempo.detik_per_ketukan);
+  const detikKetukan = (k) => (k0 + k < ket.length ? ket[k0 + k] - ket[k0] : ket[ket.length - 1] - ket[k0] + (k - (ket.length - 1 - k0)) * pola.tempo.detik_per_ketukan);
   const video = proyek.timeline.tracks.find((t) => t.kind === 'video')?.clips ?? [];
   const overlay = proyek.timeline.tracks.find((t) => t.kind === 'overlay')?.clips ?? [];
   const musik = proyek.timeline.tracks.find((t) => t.kind === 'music')?.clips ?? [];

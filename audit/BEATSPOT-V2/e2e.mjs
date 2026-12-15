@@ -4,6 +4,10 @@
 // Pakai:  npm run build && node audit/BEATSPOT-V2/e2e.mjs
 // Pilihan (env):  E2E_ONLY=A1,A6,UI1,B   (hanya bagian tertentu)   UJI_DIR=<folder kerja sementara>
 // Hasil:  audit/BEATSPOT-V2/e2e-hasil.json + e2e-*.png (tangkapan layar), pratinjau kasar di <UJI_DIR>/pratinjau.mp4.
+// PENYIMPANGAN dari teks tugas (disengaja): tugas menyebut MOTION_ENGINE_ROOT=<worktree mesin>. Di sini kode mesin diambil dari
+// worktree lewat MOTION_ENGINE_CODE, sedangkan MOTION_ENGINE_ROOT menunjuk folder DATA uji sementara (supaya data live tidak
+// tersentuh) dengan sambungan (junction) 'tools' baca-saja ke D:/VIBECODING/tools. Pembersihan folder uji: pakai bersihkanKerja()
+// di e2e-lib.mjs (putus sambungan dulu), jangan rm -rf langsung.
 // Tidak ada render akhir, tidak ada panggilan AI berbayar, tidak ada push/rilis. Semua proses berat berprioritas rendah.
 import os from 'node:os';
 import { promises as fsp, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -224,7 +228,8 @@ try {
     const p2 = prompts[1]?.prompt ?? '';
     check('A6-08 perintah gambar adegan 2 menyebut produk terkunci (Kemeja Biru, Lucy Pants Black)', /kemeja/i.test(p2) && /biru/i.test(p2) && /lucy/i.test(p2), p2.slice(0, 200));
     check('A6-09 tiap gambar dikirim bersama foto produk katalog (>= 2 gambar masuk)', prompts.every((p) => p.jumlah_gambar >= 2), prompts.map((p) => p.jumlah_gambar).join(','));
-    check('A6-10 hanya 1 foto model + produk katalog, tanpa gambar lain: jumlah biaya = 6 gambar', a.hasil?.perkiraan_biaya?.jumlah_gambar === 6 || a.hasil?.perkiraan_gambar === 6, JSON.stringify(a.hasil?.perkiraan_biaya));
+    const harapGambar = it.map((x) => 1 + (x.look.atasan ? 1 : 0) + (x.look.bawahan ? 1 : 0));
+    check('A6-10 tiap panggilan gambar = 1 foto model + foto produk adegan itu; biaya = 6 gambar', JSON.stringify(prompts.map((p) => p.jumlah_gambar)) === JSON.stringify(harapGambar) && (a.hasil?.perkiraan_biaya?.jumlah_gambar === 6 || a.hasil?.perkiraan_gambar === 6), `dikirim=${prompts.map((p) => p.jumlah_gambar)} harap=${harapGambar} biaya=${JSON.stringify(a.hasil?.perkiraan_biaya)}`);
     check('A6-11 draf (rencana) dibuat dan diterapkan ke timeline', a.plan?.status === 200 && a.apply?.status === 200, `${a.plan?.status} ${a.apply?.status} ${pesanGalat(a.apply ?? a.plan ?? { json: null }).slice(0, 100)}`);
     check('A6-12 nama draf berbunyi "Beat Spot" (tidak pernah "Beat Spot Spot")', /Draf Beat Spot /.test(a.plan?.json.plan.prompt ?? '') && !/Spot Spot/.test(JSON.stringify(a.plan?.json ?? {})), a.plan?.json.plan.prompt);
     // ketepatan potong di timeline
@@ -333,7 +338,7 @@ try {
     };
     jelajah(W.wsRoot);
     check('Z-01 kunci API tidak ada di job.json, status, log, audit, atau proyek', bocor.length === 0, bocor.slice(0, 3).join(' | '));
-    check('Z-02 AI palsu: tidak ada panggilan di luar jalur uji (gambar & teks saja)', true, `gambar=${ai.state.gambar.length} teks=${ai.state.teks.length}`);
+    check('Z-02 AI palsu: hanya jalur /v1/images/edits dan /v1/chat/completions (/v1/models boleh) yang dipakai, tanpa 404', ai.state.asing.length === 0 && ai.state.gambar.length > 0 && ai.state.teks.length > 0, `gambar=${ai.state.gambar.length} teks=${ai.state.teks.length} asing=${JSON.stringify(ai.state.asing.slice(0, 3))}`);
   });
 } finally {
   if (server) await server.stop().catch(() => undefined);
