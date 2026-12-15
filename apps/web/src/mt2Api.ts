@@ -131,7 +131,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
     // ---- step 6: motion
     gerakPerkiraan: (projectId: string, pilihan: Mt2GerakPilihan = {}) => call<{ perkiraan: Mt2Perkiraan }>('POST', `${pp(projectId)}/gerak/perkiraan`, { json: pilihan }).then((r) => r.perkiraan),
     gerakBuat: (projectId: string, pilihan: Mt2GerakPilihan, token: string) => call<PT>('POST', `${pp(projectId)}/gerak/buat`, { json: { ...pilihan, token } }),
-    gerakBatal: (projectId: string) => call<P & { dibatalkan: number }>('POST', `${pp(projectId)}/gerak/batal`, { json: {} }),
+    gerakBatal: (projectId: string, hanyaUlang = false) => call<P & { dibatalkan: number }>('POST', `${pp(projectId)}/gerak/batal`, { json: hanyaUlang ? { hanya_ulang: true } : {} }),
     gerakVideo: (projectId: string, variasiId: string, kunci: string) => blob(`${pp(projectId)}/gerak/${e(variasiId)}/${e(kunci)}/video`),
     gerakGanti: (projectId: string, variasiId: string, kunci: string, f: File) => up<P>(`${pp(projectId)}/gerak/${e(variasiId)}/${e(kunci)}/video`, f).then((r) => r.proyek),
 

@@ -175,6 +175,35 @@ describe('MT2 gerak (langkah 6)', () => {
     expect(p).toMatchObject({ versi: 2, status: 'siap', sumber: 'mesin' });
   });
 
+  it('batal dengan hanya_ulang: pembuatan ulang dibatalkan, pembuatan pertama potongan lain tetap jalan', async () => {
+    const { t, stat, lepaskan } = await siap({ tahan: true });
+    // v1/a1 sudah pernah jadi (versi 1)
+    const satu = { item: [{ variasi_id: 'v1', kunci: 'a1' }] };
+    const pertama = await mulai(t, satu);
+    expect(pertama.tugas).toHaveLength(1);
+    await tunggu(() => stat.panggilan === 1);
+    lepaskan();
+    await t.diam();
+    expect((await bacaPotongan(t.ws, PROYEK)).find((p) => p.variasi_id === 'v1' && p.kunci === 'a1')).toMatchObject({ versi: 1, status: 'siap' });
+    // v1/a1 diulang, sementara pembuatan pertama v2 berjalan
+    await mulai(t, satu);
+    await mulai(t, { variasi_ids: ['v2'] });
+    await tunggu(() => stat.panggilan === 3); // ulang + v2/a1 berjalan (terkirim ke mesin), v2/a2 antre
+    const r = await t.panggil<{ proyek: Mt2ProyekView; dibatalkan: number }>('POST', `${U}/gerak/batal`, { hanya_ulang: true });
+    expect(r.dibatalkan).toBe(1);
+    const sesudah = await bacaPotongan(t.ws, PROYEK);
+    expect(sesudah.find((p) => p.variasi_id === 'v1' && p.kunci === 'a1')).toMatchObject({ versi: 1, status: 'siap' });
+    for (const p of sesudah.filter((x) => x.variasi_id === 'v2')) expect(['antre', 'membuat']).toContain(p.status);
+    const tugas = t.mt2.deps.antrean.daftar({ project_id: PROYEK, jenis: 'gerak' });
+    expect(tugas.filter((x) => x.state === 'batal').map((x) => x.sasaran)).toEqual(['v1/a1']);
+    lepaskan();
+    await tunggu(() => stat.panggilan === 4);
+    lepaskan();
+    await t.diam();
+    const akhir = await bacaPotongan(t.ws, PROYEK);
+    for (const p of akhir.filter((x) => x.variasi_id === 'v2')) expect(p).toMatchObject({ status: 'siap', versi: 1 });
+  }, 60_000);
+
   it('streams the clip with Range support', async () => {
     const { t, lad } = await siap({ variasi: 1, adegan: 1 });
     await mulai(t);

@@ -440,13 +440,27 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
     {
       method: 'POST',
       path: `${b}/batal`,
-      handle: async ({ params }) => {
+      handle: async ({ req, params }) => {
         const projectId = params.project_id!;
         await wajibInti(ws, projectId);
-        const dibatalkan = deps.antrean.batalSemua({ project_id: projectId, jenis: 'gerak' });
+        // `hanya_ulang`: batalkan HANYA pembuatan ulang potongan yang sudah pernah jadi (kotak di langkah 7);
+        // pembuatan pertama dari langkah 6 tidak disentuh.
+        const hanyaUlang = (await bodyJson(req)).hanya_ulang === true;
+        let sasaranUlang: Set<string> | null = null;
+        if (hanyaUlang) {
+          const daftar = await bacaPotongan(ws, projectId);
+          sasaranUlang = new Set(daftar.filter((p) => p.versi > 0 && (p.status === 'antre' || p.status === 'membuat')).map((p) => sasaranItem(p.variasi_id, p.kunci)));
+        }
+        let dibatalkan = 0;
+        if (sasaranUlang) {
+          for (const t of deps.antrean.daftar({ project_id: projectId, jenis: 'gerak' })) {
+            if ((t.state === 'antre' || t.state === 'jalan') && sasaranUlang.has(t.sasaran) && deps.antrean.batal(t.tugas_id)) dibatalkan++;
+          }
+        } else dibatalkan = deps.antrean.batalSemua({ project_id: projectId, jenis: 'gerak' });
         const lama: { variasi_id: string; kunci: string }[] = [];
         await ubahJson<Mt2Potongan[]>(fileProyek(ws, projectId, 'potongan'), [], (daftar) => {
           for (const p of daftar) {
+            if (sasaranUlang && !sasaranUlang.has(sasaranItem(p.variasi_id, p.kunci))) continue;
             if (p.status === 'antre' || p.status === 'membuat') {
               if (p.versi > 0) lama.push({ variasi_id: p.variasi_id, kunci: p.kunci });
               kembaliSemulaKlip(p, 'batal', 'Dibatalkan');

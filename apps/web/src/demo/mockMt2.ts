@@ -848,7 +848,11 @@ export function createDemoMt2(): Mt2Api {
       }
       return { proyek: tampil(p), tugas: clone(out) };
     },
-    gerakBatal: async (id) => ({ proyek: tampil(getP(id)), dibatalkan: batalKerja((t) => t.project_id === id && t.jenis === 'gerak') }),
+    gerakBatal: async (id, hanyaUlang) => {
+      const lama = new Set(getP(id).potongan.filter((q) => q.versi > 0).map((q) => `${q.variasi_id}/${q.kunci}`));
+      const n = batalKerja((t) => t.project_id === id && t.jenis === 'gerak' && (!hanyaUlang || lama.has(t.sasaran)));
+      return { proyek: tampil(getP(id)), dibatalkan: n };
+    },
     gerakVideo: async (id, vid, kunci) => {
       const x = must(getP(id).potongan.find((q) => q.variasi_id === vid && q.kunci === kunci && q.status === 'siap'), 'Potongan belum jadi');
       return gambarSvg(`${vid.toUpperCase()} · potongan ${kunci.slice(1)}`, 'cuplikan (demo)', Math.round(hash(vid + kunci) * 360), '🎬', 270, 480 + 0 * x.versi);

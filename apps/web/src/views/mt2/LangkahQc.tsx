@@ -58,7 +58,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
         </span>
       </div>
       <DaftarTugas tugas={tugas} judul="Menilai" readOnly />
-      <DaftarTugas tugas={tugasUlangPotongan(proyek.tugas, proyek.potongan)} judul="Membuat ulang potongan" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid)).then((x) => x && ctx.setProyek(x.proyek))} />
+      <DaftarTugas tugas={tugasUlangPotongan(proyek.tugas, proyek.potongan)} judul="Membuat ulang potongan" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid, true)).then((x) => x && ctx.setProyek(x.proyek))} />
       {siap.length === 0 && sedangUlang.length === 0 && (
         <div className="notice info">
           Belum ada potongan video yang jadi. Gerakkan gambarnya dulu di langkah 6.{' '}
