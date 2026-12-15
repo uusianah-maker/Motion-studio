@@ -602,7 +602,9 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
     });
 
   // ---------------------------------------------------------------- langkah 4 / 5
-  const gambarAktif = !lama && step >= 4 && !!ovView && ovView.tahap !== 'menyiapkan';
+  // Gambar baru diminta bila tampilan itu milik job yang sedang dipantau: saat "Buat gambar" membuat job baru, tampilan job lama
+  // masih ada sesaat dan gambar job baru belum ada (permintaannya jadi 404 di konsol).
+  const gambarAktif = !lama && step >= 4 && !!ovView && ovView.tahap !== 'menyiapkan' && ovView.job_id === outfitCur?.job_id;
   const gambar = useGambarOutfit(api, outfitCur, ovView?.items ?? [], ovView?.rakit?.state === 'siap' ? ovView.rakit.job_id : '', gambarAktif);
   const rakitId = !lama && ovView?.tahap === 'siap' ? (ovView.rakit?.job_id ?? null) : null;
   useEffect(() => {
