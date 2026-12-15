@@ -98,6 +98,23 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
   // Produk yang dipakai variasi yang gambar/videonya sedang dikerjakan (sudah ditagih): tidak boleh dibuang atau diganti jenisnya.
   const variasiDikerjakan = new Set(proyek.variasi.filter((v) => proyek.tugas.some((t) => (t.state === 'antre' || t.state === 'jalan') && (t.sasaran === v.variasi_id || t.sasaran.startsWith(`${v.variasi_id}/`)))).map((v) => v.variasi_id));
   const produkSedangDibuat = (pid2: string) => proyek.variasi.some((v) => variasiDikerjakan.has(v.variasi_id) && [v.atasan_id, v.bawahan_id, v.lain_id].includes(pid2));
+  // Variasi yang sudah punya hasil jadi (gambar adegan, potongan atau video gabungan): server menolak membuang produknya atau mengganti jenisnya sampai hasilnya hilang (sama dengan penjaga di server, semua baris dihitung).
+  const variasiJadi = new Set(
+    proyek.variasi
+      .filter((v) => !variasiDikerjakan.has(v.variasi_id))
+      .filter((v) => proyek.adegan.some((a) => a.variasi_id === v.variasi_id && a.gambar.status === 'siap') || proyek.potongan.some((q) => q.variasi_id === v.variasi_id && q.status === 'siap') || proyek.hasil.some((h) => h.variasi_id === v.variasi_id && h.status === 'siap'))
+      .map((v) => v.variasi_id),
+  );
+  const produkSudahJadi = (pid2: string) => proyek.variasi.some((v) => variasiJadi.has(v.variasi_id) && [v.atasan_id, v.bawahan_id, v.lain_id].includes(pid2));
+  // Jenis baru yang membuat baris variasi berhasil itu tidak cocok lagi (atasan di tempat atasan, bawahan di tempat bawahan, terusan atau lain di tempat lain).
+  const jenisDikunci = (pid2: string, jenisBaru: Mt2JenisProduk) =>
+    proyek.variasi.some(
+      (v) =>
+        variasiJadi.has(v.variasi_id) &&
+        ((v.atasan_id === pid2 && jenisBaru !== 'atasan') || (v.bawahan_id === pid2 && jenisBaru !== 'bawahan') || (v.lain_id === pid2 && jenisBaru !== 'terusan' && jenisBaru !== 'lain')),
+    );
+  const ALASAN_DIBUAT = 'Gambar atau video variasi yang memakai produk ini sedang dibuat. Tunggu selesai atau batalkan dulu.';
+  const ALASAN_JADI = 'Produk ini sudah dipakai variasi yang gambar atau videonya sudah jadi. Dibiarkan supaya hasilnya tidak hilang.';
 
   return (
     <>
@@ -113,6 +130,7 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
           <div className="mt2Grid g3 mt2Gap" aria-label="Daftar produk">
             {proyek.produk.map((p) => {
               const dibuat = produkSedangDibuat(p.produk_id);
+              const jadi = !dibuat && produkSudahJadi(p.produk_id);
               return (
               <div key={p.produk_id} className="mt2ProdCard" data-produk={p.produk_id}>
                 <div className="mt2Tile mt2Sq">
@@ -125,16 +143,16 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
                   <span className="mt2Meta">
                     {IKON_JENIS[p.jenis]} {p.jenis_sumber === 'manual' ? 'diatur tim' : p.asal === 'katalog' ? 'dari Brand Kit' : `tebakan mesin ${Math.round(p.yakin * 100)}%`}
                   </span>
-                  <select aria-label={`Jenis ${p.nama}`} value={p.jenis} disabled={readOnly || busy || dibuat} title={dibuat ? 'Gambar atau video variasi yang memakai produk ini sedang dibuat. Tunggu selesai atau batalkan dulu.' : undefined} onChange={(e) => void pakaiProyek(() => mt2.produkAtur(pid, p.produk_id, { jenis: e.target.value as Mt2JenisProduk }))}>
+                  <select aria-label={`Jenis ${p.nama}`} value={p.jenis} disabled={readOnly || busy || dibuat || (jadi && (Object.keys(JENIS_TEKS) as Mt2JenisProduk[]).every((j) => j === p.jenis || jenisDikunci(p.produk_id, j)))} title={dibuat ? ALASAN_DIBUAT : jadi ? 'Produk ini sudah dipakai variasi yang gambar atau videonya sudah jadi. Jenisnya tidak bisa diganti ke yang membuat hasilnya hilang.' : undefined} onChange={(e) => void pakaiProyek(() => mt2.produkAtur(pid, p.produk_id, { jenis: e.target.value as Mt2JenisProduk }))}>
                     {(Object.keys(JENIS_TEKS) as Mt2JenisProduk[]).map((j) => (
-                      <option key={j} value={j}>
+                      <option key={j} value={j} disabled={j !== p.jenis && jenisDikunci(p.produk_id, j)}>
                         {JENIS_TEKS[j]}
                       </option>
                     ))}
                   </select>
                 </label>
                 {!readOnly && (
-                  <button className="btn small" aria-label={`Buang ${p.nama}`} disabled={busy || dibuat} title={dibuat ? 'Gambar atau video variasi yang memakai produk ini sedang dibuat. Tunggu selesai atau batalkan dulu.' : undefined} onClick={() => {
+                  <button className="btn small" aria-label={`Buang ${p.nama}`} disabled={busy || dibuat || jadi} title={dibuat ? ALASAN_DIBUAT : jadi ? ALASAN_JADI : undefined} onClick={() => {
                       const dipakaiVariasi = proyek.variasi.filter((v) => v.aktif && [v.atasan_id, v.bawahan_id, v.lain_id].includes(p.produk_id)).length;
                       const info = dipakaiVariasi > 0 ? ` ${dipakaiVariasi} variasi yang memakainya akan ikut dimatikan.` : '';
                       if (window.confirm(`Buang produk "${p.nama}" dari proyek ini?${info} Ini tidak bisa dibatalkan.`)) void pakaiProyek(() => mt2.produkHapus(pid, p.produk_id));

@@ -106,12 +106,12 @@ export function hitungLangkah(
           ? 'selesai'
           : 'perlu_dicek';
 
-  // 6 Gerakkan … 8 Gabung (other team's data; read only)
+  // 6 Gerakkan … 8 Gabung (other team's data; read only). 6 and 7 are only 'selesai' when every scene of every active variation has its clip (a variation added later has none yet).
   const pot = v.potongan.filter((p) => ids.has(p.variasi_id));
   // A clip made from a scene picture that was redone afterwards still moves the OLD picture: steps 6–8 are not "selesai" until it is made again.
   const klipUsang = pot.some((p) => potonganUsang(p, v.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
   out.gerak = jalan(v.tugas, 'gerak') ? 'berjalan' : !pot.length ? 'belum' : pot.some((p) => p.status === 'gagal') ? 'gagal' : pot.every((p) => p.status === 'siap') && pot.length >= adegan.length && !klipUsang ? 'selesai' : 'perlu_dicek';
-  out.qc = jalan(v.tugas, 'qc') ? 'berjalan' : !pot.some((p) => p.qc) ? 'belum' : pot.every((p) => p.keputusan === 'setuju') && !klipUsang ? 'selesai' : 'perlu_dicek';
+  out.qc = jalan(v.tugas, 'qc') ? 'berjalan' : !pot.some((p) => p.qc) ? 'belum' : pot.every((p) => p.keputusan === 'setuju') && pot.length >= adegan.length && !klipUsang ? 'selesai' : 'perlu_dicek';
   const hasil = v.hasil.filter((h) => ids.has(h.variasi_id) && h.status !== 'belum');
   const hasilBasi = hasil.some((h) => hasilUsang(h, pot, h.variasi_id, v.adegan));
   out.gabung = jalan(v.tugas, 'gabung')

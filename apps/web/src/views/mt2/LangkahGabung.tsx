@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DaftarTugas, Kaki, VideoBlob, simpanBerkas } from './pieces';
 import type { Mt2Ctx } from './konteks';
-import { detik, hasilUsang, nomorVariasi, potonganUsang, skorRataVariasi } from './helpers';
+import { detik, hambatanVariasi, hasilUsang, nomorVariasi, potonganUsang, skorRataVariasi } from './helpers';
 
 const MUSIK_TEKS = { contoh: 'musik dari video contoh', upload: 'musik unggahan sendiri', pustaka: 'musik dari pustaka brand', tanpa: 'tanpa musik' } as const;
 
@@ -28,15 +28,20 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
   const perluGabung = aktif.filter((v) => hasilDari(v.variasi_id)?.status !== 'siap' || usang(v.variasi_id));
   const siapDigabung = perluGabung.filter((v) => bisaGabung(v.variasi_id));
   const belumBisa = perluGabung.length - siapDigabung.length;
+  // Why the others cannot be joined, by the first step that is still open (5 picture, 6 clip, 7 approval).
+  const hambatan = perluGabung.filter((v) => !bisaGabung(v.variasi_id)).map((v) => hambatanVariasi(proyek.adegan, proyek.potongan, v.variasi_id).langkah);
+  const jumlahDi = (n: 5 | 6 | 7) => hambatan.filter((x) => x === n).length;
+  const alasanBelumBisa = [
+    jumlahDi(5) > 0 && `${jumlahDi(5)} gambar adegannya belum disetujui (langkah 5, lalu digerakkan di langkah 6)`,
+    jumlahDi(6) > 0 && `${jumlahDi(6)} potongannya belum digerakkan atau perlu digerakkan ulang (langkah 6)`,
+    jumlahDi(7) > 0 && `${jumlahDi(7)} potongannya belum semua disetujui (langkah 7)`,
+  ].filter((x): x is string => !!x);
   const usangIni = usang(vid);
   const klip = proyek.potongan.filter((p) => p.variasi_id === vid).sort((a, b) => Number(/\d+/.exec(a.kunci)?.[0] ?? 0) - Number(/\d+/.exec(b.kunci)?.[0] ?? 0));
   const bisaIni = bisaGabung(vid);
-  // Scenes of this variation whose clip is missing, not ready or not approved (clips made from an old scene picture are told apart below).
-  const belumSetuju = proyek.adegan.filter((a) => {
-    if (a.variasi_id !== vid) return false;
-    const p = proyek.potongan.find((x) => x.variasi_id === vid && x.kunci === a.kunci);
-    return !p || p.status !== 'siap' || p.keputusan !== 'setuju';
-  }).length;
+  // What still blocks this variation: picture not approved (5), clip not made (6, clips made from an old picture are told apart below), clip not approved (7).
+  const hb = hambatanVariasi(proyek.adegan, proyek.potongan, vid);
+  const belumSetuju = hb.setuju;
   // Clips made from a scene picture that was redone afterwards: the server refuses to join them until they are moved again (step 6).
   const klipLama = klip.filter((p) => potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
   const tugas = proyek.tugas.filter((t) => t.jenis === 'gabung');
@@ -80,7 +85,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
           )}
           {!readOnly && belumBisa > 0 && (
             <p className="mt2Meta mt2Warn">
-              {belumBisa} variasi belum bisa digabung karena potongannya belum semua disetujui di langkah 7 (atau perlu digerakkan ulang).{siapDigabung.length > 0 ? " Variasi yang lain tetap bisa digabung." : ""}
+              {belumBisa} variasi belum bisa digabung: {alasanBelumBisa.join('; ')}.{siapDigabung.length > 0 ? ' Variasi yang lain tetap bisa digabung.' : ''}
             </p>
           )}
           <DaftarTugas tugas={tugas} judul="Menggabung" readOnly />
@@ -112,6 +117,12 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                 ))}
                 {klip.length === 0 && <span className="mt2Klip antre">belum ada potongan</span>}
               </div>
+              {hb.langkah === 5 && (
+                <p className="mt2Meta mt2Warn">
+                  {hb.gambar > 0 ? `${hb.gambar} gambar adegan variasi ini belum disetujui.` : 'Variasi ini belum punya gambar adegan.'} Setujui dulu di langkah 5, gerakkan di langkah 6, lalu setujui potongannya di langkah 7.
+                </p>
+              )}
+              {hb.gerak > 0 && hb.langkah !== 5 && <p className="mt2Meta mt2Warn">{hb.gerak} potongan variasi ini belum digerakkan atau belum jadi. Gerakkan di langkah 6, lalu setujui di langkah 7.</p>}
               {belumSetuju > 0 && (
                 <p className="mt2Meta mt2Warn">{belumSetuju} potongan belum disetujui di langkah 7. Video variasi ini baru bisa digabung kalau semua potongannya sudah disetujui.</p>
               )}

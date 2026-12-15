@@ -58,6 +58,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
         </span>
       </div>
       <DaftarTugas tugas={tugas} judul="Menilai" readOnly />
+      <DaftarTugas tugas={proyek.tugas.filter((t) => t.jenis === 'gerak')} judul="Membuat ulang potongan" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid)).then((x) => x && ctx.setProyek(x.proyek))} />
       {siap.length === 0 && sedangUlang.length === 0 && (
         <div className="notice info">
           Belum ada potongan video yang jadi. Gerakkan gambarnya dulu di langkah 6.{' '}
@@ -132,7 +133,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
                 </b>
                 <span className="mt2Tag w">sedang dibuat ulang…</span>
               </div>
-              <p className="mt2Meta">{p.status === 'antre' ? 'Menunggu giliran dibuat ulang.' : 'Sedang dibuat ulang.'} Selama menunggu, potongan ini belum ikut digabung di langkah 8. Kalau pembuatan ulang dibatalkan atau gagal, potongan yang lama dan keputusanmu kembali dipakai.</p>
+              <p className="mt2Meta">{p.status === 'antre' ? 'Menunggu giliran dibuat ulang.' : 'Sedang dibuat ulang.'} Selama menunggu, potongan ini belum ikut digabung di langkah 8. Kalau pembuatan ulang dibatalkan (tombol Batalkan di atas) atau gagal, potongan yang lama dan keputusanmu kembali dipakai.</p>
             </div>
           </div>
         ))}

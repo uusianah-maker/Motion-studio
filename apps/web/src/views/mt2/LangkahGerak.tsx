@@ -18,6 +18,9 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const kunci = `${setuju}:${r.siap}:${r.membuat}:${r.antre}:${r.gagal}:${usang.length}`;
   const order = (k: string): number => Number(/\d+/.exec(k)?.[0] ?? 0);
   const adeganBaru = (p: { variasi_id: string; kunci: string }) => proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci);
+  // Gambar adegan sudah jadi tapi belum disetujui dan belum punya potongan (mis. variasi yang baru ditambah): belum bisa digerakkan.
+  const menungguGambar = proyek.adegan.filter((a) => ids.includes(a.variasi_id) && a.gambar.status === 'siap' && a.keputusan !== 'setuju' && proyek.potongan.find((p) => p.variasi_id === a.variasi_id && p.kunci === a.kunci)?.status !== 'siap');
+  const variasiMenunggu = [...new Set(menungguGambar.map((a) => a.variasi_id))];
   const belumSetuju = usang.filter((p) => adeganBaru(p)?.keputusan !== 'setuju' || adeganBaru(p)?.gambar.status !== 'siap');
   return (
     <>
@@ -27,6 +30,14 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
         <div className="notice warn" role="status">
           Gambar {usang.map((p) => `${nomorVariasi(p.variasi_id)} adegan ${p.kunci.slice(1).replace(/-/g, '+')}`).join(', ')} dibuat ulang sesudah potongannya jadi, jadi potongan itu masih menggerakkan gambar lama.{' '}
           {belumSetuju.length > 0 ? 'Setujui gambar barunya di langkah 5 dulu, lalu gerakkan lagi di sini.' : 'Gambar barunya sudah disetujui, gerakkan lagi di sini.'}
+        </div>
+      )}
+      {variasiMenunggu.length > 0 && (
+        <div className="notice warn" role="status" data-menunggu-gambar>
+          Gambar adegan {variasiMenunggu.map(nomorVariasi).join(', ')} belum disetujui, jadi belum bisa digerakkan. Setujui gambarnya dulu di langkah 5.{' '}
+          <button className="btn small" onClick={() => ctx.pindah(5)}>
+            ← Ke langkah 5
+          </button>
         </div>
       )}
       {setuju === 0 && r.total === 0 ? (
@@ -71,7 +82,15 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
           </div>
           {aktif.map((v) => {
             const klip = proyek.potongan.filter((p) => p.variasi_id === v.variasi_id).sort((a, b) => order(a.kunci) - order(b.kunci));
-            if (!klip.length) return null;
+            if (!klip.length) {
+              return variasiMenunggu.includes(v.variasi_id) ? (
+                <div key={v.variasi_id}>
+                  <div className="mt2Meta" style={{ marginTop: 8 }}>
+                    {nomorVariasi(v.variasi_id)} · belum digerakkan, gambar adegannya belum disetujui (langkah 5)
+                  </div>
+                </div>
+              ) : null;
+            }
             return (
               <div key={v.variasi_id}>
                 <div className="mt2Meta" style={{ marginTop: 8 }}>

@@ -15,6 +15,9 @@ function ctxDengan(tugas: unknown[]): Mt2Ctx {
       { variasi_id: 'v1', karakter_id: 'k1', atasan_id: 'a1', bawahan_id: 'b1', lain_id: null, lokasi_id: 'l1', aktif: true, asal: 'mesin' },
       { variasi_id: 'v2', karakter_id: 'k1', atasan_id: 'a2', bawahan_id: 'b1', lain_id: null, lokasi_id: 'l1', aktif: true, asal: 'mesin' },
     ],
+    adegan: [],
+    potongan: [],
+    hasil: [],
     tugas,
   };
   return { api: {}, mt2: {}, brandId: 'b1', readOnly: false, busy: false, jalankan: async () => undefined, projectId: 'p1', proyek, pustaka: { revision: 1, lokasi: [] }, karakter: [], pindah: () => undefined, setProyek: () => undefined } as unknown as Mt2Ctx;

@@ -238,3 +238,36 @@ export function karakterSibuk(k: { foto_asli: Gambar; muka: Record<string, Gamba
 }
 export const pustakaSibuk = (l: { gambar: Gambar }[] | undefined): boolean => !!l && l.some((x) => gambarSibuk(x.gambar));
 export const jumlahSiap = (m: Record<string, Gambar>): number => Object.values(m).filter((g) => g.status === 'siap').length;
+
+// ------------------------------------------------------------------ what still blocks a variation (step 8)
+
+export interface HambatanVariasi {
+  /** Scenes whose picture is not approved yet (step 5). */
+  gambar: number;
+  /** Scenes approved but with no ready clip yet (step 6). */
+  gerak: number;
+  /** Ready clips made from a scene picture that was redone afterwards (step 6 again). */
+  usang: number;
+  /** Ready, fresh clips the team has not approved (step 7). */
+  setuju: number;
+  /** The first step that has to be done: 5, 6 or 7 (null = nothing blocks). */
+  langkah: 5 | 6 | 7 | null;
+}
+
+/** Same order the server checks: picture approved, then clip made from that picture, then clip approved. */
+export function hambatanVariasi(adegan: Mt2GambarAdegan[], potongan: Mt2Potongan[], variasiId: string): HambatanVariasi {
+  const h = { gambar: 0, gerak: 0, usang: 0, setuju: 0 };
+  const milik = adegan.filter((a) => a.variasi_id === variasiId);
+  for (const a of milik) {
+    if (a.keputusan !== 'setuju') {
+      h.gambar++;
+      continue;
+    }
+    const p = potongan.find((x) => x.variasi_id === variasiId && x.kunci === a.kunci);
+    if (!p || p.status !== 'siap') h.gerak++;
+    else if (potonganUsang(p, a)) h.usang++;
+    else if (p.keputusan !== 'setuju') h.setuju++;
+  }
+  const langkah = milik.length === 0 || h.gambar > 0 ? 5 : h.gerak + h.usang > 0 ? 6 : h.setuju > 0 ? 7 : null;
+  return { ...h, langkah };
+}

@@ -254,17 +254,18 @@ async function pilihItem(ws: Workspace, deps: Mt2Deps, projectId: string, piliha
 async function pesanKosong(ws: Workspace, deps: Mt2Deps, projectId: string, pilihan: { variasi_ids?: string[]; item?: Mt2ItemAdegan[] }): Promise<string> {
   const [variasi, adegan, potongan] = await Promise.all([bacaVariasi(ws, projectId), bacaAdegan(ws, projectId), bacaPotongan(ws, projectId)]);
   const aktif = new Set(variasi.filter((v) => v.aktif).map((v) => v.variasi_id));
+  const diLingkup = (a: Mt2GambarAdegan) => aktif.has(a.variasi_id) && (!pilihan.variasi_ids || pilihan.variasi_ids.includes(a.variasi_id));
+  const klipDari = (a: Mt2GambarAdegan) => potongan.find((x) => x.variasi_id === a.variasi_id && x.kunci === a.kunci);
+  const belumSetuju = (a: Mt2GambarAdegan) => diLingkup(a) && a.gambar.status === 'siap' && a.keputusan !== 'setuju';
   // A clip made from an old scene picture whose NEW picture is not approved yet: the user must approve it in step 5 first.
-  const menunggu = adegan.filter((a) => {
-    if (!aktif.has(a.variasi_id) || (pilihan.variasi_ids && !pilihan.variasi_ids.includes(a.variasi_id))) return false;
-    if (a.gambar.status !== 'siap' || a.keputusan === 'setuju') return false;
-    const p = potongan.find((x) => x.variasi_id === a.variasi_id && x.kunci === a.kunci);
-    return !!p && potonganUsang(p, a);
-  });
-  const ada = adegan.filter((a) => aktif.has(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap' && (!pilihan.variasi_ids || pilihan.variasi_ids.includes(a.variasi_id)));
-  if (menunggu.length) return 'Gambar adegan yang dibuat ulang belum disetujui, jadi potongannya belum bisa digerakkan lagi. Setujui gambar barunya di langkah 5 dulu.';
+  const menungguBaru = adegan.filter((a) => belumSetuju(a) && !!klipDari(a) && potonganUsang(klipDari(a)!, a));
+  const ada = adegan.filter((a) => diLingkup(a) && a.keputusan === 'setuju' && a.gambar.status === 'siap');
+  const pesanLangkah5 = 'Ada gambar adegan yang belum disetujui, jadi belum bisa digerakkan. Setujui gambarnya di langkah 5 dulu, lalu gerakkan di sini.';
+  if (menungguBaru.length) return pesanLangkah5;
   if (!ada.length) return 'Tidak ada gambar adegan yang disetujui dan siap digerakkan';
   if (ada.some((a) => sedangJalan(deps, projectId, 'gerak', sasaranItem(a.variasi_id, a.kunci)))) return 'Potongan yang tersisa sedang dibuat. Tunggu sampai selesai.';
+  // Something is approved and already done, but another scene picture (a variation added later) still waits for approval: do not say "all done".
+  if (adegan.some((a) => belumSetuju(a) && klipDari(a)?.status !== 'siap')) return pesanLangkah5;
   return 'Semua potongan sudah selesai dibuat, tidak ada yang perlu digerakkan lagi. Untuk membuat ulang satu potongan, pakai Ulang di Cek mutu.';
 }
 
