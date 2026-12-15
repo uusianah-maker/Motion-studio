@@ -1042,7 +1042,7 @@ export async function runEngineJob(
     let child: ReturnType<Spawner>;
     try {
       child = (opts.spawnImpl ?? spawn)(cfg.command, [cfg.script, mode, jdir], { cwd: cfg.root, windowsHide: true, env: engineEnv(process.env, cfg) });
-      lowerPriority(child); // Whisper / Demucs / FFmpeg children inherit it
+      lowerPriority(child, undefined, mode === 'pola' || mode === 'outfit' ? 'idle' : 'below'); // Whisper / Demucs / FFmpeg children inherit it; baca video contoh dan Ganti Outfit (deteksi orang) paling rendah
     } catch (e) {
       log += `tidak bisa menjalankan mesin: ${String(e)}`;
       resolve(1);

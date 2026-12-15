@@ -121,7 +121,7 @@ export function AudioPilihanSelect({ value, onChange, bawaan, tanpaMusikSaja = f
         <option value="">Otomatis ({bawaan})</option>
         <option value="vo">Voice over (tanpa musik)</option>
         <option value="musik" disabled={tanpaMusikSaja}>
-          Musik (tanpa voice over){tanpaMusikSaja ? ' — tidak bisa dengan VO dari Library' : ''}
+          Musik (tanpa voice over){tanpaMusikSaja ? ' — tidak bisa dengan suara dari Pustaka' : ''}
         </option>
         <option value="keduanya">Keduanya (musik di bawah voice over)</option>
       </select>

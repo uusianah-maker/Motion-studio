@@ -16,7 +16,7 @@ function bad(msg: string): never {
 
 export function validatePolaJob(o: Record<string, unknown>): EngineJobInput {
   const extra = Object.keys(o).filter((k) => !['project_id', 'mode', 'sources', 'pola'].includes(k));
-  if (extra.length) bad(`field tidak dikenal: ${extra.join(', ')}`);
+  if (extra.length) bad('ada isian yang tidak dikenal');
   if (!isSafeId(o.project_id)) bad('project_id tidak valid');
   if (!Array.isArray(o.sources) || o.sources.length !== 1) bad('Baca video contoh butuh tepat satu video');
   const so = ((o.sources as unknown[])[0] ?? {}) as Record<string, unknown>;
@@ -26,7 +26,7 @@ export function validatePolaJob(o: Record<string, unknown>): EngineJobInput {
   const po = o.pola === undefined ? {} : o.pola;
   if (typeof po !== 'object' || po === null || Array.isArray(po)) bad('pola harus objek');
   const pk = Object.keys(po as object).filter((k) => k !== 'lembar_hz');
-  if (pk.length) bad(`pola: field tidak dikenal ${pk.join(', ')}`);
+  if (pk.length) bad('pola: ada isian yang tidak dikenal');
   const hz = (po as Record<string, unknown>).lembar_hz ?? 4;
   if (hz !== 2 && hz !== 4) bad('pola.lembar_hz harus 2 atau 4');
   return {

@@ -386,6 +386,50 @@ describe('PK-2 periksa ulang, antrean, pulih, gambar, peran', () => {
     await t.pola.idle();
   });
 
+  it('ronde 2: dua periksa-ai persis bersamaan hanya menghasilkan satu panggilan AI berbayar; /pilih saat memeriksa tidak menampilkan pesan gagal', async () => {
+    const t = await setup();
+    t.fake.state.planJson = aiSama();
+    const job = await t.mulai();
+    await t.tunggu(job, ['selesai']);
+    const sebelum = t.fake.count('anthropic.messages');
+    t.fake.queue('anthropic.messages', { ...anthropicReply(JSON.stringify(aiSama())), delayMs: 400 });
+    const [a, b] = await Promise.all([t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {}), t.call('POST', `/api/projects/b/pola/${job}/periksa-ai`, {})]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    // selama memeriksa, /pilih menampilkan "AI sedang memeriksa" (bukan "Periksa ulang AI gagal")
+    let p = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { expected_revisi: (await t.lihat(job)).json.pola.revisi });
+    for (let i = 0; i < 5 && p.status === 409; i++) p = await t.call('POST', `/api/projects/b/pola/${job}/pilih`, { expected_revisi: (await t.lihat(job)).json.pola.revisi }); // revisi ikut naik saat AI mulai memeriksa
+    expect(p.status, JSON.stringify(p.json)).toBe(200);
+    expect(p.json.pola.ai).toMatchObject({ status: 'memeriksa', pesan: 'AI sedang memeriksa' });
+    await t.pola.idle();
+    expect(t.fake.count('anthropic.messages') - sebelum).toBe(1);
+    expect((await t.lihat(job)).json.pola.ai.percobaan).toBe(2);
+  });
+
+  it('ronde 2: koneksi gagal tanpa biaya (kunci ditolak) tidak menghabiskan jatah periksa', async () => {
+    const t = await setup();
+    t.fake.queue('anthropic.messages', { status: 401, body: { error: { type: 'authentication_error' } } });
+    const job = await t.mulai();
+    const v = await t.tunggu(job, ['gagal']);
+    expect(v.ai.biaya_usd).toBe(0);
+    expect(v.ai.percobaan).toBe(0);
+    expect(v.ai.sisa_periksa).toBe(3);
+    expect(v.ai.sisa_ulang).toBe(2);
+  });
+
+  it('ronde 2: rute umum /engine/jobs menolak mode outfit dan pola (angka pola, kunci AI dan biaya hanya lewat rute khusus)', async () => {
+    const t = await setup();
+    const dir = path.dirname(engineJobDir(t.ws, 'b', 'AYS-20261215-001'));
+    const jumlah = async () => (await fsp.readdir(dir).catch(() => [] as string[])).length;
+    const sebelum = await jumlah();
+    const palsu = { schema: 'beatspot-pola/1', asal: 'video_contoh', bpm: 120, ketukan_mulai: 0, adegan: [{ id: 'a1', jalan_ketukan: 1, diam_ketukan: 1 }] };
+    const outfit = await t.call('POST', '/api/projects/b/engine/jobs', { mode: 'outfit', sources: t.sources, outfit: { sound: '$sumber:contoh', model_sendiri: true, pola_data: palsu, adegan: [{ id: 'a1', footage: 'contoh' }] } });
+    expect(outfit.status).toBe(400);
+    expect(outfit.json.error.message).toMatch(/Ganti Outfit atau Beat Spot/);
+    const baca = await t.call('POST', '/api/projects/b/engine/jobs', { mode: 'pola', sources: t.sources });
+    expect(baca.status).toBe(400);
+    expect(await jumlah()).toBe(sebelum); // tidak ada folder job yang dibuat
+  });
+
   it('status "memeriksa" yang menggantung (server mati di tengah jalan) dianggap gagal "terputus, periksa ulang"', async () => {
     const t = await setup({ koneksi: false });
     const job = await t.mulai();

@@ -199,7 +199,7 @@ export async function readPolaView(ws: Workspace, projectId: string, jobId: stri
     sisa_periksa: app.ai.status === 'memeriksa' ? 0 : sisa,
     sisa_ulang: app.ai.status === 'memeriksa' ? 0 : sisaUlang,
     pesan:
-      app.ai.status === 'selesai' ? lihat : app.ai.status === 'menunggu' ? null : app.ai_jawaban ? `Periksa ulang AI gagal${app.ai.alasan ? `: ${app.ai.alasan}` : ''}; memakai jawaban AI sebelumnya` : `AI tidak memeriksa${app.ai.alasan ? `: ${app.ai.alasan}` : ''}`,
+      app.ai.status === 'memeriksa' ? 'AI sedang memeriksa' : app.ai.status === 'selesai' ? lihat : app.ai.status === 'menunggu' ? null : app.ai_jawaban ? `Periksa ulang AI gagal${app.ai.alasan ? `: ${app.ai.alasan}` : ''}; memakai jawaban AI sebelumnya` : `AI tidak memeriksa${app.ai.alasan ? `: ${app.ai.alasan}` : ''}`,
   };
   const tim = { pilihan: { ...app.pilihan }, geser: { ...app.geser }, hapus: [...app.hapus], tambah: app.tambah };
   if (!baca) return { job: { ...status, alasan: status.alasan ? scrubPaths(status.alasan) : null }, baca: null, ai, gabungan: null, adegan: [], pola_akhir: null, sah: false, masalah: [], peringatan: [], revisi: app.revisi, tim };

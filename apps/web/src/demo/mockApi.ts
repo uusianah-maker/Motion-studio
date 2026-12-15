@@ -141,7 +141,7 @@ const demoBrand = (brand_id: string, name: string, kode: string, colors: string[
   guard: { prices: [], banned, banned_level: 'block' },
 });
 const brandStore = new Map<string, BrandKit>([
-  ['b-demo', { ...demoBrand('b-demo', 'Toko Demo', 'TD', ['#7a1f5c', '#f4d35e'], ['paling murah']), logo: { ref: { media_id: 'm_demo_logo', version_id: 'v_demo_logo' }, corner: 'tr' as const, size: 18, opacity: 1, show: 'sepanjang' as const }, outro: { ref: { media_id: 'm_demo_outro', version_id: 'v_demo_outro' }, detik: 2 } }],
+  ['b-demo', { ...demoBrand('b-demo', 'Aysilla Factory', 'AYS', ['#7a1f5c', '#f4d35e'], ['paling murah']), logo: { ref: { media_id: 'm_demo_logo', version_id: 'v_demo_logo' }, corner: 'tr' as const, size: 18, opacity: 1, show: 'sepanjang' as const }, outro: { ref: { media_id: 'm_demo_outro', version_id: 'v_demo_outro' }, detik: 2 } }],
   ['b-lucy', demoBrand('b-lucy', 'Lucy Pants', 'LCY', ['#1b998b'], [])],
 ]);
 let defaultBrand = 'b-demo';

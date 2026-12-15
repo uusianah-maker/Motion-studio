@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOST, createApp } from '../src/app.js';
-import { StorageService, createProject, engineJobDir, initWorkspace, openWorkspace } from '../src/core.js';
+import { StorageService, createProject, engineJobDir, initWorkspace, loadRegistry, openWorkspace } from '../src/core.js';
 import { polaRoutes } from '../src/pola.js';
 import type { Role } from '../src/roles.js';
 import { apiRoutes } from '../src/routes.js';
@@ -207,6 +207,29 @@ describe('PK-3 /api/beatspot-pola', () => {
     expect(await h({ brand_id: brand, id: 'p-a', ubah: { hapus: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'] } })).toBe(422);
     expect(await h({ brand_id: brand, id: 'lama-444' })).toBe(422);
     expect(await h({ brand_id: brand, id: 'p-a' })).toBe(200);
+  });
+
+  it('ronde 2: video contoh milik brand lain ditolak 422 (simpan dan pratinjau); permintaan yang ditolak tidak meninggalkan salinan media', async () => {
+    const t = await mulai();
+    const { brand, job } = await siapBahan(t);
+    const lain = (await new StorageService(t.ws).createBrand({ kit: { name: 'ALN Store', kode: 'ALN' }, actor: 'user' })).result.brand_id as string;
+    const dj = { project_id: 'b', job_id: job };
+    const bersama = async () => Object.values((await loadRegistry(t.ws)).media).filter((m) => m.scope.kind === 'shared').length;
+    const awal = await bersama();
+    const salah = await t.call('POST', `/api/beatspot-pola/${lain}`, { dari_job: dj, nama: 'Curian', expected_revision: 0 });
+    expect(salah.status, salah.raw).toBe(422);
+    expect(salah.json.error.message).toMatch(/milik brand lain/);
+    expect((await t.call('GET', `/api/beatspot-pola/${lain}`)).json.daftar).toHaveLength(1); // hanya pola bawaan
+    // pratinjau dengan brand tujuan: brand lain ditolak, brand sendiri jalan
+    expect((await t.call('POST', '/api/beatspot-pola-hitung', { dari_job: dj, brand_id: lain })).status).toBe(422);
+    expect((await t.call('POST', '/api/beatspot-pola-hitung', { dari_job: dj, brand_id: brand })).status).toBe(200);
+    // ditolak karena nama kosong / revisi salah: jumlah media bersama tetap
+    expect((await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: '', expected_revision: 0 })).status).toBe(422);
+    expect((await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Ok', expected_revision: 7 })).status).toBe(409);
+    expect(await bersama()).toBe(awal);
+    // yang benar menambah (sound + sampul)
+    expect((await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Ok', expected_revision: 0 })).status).toBe(200);
+    expect(await bersama()).toBeGreaterThan(awal);
   });
 
   it('job yang bukan pembacaan video contoh atau belum selesai ditolak', async () => {

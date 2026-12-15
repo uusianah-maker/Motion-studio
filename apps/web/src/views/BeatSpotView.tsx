@@ -26,6 +26,31 @@ export { driveLinks, sourceIds };
  *  - "Ganti baju ikut video contoh" (bawaan): 5 langkah, baju diganti AI tepat di ketukan seperti video contoh.
  *  - "Potong di ketukan (tanpa AI)": Beat Spot tahap 1 yang lama (§16), isinya tidak berubah.
  */
+/** Pilih berkas dengan tombol berbahasa Indonesia (tombol bawaan browser berbahasa Inggris dan tidak bisa diganti). */
+function PilihBerkas({ ariaLabel, accept, multiple, disabled, terpilih, onPilih }: { ariaLabel: string; accept: string; multiple?: boolean; disabled?: boolean; terpilih: string; onPilih: (files: File[]) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <span className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <input
+        ref={ref}
+        aria-label={ariaLabel}
+        type="file"
+        accept={accept}
+        multiple={!!multiple}
+        disabled={!!disabled}
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          onPilih([...(e.target.files ?? [])]);
+        }}
+      />
+      <button type="button" className="btn small" disabled={!!disabled} onClick={() => ref.current?.click()}>
+        Pilih file
+      </button>
+      <span className="small muted">{terpilih || 'belum ada file dipilih'}</span>
+    </span>
+  );
+}
+
 export function BeatSpotView({ api, role = 'owner', projects, active = true, onOpenProject, onProjectsChanged, onBukaKatalog, onBukaBrand }: { api: Api; role?: Role; projects: ProjectSummary[]; active?: boolean; onOpenProject: (id: string) => void; onProjectsChanged?: () => void; onBukaKatalog?: () => void; onBukaBrand?: () => void }) {
   const [tab, setTab] = useSessionState<'ai' | 'biasa'>('beatspot.tab', 'ai');
   return (
@@ -33,7 +58,7 @@ export function BeatSpotView({ api, role = 'owner', projects, active = true, onO
       <header className="top">
         <h1>Beat Spot</h1>
         <div className="spacer" />
-        <span className="muted small hideNarrow">Ganti baju pakai produk katalog, tepat di ketukan seperti video contoh</span>
+        <span className="muted small hideNarrow">{tab === 'ai' ? 'Ganti baju pakai produk katalog, tepat di ketukan seperti video contoh' : 'Potong footage tepat di ketukan sound, tanpa AI dan tanpa ganti baju'}</span>
       </header>
       <div className="bpTabs" role="tablist" aria-label="Cara memakai Beat Spot">
         <button role="tab" className={`bpTab${tab === 'ai' ? ' on' : ''}`} aria-selected={tab === 'ai'} onClick={() => setTab('ai')}>
@@ -339,13 +364,13 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
                 <label>
                   Footage orang (bisa banyak video)
-                  <input
-                    aria-label="Footage orang"
-                    type="file"
+                  <PilihBerkas
+                    ariaLabel="Footage orang"
                     accept="video/*"
                     multiple
-                    onChange={(e) => {
-                      setFootage([...(e.target.files ?? [])].filter((f) => !AUDIO.test(f.name)).slice(0, MAKS_FOOTAGE));
+                    terpilih={footage.length ? `${footage.length} file dipilih` : ''}
+                    onPilih={(files) => {
+                      setFootage(files.filter((f) => !AUDIO.test(f.name)).slice(0, MAKS_FOOTAGE));
                       setOrang((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith('d:'))));
                     }}
                   />
@@ -415,7 +440,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
                 <label>
                   Sound tim (opsional, video atau audio)
-                  <input aria-label="Sound tim" type="file" accept="audio/*,video/*" disabled={!!linkSound} onChange={(e) => setSound(e.target.files?.[0] ?? null)} />
+                  <PilihBerkas ariaLabel="Sound tim" accept="audio/*,video/*" disabled={!!linkSound} terpilih={sound ? sound.name : ''} onPilih={(files) => setSound(files[0] ?? null)} />
                 </label>
                 <label>
                   atau link Google Drive
@@ -431,7 +456,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
               )}
               {!adaSound && (
                 <label>
-                  BPM (tanpa sound; kosong = 120)
+                  Ketukan per menit (tanpa sound; kosong = 120)
                   <input aria-label="BPM" type="number" min={60} max={200} value={bpm} onChange={(e) => setBpm(e.target.value)} />
                 </label>
               )}
@@ -445,7 +470,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
                 </select>
               </label>
               <label>
-                Durasi (dtk, termasuk end card)
+                Durasi (dtk, termasuk video penutup)
                 <span className="row" style={{ gap: 6 }}>
                   <input aria-label="Durasi minimal" type="number" min={5} max={60} value={durMin} onChange={(e) => setDurMin(Number(e.target.value))} style={{ width: 70 }} />
                   –
@@ -453,7 +478,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
                 </span>
               </label>
               <label>
-                Preset (opsional)
+                Pengaturan tersimpan (opsional)
                 <select
                   aria-label="Preset"
                   value={preset}
@@ -467,7 +492,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
                     }
                   }}
                 >
-                  <option value="">— tanpa preset —</option>
+                  <option value="">— tanpa pengaturan tersimpan —</option>
                   {(brand?.presets ?? []).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.nama}
@@ -478,7 +503,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
               <AudioPilihanSelect value={audio} onChange={setAudio} bawaan="sound tim kalau ada" tanpaMusikSaja={!!vo} />
               <SuaraPilihan api={api} kit={brand} value={vo} onChange={setVo} audio={audio} setAudio={setAudio} />
               <label className="inspFull">
-                Tagline end card (kosong = dari Brand Kit)
+                Kalimat penutup (kosong = dari Brand Kit)
                 <input aria-label="Tagline" value={tagline} maxLength={120} onChange={(e) => setTagline(e.target.value)} />
               </label>
             </div>
@@ -492,7 +517,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
             </div>
           </section>
         )}
-        {readOnly && <div className="notice info">Peran Reviewer: bisa melihat hasil Beat Spot. Menjalankan, memilih shot dan menerapkan ke timeline dilakukan Editor / Owner.</div>}
+        {readOnly && <div className="notice info">Peran Reviewer: bisa melihat hasil Beat Spot. Menjalankan, memilih potongan dan memasukkan ke Edit dilakukan Editor / Owner.</div>}
 
         {job && current && (
           <section className="card" aria-label="Proses mesin">
@@ -507,8 +532,8 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
             <div className="statGrid">
               <div className="stat">
                 <small>Tempo</small>
-                <b>{Math.round(lap.bpm)} BPM</b>
-                <span className="muted small">{lap.sumber_ketukan === 'sound' ? 'dari sound tim' : 'pola BPM (tanpa sound)'}</span>
+                <b>{Math.round(lap.bpm)} ketukan per menit</b>
+                <span className="muted small">{lap.sumber_ketukan === 'sound' ? 'dari sound tim' : 'tempo bawaan (tanpa sound)'}</span>
               </div>
               <div className="stat">
                 <small>Potong tiap</small>
@@ -517,7 +542,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
               <div className="stat">
                 <small>Durasi</small>
                 <b>{sec(lap.durasi)} dtk</b>
-                {lap.end_card_dtk > 0 && <span className="muted small">end card {sec(lap.end_card_dtk)} dtk</span>}
+                {lap.end_card_dtk > 0 && <span className="muted small">video penutup {sec(lap.end_card_dtk)} dtk</span>}
               </div>
               <div className="stat">
                 <small>Potongan</small>
@@ -617,7 +642,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
         {applied && (
           <section className="card" aria-label="Draf diterapkan">
             <h2>4 · Draf sudah di timeline</h2>
-            <p className="small">Satu langkah undo. Geser potongan, render dan QC di Edit.</p>
+            <p className="small">Bisa dibatalkan 1 langkah. Geser potongan, buat video, dan periksa di Edit.</p>
             <button className="btn primary" onClick={() => onOpenProject(applied)}>
               Buka di Edit →
             </button>

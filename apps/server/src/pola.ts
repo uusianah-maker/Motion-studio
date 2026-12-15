@@ -9,6 +9,7 @@ import {
   type Workspace,
   audit,
   bacaPolaTersimpan,
+  cekSimpanPola,
   daftarPola,
   hapusPolaTersimpan,
   isJobId,
@@ -24,6 +25,8 @@ import {
   updatePolaApp,
   validateEngineJob,
   polaDariJob,
+  samaBrand,
+  sampulDariJob,
   polaDetik,
   polaKeTanda,
   polaKetukan,
@@ -56,19 +59,19 @@ import { sendBytes } from './stream.js';
 const bad = (msg: string) => new ApiError(400, 'BAD_REQUEST', msg);
 
 function revisi(x: unknown): number {
-  if (typeof x !== 'number' || !Number.isSafeInteger(x) || x < 0) throw bad('expected_revision harus bilangan bulat');
+  if (typeof x !== 'number' || !Number.isSafeInteger(x) || x < 0) throw bad('Nomor revisi tidak sah: muat ulang halaman');
   return x;
 }
 function dariJob(x: unknown): { project_id: string; job_id: string } {
   const o = (x ?? {}) as Record<string, unknown>;
-  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw bad('dari_job harus {project_id, job_id}');
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw bad('Video contoh tidak dikenal: muat ulang halaman');
   const extra = Object.keys(o).filter((k) => k !== 'project_id' && k !== 'job_id');
-  if (extra.length || typeof o.project_id !== 'string' || typeof o.job_id !== 'string') throw bad('dari_job harus {project_id, job_id}');
+  if (extra.length || typeof o.project_id !== 'string' || typeof o.job_id !== 'string') throw bad('Video contoh tidak dikenal: muat ulang halaman');
   return { project_id: o.project_id, job_id: o.job_id };
 }
 function pecah(x: unknown): string[] {
   if (x === undefined) return [];
-  if (!Array.isArray(x) || x.length > 15 || x.some((s) => typeof s !== 'string' || !/^s\d{1,2}$/.test(s))) throw bad('pecah harus daftar id potongan semu (s1, s2, …)');
+  if (!Array.isArray(x) || x.length > 15 || x.some((s) => typeof s !== 'string' || !/^s\d{1,2}$/.test(s))) throw bad('Potongan ragu yang dipilih tidak sah: muat ulang halaman');
   return x as string[];
 }
 const ringkasan = (p: Parameters<typeof polaTampil>[0], peringatan: string[]) => ({ pola: p, adegan: polaTampil(p), tanda: polaKeTanda(p), ketukan: polaKetukan(p), detik: polaDetik(p), peringatan });
@@ -116,6 +119,8 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
   const now = deps.now ?? Date.now;
   /** Pemeriksaan yang sedang jalan di server ini (job -> janji); sisanya yang tertulis 'memeriksa' di berkas = terputus. */
   const aktif = new Map<string, Promise<void>>();
+  /** Permintaan periksa-ai yang sedang mengecek syarat (sebelum masuk `aktif`): menutup celah klik ganda. */
+  const memulai = new Set<string>();
   let antre: Promise<void> = Promise.resolve();
   const kunci = (p: string, j: string) => `${p}/${j}`;
 
@@ -157,6 +162,11 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
       if (!ai) return await mati('belum ada AI pemeriksa di server ini');
       const { baca } = await readPolaBaca(ws, p, j);
       if (!baca) return;
+      // Cek ulang saat gilirannya tiba di antrean: dua permintaan yang berdekatan (klik ganda, dua anggota tim,
+      // pemeriksaan otomatis + tombol) tidak boleh menjadi dua panggilan AI berbayar.
+      const cur = await readPolaApp(ws, p, j);
+      if (!opts.ulang && cur.ai.status !== 'menunggu') return;
+      if (opts.ulang && cur.ai.percobaan >= 1 + POLA_AI_ULANG_MAKS) return;
       const why = ai.unavailable();
       if (why) return await mati(why);
       await updatePolaApp(ws, p, j, (s) => {
@@ -177,7 +187,7 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         await updatePolaApp(ws, p, j, (s) => {
           // Biaya panggilan yang gagal tapi mungkin tertagih (500 / timeout) sudah masuk buku biaya: jumlahkan juga di sini.
           if (spent > 0) s.ai.biaya_usd = Math.round((s.ai.biaya_usd + spent) * 1e6) / 1e6;
-          if (kode === 'BUDGET_EXCEEDED' && spent === 0) s.ai.percobaan = Math.max(0, s.ai.percobaan - 1); // tidak ada yang dikirim
+          if (spent === 0) s.ai.percobaan = Math.max(0, s.ai.percobaan - 1); // tidak ada biaya (kunci ditolak, koneksi gagal, batas biaya): jatah tidak berkurang
           s.ai.status = 'gagal';
           s.ai.alasan = scrubPaths(teks).slice(0, 300);
           s.ai.selesai_at = now();
@@ -200,6 +210,7 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         } else {
           s.ai.status = 'gagal';
           s.ai.alasan = scrubPaths(hasil.alasan).slice(0, 300);
+          if (hasil.cost_usd === 0) s.ai.percobaan = Math.max(0, s.ai.percobaan - 1); // gagal tanpa biaya: jatah dikembalikan
         }
       }, baca.durasi);
       await audit(ws, { op: 'pola.periksa_ai', actor: 'ai', outcome: hasil.ok ? 'ok' : 'failed', project_id: p, job_id: j, cost_usd: hasil.cost_usd, ulang: opts.ulang }).catch(() => undefined);
@@ -212,6 +223,8 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
   /** Masuk antrean server: satu pemeriksaan pada satu waktu. */
   const jalankan = (p: string, j: string, opts: { ulang: boolean }): Promise<void> => {
     const k = kunci(p, j);
+    const ada = aktif.get(k);
+    if (ada) return ada; // sudah antre / jalan untuk job ini: jangan dobel
     const run = antre.then(() => periksa(p, j, opts));
     antre = run.catch(() => undefined);
     const tracked = run.finally(() => aktif.delete(k));
@@ -229,11 +242,11 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
   };
 
   /** Tampilan; pemeriksaan yang sudah antre / jalan di server ini terlihat 'memeriksa' walau berkas belum ditulis. */
-  const lihat = async (p: string, j: string): Promise<PolaView> => {
-    const v = await readPolaView(ws, p, j);
+  const tandai = (p: string, j: string, v: PolaView): PolaView => {
     if (aktif.has(kunci(p, j)) && v.ai.status !== 'memeriksa') return { ...v, ai: { ...v.ai, status: 'memeriksa', alasan: null, sisa_periksa: 0, sisa_ulang: 0, pesan: 'AI sedang memeriksa' } };
     return v;
   };
+  const lihat = async (p: string, j: string): Promise<PolaView> => tandai(p, j, await readPolaView(ws, p, j));
   const user = (actor: string) => {
     if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin atau AI');
   };
@@ -244,10 +257,10 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
       path: '/api/projects/:project_id/pola',
       handle: async ({ req, params, actor }) => {
         user(actor);
-        if (!deps.engine?.tersedia) throw new ApiError(409, 'ENGINE_MISSING', 'Mesin belum dipasang di server ini (set MOTION_ENGINE_ROOT ke folder repo mesin)');
+        if (!deps.engine?.tersedia) throw new ApiError(409, 'ENGINE_MISSING', 'Mesin belum terpasang di komputer server ini, hubungi owner');
         const body = await readJsonBody(req);
         onlyKeys(body, ['sources', 'ai', 'lembar_hz']);
-        if (body.ai !== undefined && typeof body.ai !== 'boolean') throw bad('ai harus true atau false');
+        if (body.ai !== undefined && typeof body.ai !== 'boolean') throw bad('Pilihan AI tidak sah: muat ulang halaman');
         const input0 = validateEngineJob({ mode: 'pola', project_id: params.project_id, sources: body.sources, pola: body.lembar_hz === undefined ? {} : { lembar_hz: body.lembar_hz } });
         // Video panjang: 4 gambar per detik berarti lebih dari 7 lembar kontak dan AI tidak melihat bagian akhir.
         // Bila tim tidak memilih sendiri, pakai 2 gambar per detik supaya semuanya muat sampai 60 dtk.
@@ -297,9 +310,9 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         const rev = revisi(body.expected_revisi);
         const pilihan = body.pilihan === undefined ? undefined : pilihanMap(body.pilihan);
         const geser = body.geser === undefined ? undefined : geserMap(body.geser);
-        if (body.hapus !== undefined && (!Array.isArray(body.hapus) || body.hapus.length > 15 || body.hapus.some((h) => typeof h !== 'string' || !/^a\d{1,2}$/.test(h)))) throw bad('hapus harus daftar id adegan (a1, a2, …)');
-        if (body.tambah !== undefined && (typeof body.tambah !== 'number' || !Number.isSafeInteger(body.tambah) || body.tambah < 0 || body.tambah > 5)) throw bad('tambah harus bilangan bulat 0–5');
-        return { pola: await pilihPola(ws, params.project_id!, j, { ...(pilihan ? { pilihan } : {}), ...(geser ? { geser } : {}), ...(body.hapus ? { hapus: body.hapus as string[] } : {}), ...(body.tambah !== undefined ? { tambah: body.tambah as number } : {}), expected_revisi: rev }) };
+        if (body.hapus !== undefined && (!Array.isArray(body.hapus) || body.hapus.length > 15 || body.hapus.some((h) => typeof h !== 'string' || !/^a\d{1,2}$/.test(h)))) throw bad('Adegan yang dihapus tidak sah: muat ulang halaman');
+        if (body.tambah !== undefined && (typeof body.tambah !== 'number' || !Number.isSafeInteger(body.tambah) || body.tambah < 0 || body.tambah > 5)) throw bad('Jumlah adegan tambahan harus 0–5');
+        return { pola: tandai(params.project_id!, j, await pilihPola(ws, params.project_id!, j, { ...(pilihan ? { pilihan } : {}), ...(geser ? { geser } : {}), ...(body.hapus ? { hapus: body.hapus as string[] } : {}), ...(body.tambah !== undefined ? { tambah: body.tambah as number } : {}), expected_revisi: rev })) };
       },
     },
     {
@@ -311,16 +324,23 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         onlyKeys(body, []);
         const p = params.project_id!;
         const j = jobParam(params.job_id);
-        const { baca } = await readPolaBaca(ws, p, j);
-        if (!baca) throw new ApiError(409, 'NOT_READY', 'Pembacaan video contoh belum selesai');
-        await pulihkanGantung(p, j);
-        const a = await readPolaApp(ws, p, j);
-        if (a.ai.status === 'memeriksa' || aktif.has(kunci(p, j))) throw new ApiError(409, 'BUSY', 'AI sedang memeriksa video ini');
-        if (a.ai.percobaan >= 1 + POLA_AI_ULANG_MAKS) throw new ApiError(409, 'BUSY', `Periksa ulang dengan AI paling banyak ${POLA_AI_ULANG_MAKS} kali (biaya)`);
-        const why = deps.ai ? deps.ai.unavailable() : 'belum ada AI pemeriksa di server ini';
-        if (why) throw new ApiError(503, 'AI_UNAVAILABLE', why);
-        // Pemeriksaan jalan di latar; tampilan menunjukkan status 'memeriksa' lalu hasilnya.
-        void jalankan(p, j, { ulang: true }).catch((e: unknown) => deps.onError?.(e));
+        // Penanda "sedang diperiksa" dipasang SEBELUM await pertama: klik ganda / dua anggota tim tidak bisa sama-sama lolos.
+        if (memulai.has(kunci(p, j)) || aktif.has(kunci(p, j))) throw new ApiError(409, 'BUSY', 'AI sedang memeriksa video ini');
+        memulai.add(kunci(p, j));
+        try {
+          const { baca } = await readPolaBaca(ws, p, j);
+          if (!baca) throw new ApiError(409, 'NOT_READY', 'Pembacaan video contoh belum selesai');
+          await pulihkanGantung(p, j);
+          const a = await readPolaApp(ws, p, j);
+          if (a.ai.status === 'memeriksa' || aktif.has(kunci(p, j))) throw new ApiError(409, 'BUSY', 'AI sedang memeriksa video ini');
+          if (a.ai.percobaan >= 1 + POLA_AI_ULANG_MAKS) throw new ApiError(409, 'BUSY', `Periksa ulang dengan AI paling banyak ${POLA_AI_ULANG_MAKS} kali (biaya)`);
+          const why = deps.ai ? deps.ai.unavailable() : 'belum ada AI pemeriksa di server ini';
+          if (why) throw new ApiError(503, 'AI_UNAVAILABLE', why);
+          // Pemeriksaan jalan di latar; tampilan menunjukkan status 'memeriksa' lalu hasilnya.
+          void jalankan(p, j, { ulang: true }).catch((e: unknown) => deps.onError?.(e));
+        } finally {
+          memulai.delete(kunci(p, j));
+        }
         return { pola: await lihat(p, j) };
       },
     },
@@ -329,28 +349,28 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
   return { routes, onSettled, idle: async () => void (await Promise.all([...aktif.values()])) };
 }
 
-function pihak(x: unknown, what: string): 'sistem' | 'ai' {
+function pihak(x: unknown): 'sistem' | 'ai' {
   if (x === 'sistem' || x === 'ai') return x;
-  throw bad(`${what} harus sistem atau ai`);
+  throw bad('Pilihan tidak sah: muat ulang halaman');
 }
 function pilihanMap(x: unknown): Record<string, 'sistem' | 'ai'> {
-  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw bad('pilihan harus objek {id: sistem | ai}');
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw bad('Pilihan tidak sah: muat ulang halaman');
   const e = Object.entries(x);
-  if (e.length > 100) throw bad('pilihan terlalu banyak');
+  if (e.length > 100) throw bad('Pilihan terlalu banyak');
   return Object.fromEntries(
     e.map(([k, v]) => {
-      if (!/^(?:[gfs]\d{1,2}|ai-(?:ganti_baju|ganti_footage)-\d{1,2})$/.test(k)) throw bad(`pilihan: id ${k.slice(0, 30)} tidak dikenal`);
-      return [k, pihak(v, `pilihan.${k}`)];
+      if (!/^(?:[gfs]\d{1,2}|ai-(?:ganti_baju|ganti_footage)-\d{1,2})$/.test(k)) throw bad('Pilihan tidak dikenal: muat ulang halaman');
+      return [k, pihak(v)];
     }),
   );
 }
 function geserMap(x: unknown): Record<string, -1 | 0 | 1> {
-  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw bad('geser harus objek {id: -1 | 0 | 1}');
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw bad('Geseran tidak sah: muat ulang halaman');
   const e = Object.entries(x);
-  if (e.length > 64) throw bad('geser terlalu banyak');
+  if (e.length > 64) throw bad('Geseran terlalu banyak');
   return Object.fromEntries(
     e.map(([k, v]) => {
-      if (!/^[gf]\d{1,2}$/.test(k) || (v !== -1 && v !== 0 && v !== 1)) throw bad('geser harus {g1: -1 | 0 | 1, …}');
+      if (!/^[gf]\d{1,2}$/.test(k) || (v !== -1 && v !== 0 && v !== 1)) throw bad('Geseran tidak sah: muat ulang halaman');
       return [k, v as -1 | 0 | 1];
     }),
   );
@@ -374,12 +394,15 @@ function tersimpanRoutes(ws: Workspace): Route[] {
         const body = await readJsonBody(req);
         onlyKeys(body, ['dari_job', 'nama', 'catatan', 'pecah', 'ubah', 'pakai_pilihan', 'expected_revision']);
         const dj = dariJob(body.dari_job);
-        if (body.pakai_pilihan !== undefined && typeof body.pakai_pilihan !== 'boolean') throw bad('pakai_pilihan harus true atau false');
-        if (body.pakai_pilihan === true && body.pecah !== undefined) throw bad('pakai_pilihan tidak bisa digabung dengan pecah (pilihan tim sudah memuat pecah)');
+        if (body.pakai_pilihan !== undefined && typeof body.pakai_pilihan !== 'boolean') throw bad('Pilihan tim tidak sah: muat ulang halaman');
+        if (body.pakai_pilihan === true && body.pecah !== undefined) throw bad('Pilihan tim tidak bisa digabung dengan potongan ragu yang dipecah (sudah termuat di pilihan tim)');
         const rev = revisi(body.expected_revision);
         const ubah: PolaUbah = validateUbah(body.ubah);
+        // Cek murah dulu (nama, batas 30, revisi) SEBELUM menyalin apa pun ke media bersama.
+        await cekSimpanPola(ws, params.brand_id!, body.nama, rev);
         // Angka pola dibaca server dari hasil mesin; browser hanya memilih (pecah / ubah).
-        const dasar = await polaDariJob(ws, dj.project_id, dj.job_id, { pecah: pecah(body.pecah), denganSampul: true });
+        const dasar = await polaDariJob(ws, dj.project_id, dj.job_id, { pecah: pecah(body.pecah) });
+        samaBrand(dasar, params.brand_id!);
         // `pakai_pilihan`: simpan pola AKHIR yang dilihat tim (pilihan sistem / AI, geser, hapus, tambah), bukan hasil sistem mentah.
         if (body.pakai_pilihan === true) {
           const v = await readPolaView(ws, dj.project_id, dj.job_id);
@@ -387,7 +410,8 @@ function tersimpanRoutes(ws: Workspace): Route[] {
           dasar.pola = v.pola_akhir;
         }
         const hasil = terapkanUbah(dasar.pola, ubah, { durasi_sound: dasar.durasi });
-        const s = await simpanPola(ws, params.brand_id!, { nama: body.nama, catatan: body.catatan, pola: hasil.pola, sound: dasar.sound, sampul: dasar.sampul, dari_job: dj }, rev);
+        const sampul = await sampulDariJob(ws, dj.project_id, dj.job_id);
+        const s = await simpanPola(ws, params.brand_id!, { nama: body.nama, catatan: body.catatan, pola: hasil.pola, sound: dasar.sound, sampul, dari_job: dj }, rev);
         return { id: s.entri.id, peringatan: hasil.peringatan, ...(await daftarPola(ws, params.brand_id!)) };
       },
     },
@@ -409,7 +433,7 @@ function tersimpanRoutes(ws: Workspace): Route[] {
       handle: async ({ url, params, actor }) => {
         tulis(actor);
         const raw = url.searchParams.get('expected_revision');
-        if (raw === null || !/^\d{1,9}$/.test(raw)) throw bad('expected_revision wajib (bilangan bulat) di alamat');
+        if (raw === null || !/^\d{1,9}$/.test(raw)) throw bad('Nomor revisi wajib diisi: muat ulang halaman');
         await hapusPolaTersimpan(ws, params.brand_id!, params.id!, Number(raw));
         return { ...(await daftarPola(ws, params.brand_id!)) };
       },
@@ -424,14 +448,16 @@ function tersimpanRoutes(ws: Workspace): Route[] {
         onlyKeys(body, ['dari_job', 'pecah', 'brand_id', 'id', 'ubah']);
         const ubah = validateUbah(body.ubah);
         if (body.dari_job !== undefined) {
-          if (body.brand_id !== undefined || body.id !== undefined) throw bad('Pilih salah satu: dari_job atau brand_id + id');
+          if (body.id !== undefined) throw bad('Pilih salah satu: video contoh atau pola tersimpan');
           const dj = dariJob(body.dari_job);
           const dasar = await polaDariJob(ws, dj.project_id, dj.job_id, { pecah: pecah(body.pecah) });
+          // brand_id (opsional) = brand tujuan: video contoh milik brand lain ditolak, sama seperti saat menyimpan.
+          if (body.brand_id !== undefined) samaBrand(dasar, typeof body.brand_id === 'string' ? body.brand_id : '');
           const hasil = terapkanUbah(dasar.pola, ubah, { durasi_sound: dasar.durasi });
           return ringkasan(hasil.pola, hasil.peringatan);
         }
-        if (typeof body.brand_id !== 'string' || typeof body.id !== 'string') throw bad('Isi dari_job, atau brand_id dan id pola tersimpan');
-        if (body.pecah !== undefined) throw bad('pecah hanya untuk pola dari job mesin');
+        if (typeof body.brand_id !== 'string' || typeof body.id !== 'string') throw bad('Pilih video contoh atau pola tersimpan');
+        if (body.pecah !== undefined) throw bad('Memecah potongan ragu hanya untuk video contoh yang baru dibaca');
         const e = await bacaPolaTersimpan(ws, body.brand_id, body.id);
         const hasil = terapkanUbah(e.pola, ubah, { durasi_sound: e.durasi_sound });
         return ringkasan(hasil.pola, hasil.peringatan);

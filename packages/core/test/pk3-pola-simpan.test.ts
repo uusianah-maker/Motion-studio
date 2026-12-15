@@ -8,8 +8,8 @@ import { buildIndex, holdersOf } from '../src/storage/deps.js';
 import { engineJobDir } from '../src/storage/engine.js';
 import { isStorageError } from '../src/storage/errors.js';
 import { type Pola, POLA_LAMA_444 } from '../src/storage/pola.js';
-import { polaDariJob } from '../src/storage/polaJob.js';
-import { POLA_SIMPAN_LIMITS, bacaPolaTersimpan, daftarPola, hapusPolaTersimpan, readPolaSimpan, simpanPola, ubahPolaTersimpan } from '../src/storage/polaSimpan.js';
+import { polaDariJob, samaBrand, sampulDariJob } from '../src/storage/polaJob.js';
+import { POLA_SIMPAN_LIMITS, bacaPolaTersimpan, cekSimpanPola, daftarPola, hapusPolaTersimpan, readPolaSimpan, simpanPola, ubahPolaTersimpan } from '../src/storage/polaSimpan.js';
 import { importMedia } from '../src/storage/registry.js';
 import { StorageService } from '../src/storage/service.js';
 import { createProject, openWorkspace } from '../src/storage/workspace.js';
@@ -206,17 +206,60 @@ describe('PK-3 pola dari job pola mesin', () => {
   it('polaDariJob membaca out/pola.json (video contoh asli: 2-4 4-3 5-3 5-3 5-4 4-3) dan menyimpan pola + sound + sampul', async () => {
     const t = await siap();
     const { job, ref } = await jobPola(t);
-    const r = await polaDariJob(t.ws, 'p1', job, { denganSampul: true });
+    const r = await polaDariJob(t.ws, 'p1', job);
     expect(jd(r.pola)).toBe('2-4 4-3 5-3 5-3 5-4 4-3');
     expect(r.sound).toEqual(ref);
-    expect(r.sampul).not.toBeNull();
-    const s = await simpanPola(t.ws, t.brand, { nama: 'Video 24 Nov', pola: r.pola, sound: r.sound, sampul: r.sampul, dari_job: { project_id: 'p1', job_id: job } }, 0);
+    const sampul = await sampulDariJob(t.ws, 'p1', job);
+    expect(sampul).not.toBeNull();
+    const s = await simpanPola(t.ws, t.brand, { nama: 'Video 24 Nov', pola: r.pola, sound: r.sound, sampul, dari_job: { project_id: 'p1', job_id: job } }, 0);
     expect(s.entri.dari_job).toEqual({ project_id: 'p1', job_id: job });
-    expect(s.entri.sampul).toEqual(r.sampul);
+    expect(s.entri.sampul).toEqual(sampul);
     // pecah potongan semu s1
     expect(jd((await polaDariJob(t.ws, 'p1', job, { pecah: ['s1'] })).pola)).toBe('2-4 4-3 5-3 1-0 4-3 5-4 4-3');
-    // sampul tidak diminta → null
-    expect((await polaDariJob(t.ws, 'p1', job)).sampul).toBeNull();
+    // polaDariJob sendiri tidak menyalin sampul (disalin terpisah sesudah semua pengecekan lolos)
+    expect('sampul' in (await polaDariJob(t.ws, 'p1', job))).toBe(false);
+  });
+
+  it('tahap 2: adegan hasil baca harus bersambung (bertumpuk / berselang ditolak), brand video contoh dicek', async () => {
+    const t = await siap();
+    const rusak = (ubah: (a: Record<string, unknown>[]) => void) => {
+      const b = structuredClone(baca) as { adegan: Record<string, unknown>[] };
+      ubah(b.adegan);
+      return b;
+    };
+    const { polaDariBaca } = await import('../src/storage/pola.js');
+    expect(() => polaDariBaca(baca)).not.toThrow();
+    // bertumpuk: adegan 2 mulai sebelum adegan 1 berakhir
+    expect(() => polaDariBaca(rusak((a) => { a[1]!.ketukan_mulai = (a[0]!.ketukan_akhir as number) - 1; }))).toThrow(/tidak bersambung/);
+    // berselang: ada celah
+    expect(() => polaDariBaca(rusak((a) => { a[2]!.ketukan_mulai = (a[1]!.ketukan_akhir as number) + 1; }))).toThrow(/tidak bersambung/);
+    // adegan 1 tidak mulai di ketukan awal global
+    const b2 = structuredClone(baca) as { ketukan_mulai: number };
+    b2.ketukan_mulai = 1;
+    expect(() => polaDariBaca(b2)).toThrow(/adegan 1 tidak mulai/);
+    // brand
+    const { job } = await jobPola(t);
+    const dasar = await polaDariJob(t.ws, 'p1', job);
+    expect(dasar.brand_id).toBeTruthy();
+    expect(() => samaBrand(dasar, dasar.brand_id!)).not.toThrow();
+    expect(() => samaBrand(dasar, 'b-lain')).toThrow(/milik brand lain/);
+  });
+
+  it('permintaan simpan yang ditolak tidak menyalin apa pun ke media bersama', async () => {
+    const t = await siap();
+    const { job } = await jobPola(t);
+    const jumlahBersama = async () => Object.values((await (await import('../src/storage/registry.js')).loadRegistry(t.ws)).media).filter((m) => m.scope.kind === 'shared').length;
+    const sebelum = await jumlahBersama();
+    expect(await code(() => cekSimpanPola(t.ws, t.brand, '   ', 0))).toBe('EDIT_INVALID'); // nama kosong
+    expect(await code(() => cekSimpanPola(t.ws, t.brand, 'Nama', 5))).toBe('CONFLICT'); // revisi salah
+    const dasar = await polaDariJob(t.ws, 'p1', job);
+    expect(await code(() => simpanPola(t.ws, t.brand, { nama: '', pola: dasar.pola, sound: dasar.sound, dari_job: { project_id: 'p1', job_id: job } }, 0))).toBe('EDIT_INVALID');
+    expect(await code(() => simpanPola(t.ws, t.brand, { nama: 'Ok', pola: dasar.pola, sound: dasar.sound, dari_job: { project_id: 'p1', job_id: job } }, 9))).toBe('CONFLICT');
+    expect(await jumlahBersama()).toBe(sebelum);
+    await simpanPola(t.ws, t.brand, { nama: 'Pertama', pola: dasar.pola, sound: dasar.sound }, 0);
+    const sesudahSimpan = await jumlahBersama();
+    expect(await code(() => simpanPola(t.ws, t.brand, { nama: 'pertama', pola: dasar.pola, sound: dasar.sound }, 1))).toBe('EDIT_INVALID'); // nama kembar
+    expect(await jumlahBersama()).toBe(sesudahSimpan);
   });
 
   it('tolak: job bukan mode pola, belum selesai, tanpa hasil, id tidak sah, proyek/job tidak ada', async () => {

@@ -3,7 +3,7 @@ import type { ButirBanding, KatalogProduk } from '../src/api';
 import { usulkanLook } from '../src/views/PilihProduk';
 import { butirTeks } from '../src/views/PolaTimeline';
 import { driveLinks, sourceIds } from '../src/views/beatspotLib';
-import { posisiLogo } from '../src/views/BeatSpotPola';
+import { posisiLogo, uang } from '../src/views/BeatSpotPola';
 import { katalogDariDrive } from '../src/views/katalogDrive';
 
 const ref = (n: string) => ({ media_id: `m_${n}`, version_id: `v_${n}` });
@@ -139,5 +139,14 @@ describe('panjang footage minimal (sama dengan mesin)', () => {
     const { cukupPanjang } = await import('../src/views/beatspotLib');
     expect(cukupPanjang(1.8, 5, 0.5)).toBe(false);
     expect(cukupPanjang(1.8, 2, 0.5)).toBe(true);
+  });
+});
+
+describe('uang untuk perkiraan biaya', () => {
+  it('rupiah dengan pemisah ribuan Indonesia, dolar sebagai US$, tanpa kode mata uang', () => {
+    expect(uang(2100, 'IDR')).toBe('Rp 2.100');
+    expect(uang(350, 'IDR')).toBe('Rp 350');
+    expect(uang(0.5, 'USD')).toBe('US$ 0,5');
+    expect(uang(1234567, 'IDR')).toBe('Rp 1.234.567');
   });
 });

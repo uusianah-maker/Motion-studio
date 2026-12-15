@@ -250,9 +250,9 @@ export async function jalankanUi({ server, W, ai, check, bukti, log, wsRoot, cal
       cek('L5 durasi draf tidak melebihi video contoh (23,43 dtk)', Number.isFinite(durasi) && durasi <= 23.43, `Durasi = "${durasiTeks}"`);
       await shot('5-setujui', ['Setujui & buka di Edit']);
       await page.getByRole('button', { name: /Setujui & buka di Edit/ }).click();
-      await page.getByText('Draf sudah masuk ke timeline').waitFor({ timeout: 60000 });
-      cek('L5 setujui: draf masuk ke timeline', true);
-      await shot('5b-sudah-disetujui', ['Draf sudah masuk ke timeline']);
+      await page.getByText('Draf sudah masuk ke Edit').waitFor({ timeout: 60000 });
+      cek('L5 setujui: draf masuk ke Edit', true);
+      await shot('5b-sudah-disetujui', ['Draf sudah masuk ke Edit']);
 
       // ---- hasil di server
       const pr = await cariProyek(call, wsRoot, ada);

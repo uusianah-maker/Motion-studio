@@ -42,7 +42,7 @@ export function PilihProduk({ api, produk, kartu, pilih, kunci, onPilih, onKunci
       <div className="bpPk" key={jenis}>
         <div className="bpPkLbl">
           <span>{jenis === 'atasan' ? 'Atasan' : 'Bawahan'}</span>
-          <b>{prod && warna ? `${prod.nama} · ${warna.nama}` : 'belum dipilih'}</b>
+          <b title={prod && warna ? `${prod.nama} · ${warna.nama}` : undefined}>{prod && warna ? `${prod.nama} · ${warna.nama}` : 'belum dipilih'}</b>
         </div>
         {daftar.length > 1 && (
           <div className="bpPtabs">

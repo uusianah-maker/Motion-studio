@@ -20,6 +20,18 @@
   "ok": true
  },
  {
+  "id": "desktop L1 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 adegan terakhir diberi keterangan diam",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 satuan ketukan tampil di tabel (juga di HP)",
+  "ok": true
+ },
+ {
   "id": "desktop 1-video-contoh tidak ada yang keluar layar",
   "ok": true
  },
@@ -60,6 +72,22 @@
   "ok": true
  },
  {
+  "id": "desktop L2 tombol lanjut nonaktif",
+  "ok": true
+ },
+ {
+  "id": "desktop L2 alasan terlihat (adegan kosong + kotak model)",
+  "ok": true
+ },
+ {
+  "id": "desktop L2 alasan hilang saat lengkap",
+  "ok": true
+ },
+ {
+  "id": "desktop L2 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
   "id": "desktop 2-footage tidak ada yang keluar layar",
   "ok": true
  },
@@ -89,6 +117,22 @@
  },
  {
   "id": "desktop L3 teks penutup jelas",
+  "ok": true
+ },
+ {
+  "id": "desktop L3 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop L3 foto atasan sejajar di semua kartu",
+  "ok": true
+ },
+ {
+  "id": "desktop L3 perkiraan biaya tanpa kode mata uang",
+  "ok": true
+ },
+ {
+  "id": "desktop L3 logo dan penutup satu brand (Aysilla Factory)",
   "ok": true
  },
  {
@@ -140,6 +184,10 @@
   "ok": true
  },
  {
+  "id": "desktop L4 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
   "id": "desktop 4-cek-hasil tidak ada yang keluar layar",
   "ok": true
  },
@@ -157,6 +205,14 @@
  },
  {
   "id": "desktop 4-cek-hasil terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
+  "id": "desktop L5 ketepatan potong terisi (bukan \"–\")",
+  "ok": true
+ },
+ {
+  "id": "desktop L5 tanpa istilah Inggris",
   "ok": true
  },
  {
@@ -184,6 +240,14 @@
   "ok": true
  },
  {
+  "id": "desktop L5 ketepatan potong sama sebelum dan sesudah setujui",
+  "ok": true
+ },
+ {
+  "id": "desktop L5b tanpa istilah Inggris",
+  "ok": true
+ },
+ {
   "id": "desktop 5b-sudah-disetujui tidak ada yang keluar layar",
   "ok": true
  },
@@ -196,11 +260,23 @@
   "ok": true
  },
  {
-  "id": "desktop 5b-sudah-disetujui terlihat utuh: Draf sudah masuk ke timeline",
+  "id": "desktop 5b-sudah-disetujui terlihat utuh: Draf sudah masuk ke Edit",
   "ok": true
  },
  {
   "id": "desktop tab lama tanpa sakelar AI",
+  "ok": true
+ },
+ {
+  "id": "desktop tab lama tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "desktop tab lama punya tombol \"Pilih file\" berbahasa Indonesia",
+  "ok": true
+ },
+ {
+  "id": "desktop tab lama subjudul sesuai tab",
   "ok": true
  },
  {
@@ -260,6 +336,18 @@
   "ok": true
  },
  {
+  "id": "hp L1 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp L1 adegan terakhir diberi keterangan diam",
+  "ok": true
+ },
+ {
+  "id": "hp L1 satuan ketukan tampil di tabel (juga di HP)",
+  "ok": true
+ },
+ {
   "id": "hp 1-video-contoh tidak ada yang keluar layar",
   "ok": true
  },
@@ -300,6 +388,22 @@
   "ok": true
  },
  {
+  "id": "hp L2 tombol lanjut nonaktif",
+  "ok": true
+ },
+ {
+  "id": "hp L2 alasan terlihat (adegan kosong + kotak model)",
+  "ok": true
+ },
+ {
+  "id": "hp L2 alasan hilang saat lengkap",
+  "ok": true
+ },
+ {
+  "id": "hp L2 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
   "id": "hp 2-footage tidak ada yang keluar layar",
   "ok": true
  },
@@ -329,6 +433,22 @@
  },
  {
   "id": "hp L3 teks penutup jelas",
+  "ok": true
+ },
+ {
+  "id": "hp L3 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp L3 foto atasan sejajar di semua kartu",
+  "ok": true
+ },
+ {
+  "id": "hp L3 perkiraan biaya tanpa kode mata uang",
+  "ok": true
+ },
+ {
+  "id": "hp L3 logo dan penutup satu brand (Aysilla Factory)",
   "ok": true
  },
  {
@@ -380,6 +500,10 @@
   "ok": true
  },
  {
+  "id": "hp L4 tanpa istilah Inggris",
+  "ok": true
+ },
+ {
   "id": "hp 4-cek-hasil tidak ada yang keluar layar",
   "ok": true
  },
@@ -397,6 +521,14 @@
  },
  {
   "id": "hp 4-cek-hasil terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
+  "id": "hp L5 ketepatan potong terisi (bukan \"–\")",
+  "ok": true
+ },
+ {
+  "id": "hp L5 tanpa istilah Inggris",
   "ok": true
  },
  {
@@ -424,6 +556,14 @@
   "ok": true
  },
  {
+  "id": "hp L5 ketepatan potong sama sebelum dan sesudah setujui",
+  "ok": true
+ },
+ {
+  "id": "hp L5b tanpa istilah Inggris",
+  "ok": true
+ },
+ {
   "id": "hp 5b-sudah-disetujui tidak ada yang keluar layar",
   "ok": true
  },
@@ -436,11 +576,23 @@
   "ok": true
  },
  {
-  "id": "hp 5b-sudah-disetujui terlihat utuh: Draf sudah masuk ke timeline",
+  "id": "hp 5b-sudah-disetujui terlihat utuh: Draf sudah masuk ke Edit",
   "ok": true
  },
  {
   "id": "hp tab lama tanpa sakelar AI",
+  "ok": true
+ },
+ {
+  "id": "hp tab lama tanpa istilah Inggris",
+  "ok": true
+ },
+ {
+  "id": "hp tab lama punya tombol \"Pilih file\" berbahasa Indonesia",
+  "ok": true
+ },
+ {
+  "id": "hp tab lama subjudul sesuai tab",
   "ok": true
  },
  {

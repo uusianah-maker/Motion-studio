@@ -50,6 +50,50 @@ function durasiFile(f: File): Promise<number | undefined> {
     v.src = url;
   });
 }
+/** Durasi dan gambar kecil (bingkai pertama) video contoh dari komputer, untuk kartu file di langkah 1. */
+function useInfoVideo(f: File | null): { durasi: number | null; gambar: string | null } {
+  const [info, setInfo] = useState<{ durasi: number | null; gambar: string | null }>({ durasi: null, gambar: null });
+  useEffect(() => {
+    setInfo({ durasi: null, gambar: null });
+    if (!f) return;
+    let batal = false;
+    const url = URL.createObjectURL(f);
+    const v = document.createElement('video');
+    v.preload = 'auto';
+    v.muted = true;
+    v.playsInline = true;
+    const bersih = () => URL.revokeObjectURL(url);
+    v.onloadedmetadata = () => {
+      if (batal) return;
+      const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null;
+      setInfo((x) => ({ ...x, durasi: d }));
+      v.currentTime = Math.min(0.1, (d ?? 0.1) / 2);
+    };
+    v.onseeked = () => {
+      if (batal) return;
+      try {
+        const k = 96 / Math.max(v.videoWidth || 96, v.videoHeight || 96);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round((v.videoWidth || 96) * k));
+        c.height = Math.max(1, Math.round((v.videoHeight || 96) * k));
+        c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
+        setInfo((x) => ({ ...x, gambar: c.toDataURL('image/jpeg', 0.7) }));
+      } catch {
+        /* gambar kecil hanya hiasan */
+      }
+      bersih();
+    };
+    v.onerror = bersih;
+    v.src = url;
+    return () => {
+      batal = true;
+      bersih();
+    };
+  }, [f]);
+  return info;
+}
+/** Uang untuk tampilan: "Rp 2.100" / "US$ 0,5" (pemisah ribuan Indonesia), bukan kode mata uang. */
+export const uang = (x: number, mataUang: string): string => `${mataUang === 'USD' ? 'US$' : 'Rp'} ${x.toLocaleString('id-ID', { maximumFractionDigits: 2 })}`;
 const kunciFile = (f: File) => `f:${f.name}:${f.size}:${f.lastModified}`;
 
 /** Pantau hasil baca video contoh (hasil sistem, periksa AI) sampai selesai. */
@@ -181,6 +225,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
 
   // Langkah 1
   const [contohFile, setContohFile] = useState<File | null>(null);
+  const infoContoh = useInfoVideo(contohFile);
   const [contohLink, setContohLink] = useState('');
   const [cekAi, setCekAi] = useState(true);
   const [daftar, setDaftar] = useState<{ daftar: PolaDaftarItem[]; revision: number } | null>(null);
@@ -210,6 +255,8 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
   const [plan, setPlan] = useState<{ plan: EditPlan; diff: DiffItem[]; rencana: EngineRencana; qc: EngineQc | null } | null>(null);
   const [applied, setApplied] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  // Hasil pemeriksaan ketepatan potong disimpan: rencana edit hilang sesudah disetujui, tapi ringkasan harus tetap sama.
+  const [qcPotong, setQcPotong] = useState<{ rakit: string; lulus: boolean } | null>(null);
 
   const brandRev = useBrandRev();
   useEffect(() => {
@@ -614,7 +661,12 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
     if (readOnly || step < 5 || !outfitCur || !rakitId || applied) return;
     let stale = false;
     void api.enginePlan(outfitCur.project_id, rakitId).then(
-      (r) => !stale && r.plan && setPlan({ plan: r.plan, diff: r.diff, rencana: r.rencana, qc: r.qc }),
+      (r) => {
+        if (stale || !r.plan) return;
+        setPlan({ plan: r.plan, diff: r.diff, rencana: r.rencana, qc: r.qc });
+        const k = r.qc?.butir.find((b) => b.butir === 'potong_di_ketukan');
+        if (k) setQcPotong({ rakit: rakitId, lulus: k.lulus });
+      },
       (e) => !stale && setError(e),
     );
     return () => {
@@ -755,7 +807,8 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
               </label>
               {contohFile && (
                 <span className="bpFileName">
-                  <b>{contohFile.name}</b> <span className="muted small">{(contohFile.size / 1048576).toFixed(1).replace('.', ',')} MB · dari komputer</span>
+                  {infoContoh.gambar && <img src={infoContoh.gambar} alt="Gambar kecil video contoh" style={{ height: 40, width: 'auto', borderRadius: 4, marginRight: 8, verticalAlign: 'middle' }} />}
+                  <b>{contohFile.name}</b> <span className="muted small">{infoContoh.durasi !== null ? `${dtk(infoContoh.durasi, 1)} · ` : ''}dari komputer</span>
                 </span>
               )}
               <span className="muted small">atau</span>
@@ -1049,6 +1102,18 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
               </span>
             </label>
             {tooShort.length > 0 && <div className="notice warn small" style={{ marginTop: 8 }}>Footage terlalu pendek: {tooShort.map((a) => `adegan ${a.no}`).join(', ')}. Ganti footage-nya atau kosongkan.</div>}
+            {(() => {
+              const kurang: string[] = [];
+              const kosong = adegan.filter((a) => !slot[a.id]).map((a) => a.no);
+              if (kosong.length) kurang.push(`adegan ${kosong.join(', ')} masih kosong`);
+              if (!modelSendiri) kurang.push('centang dulu kotak model / kreator sendiri');
+              if (!mesinSiap) kurang.push('mesin belum siap');
+              return !readOnly && kurang.length > 0 && tooShort.length === 0 ? (
+                <div className="small muted" role="status" aria-label="Alasan belum bisa lanjut" style={{ marginTop: 8 }}>
+                  Belum bisa lanjut: {kurang.join(' · ')}
+                </div>
+              ) : null;
+            })()}
             <div className="bpFoot">
               <button className="btn" onClick={() => setStep(1)}>← Kembali</button>
               <button className="btn primary" disabled={readOnly || !semuaIsi || !modelSendiri || !!busy || !mesinSiap} onClick={() => void lanjutProduk()}>
@@ -1178,7 +1243,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
             </div>
             <div className="small muted" style={{ textAlign: 'right', marginTop: 6 }}>
               {ovView?.perkiraan_biaya && ovView.perkiraan_biaya.total !== null
-                ? `Perkiraan biaya: ${jumlahGambar} gambar × ${ovView.perkiraan_biaya.harga_per_gambar} = ${ovView.perkiraan_biaya.total} ${ovView.perkiraan_biaya.mata_uang}`
+                ? `Perkiraan biaya: ${uang(ovView.perkiraan_biaya.harga_per_gambar ?? 0, ovView.perkiraan_biaya.mata_uang)} × ${jumlahGambar} gambar = ${uang(ovView.perkiraan_biaya.total, ovView.perkiraan_biaya.mata_uang)}`
                 : `Perkiraan biaya: ${lama ? adegan.length : jumlahGambar} gambar × harga per gambar di menu AI`}
             </div>
           </section>
@@ -1187,7 +1252,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
         {step === 4 && lama && lamaCur && (
           <section aria-label="Langkah 4 Cek hasil">
             <h2>4 · Cek hasil</h2>
-            <p className="sub">Pola lama: lihat sebelum/sesudah tiap footage, ulang gambar, ganti look, lalu setujui di bawah. Belum ada yang dirender.</p>
+            <p className="sub">Pola lama: lihat sebelum/sesudah tiap footage, ulang gambar, ganti baju/produk, lalu setujui di bawah. Belum ada video yang dibuat.</p>
             <OutfitRun key={lamaCur.job_id} api={api} role={role} brandId={brandId} current={lamaCur} setCurrent={setLamaCur} onOpenProject={onOpenProject} />
             <div className="bpFoot">
               <button className="btn" onClick={() => setStep(3)}>← Kembali</button>
@@ -1199,7 +1264,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
         {step === 4 && !lama && (
           <section aria-label="Langkah 4 Cek hasil">
             <h2>4 · Cek hasil</h2>
-            <p className="sub">Lihat sebelum/sesudah tiap adegan. Belum ada yang dirender.</p>
+            <p className="sub">Lihat sebelum/sesudah tiap adegan. Belum ada video yang dibuat.</p>
             {!ovView ? (
               <div className="notice info" role="status">Memuat…</div>
             ) : (
@@ -1263,7 +1328,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                                 setStep(3);
                               }}
                             >
-                              👕 Ganti look
+                              👕 Ganti baju/produk
                             </button>
                           </div>
                         )}
@@ -1285,7 +1350,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
         {step === 5 && (
           <section aria-label="Langkah 5 Setujui">
             <h2>5 · Setujui</h2>
-            <p className="sub">Sesudah disetujui, draf masuk ke Edit (bisa dibatalkan 1 langkah). Render dilakukan di Edit.</p>
+            <p className="sub">Sesudah disetujui, draf masuk ke Edit (bisa dibatalkan 1 langkah). Pembuatan video akhir dilakukan di Edit.</p>
             {lama ? (
               <div className="notice info">Untuk pola lama, persetujuan ada di langkah 4 (tombol "Setujui" di rencana edit). Di sana juga ada tombol "Buka di Edit".</div>
             ) : (
@@ -1297,8 +1362,8 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                   <div className="stat">
                     <small>Ketepatan potong</small>
                     {(() => {
-                      const k = plan?.qc?.butir.find((b) => b.butir === 'potong_di_ketukan');
-                      return k ? <b style={{ color: k.lulus ? 'var(--green)' : 'var(--gold)' }}>{k.lulus ? '≤ 1 frame' : 'perlu dicek'}</b> : <b>–</b>;
+                      const k = qcPotong && qcPotong.rakit === rakitId ? qcPotong : null;
+                      return k ? <b style={{ color: k.lulus ? 'var(--green)' : 'var(--gold)' }}>{k.lulus ? 'meleset ≤ 1/30 dtk' : 'perlu dicek'}</b> : <b>–</b>;
                     })()}
                   </div>
                   <div className="stat">
@@ -1310,7 +1375,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                 {plan?.rencana?.hook && null}
                 {applied ? (
                   <div className="notice ok" role="status">
-                    Draf sudah masuk ke timeline (1 langkah undo). Render dan pemeriksaan akhir dilakukan di Edit.
+                    Draf sudah masuk ke Edit (bisa dibatalkan 1 langkah). Pembuatan video akhir dan pemeriksaan akhir dilakukan di Edit.
                     <div className="row" style={{ gap: 8, marginTop: 8 }}>
                       <button className="btn primary" onClick={() => onOpenProject(applied)}>Buka di Edit →</button>
                       <button className="btn" onClick={mulaiBaru}>Buat yang baru</button>

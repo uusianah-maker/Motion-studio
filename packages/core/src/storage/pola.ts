@@ -42,18 +42,18 @@ const ADEGAN_ID = /^a\d{1,2}$/;
 export function validatePola(x: unknown, what = 'pola'): Pola {
   if (!isObj(x)) return bad(`${what} harus objek`);
   const extra = Object.keys(x).filter((k) => !['schema', 'asal', 'bpm', 'ketukan_mulai', 'adegan'].includes(k));
-  if (extra.length) bad(`${what}: field tidak dikenal ${extra.join(', ')}`);
-  if (x.schema !== 'beatspot-pola/1') bad(`${what}: schema harus beatspot-pola/1`);
-  if (!POLA_ASAL.includes(x.asal as PolaAsal)) bad(`${what}: asal harus video_contoh atau tersimpan`);
-  if (typeof x.bpm !== 'number' || !Number.isFinite(x.bpm) || x.bpm < 40 || x.bpm > 250) bad(`${what}: bpm harus 40–250`);
-  if (!isInt(x.ketukan_mulai) || x.ketukan_mulai < 0 || x.ketukan_mulai > POLA_LIMITS.ketukanMulaiMaks) bad(`${what}: ketukan_mulai harus bilangan bulat 0–${POLA_LIMITS.ketukanMulaiMaks}`);
+  if (extra.length) bad(`${what}: ada isian yang tidak dikenal`);
+  if (x.schema !== 'beatspot-pola/1') bad(`${what}: format pola tidak dikenal`);
+  if (!POLA_ASAL.includes(x.asal as PolaAsal)) bad(`${what}: asal pola tidak dikenal`);
+  if (typeof x.bpm !== 'number' || !Number.isFinite(x.bpm) || x.bpm < 40 || x.bpm > 250) bad(`${what}: tempo harus 40–250 ketukan per menit`);
+  if (!isInt(x.ketukan_mulai) || x.ketukan_mulai < 0 || x.ketukan_mulai > POLA_LIMITS.ketukanMulaiMaks) bad(`${what}: ketukan awal harus bilangan bulat 0–${POLA_LIMITS.ketukanMulaiMaks}`);
   if (!Array.isArray(x.adegan) || x.adegan.length < 1 || x.adegan.length > POLA_LIMITS.adegan) bad(`${what}: harus punya 1–${POLA_LIMITS.adegan} adegan`);
   const ids = new Set<string>();
   const adegan = (x.adegan as unknown[]).map((a, i): PolaAdegan => {
     if (!isObj(a)) return bad(`${what}: adegan ${i + 1} harus objek`);
     const ex = Object.keys(a).filter((k) => !['id', 'jalan_ketukan', 'diam_ketukan'].includes(k));
-    if (ex.length) bad(`${what}: adegan ${i + 1} punya field tidak dikenal ${ex.join(', ')}`);
-    if (typeof a.id !== 'string' || !ADEGAN_ID.test(a.id) || ids.has(a.id)) bad(`${what}: id adegan ${i + 1} tidak sah atau kembar`);
+    if (ex.length) bad(`${what}: adegan ${i + 1} punya isian yang tidak dikenal`);
+    if (typeof a.id !== 'string' || !ADEGAN_ID.test(a.id) || ids.has(a.id)) bad(`${what}: nomor adegan ${i + 1} tidak sah atau kembar`);
     ids.add(a.id as string);
     if (!isInt(a.jalan_ketukan) || a.jalan_ketukan < POLA_LIMITS.jalanMin || a.jalan_ketukan > POLA_LIMITS.jalanMaks) bad(`Adegan ${i + 1}: jalan harus ${POLA_LIMITS.jalanMin}–${POLA_LIMITS.jalanMaks} ketukan`);
     if (!isInt(a.diam_ketukan) || a.diam_ketukan < POLA_LIMITS.diamMin || a.diam_ketukan > POLA_LIMITS.diamMaks) bad(`Adegan ${i + 1}: diam harus ${POLA_LIMITS.diamMin}–${POLA_LIMITS.diamMaks} ketukan`);
@@ -105,28 +105,28 @@ export function validateUbah(x: unknown): PolaUbah {
   if (x === undefined || x === null) return {};
   if (!isObj(x)) return bad('ubah harus objek');
   const extra = Object.keys(x).filter((k) => !(UBAH_KUNCI as readonly string[]).includes(k));
-  if (extra.length) bad(`ubah: field tidak dikenal ${extra.join(', ')}`);
+  if (extra.length) bad(`ubah: ada isian yang tidak dikenal`);
   const out: PolaUbah = {};
   if (x.geser !== undefined) {
-    if (!Array.isArray(x.geser) || x.geser.length > POLA_LIMITS.ubahMaks) bad(`ubah.geser harus daftar (maks ${POLA_LIMITS.ubahMaks})`);
+    if (!Array.isArray(x.geser) || x.geser.length > POLA_LIMITS.ubahMaks) bad(`daftar geseran harus berupa daftar (maksimal ${POLA_LIMITS.ubahMaks})`);
     out.geser = (x.geser as unknown[]).map((g, i) => {
-      if (!isObj(g) || Object.keys(g).some((k) => k !== 'id' && k !== 'delta')) return bad(`ubah.geser[${i}] harus {id, delta}`);
-      if (typeof g.id !== 'string' || !/^[gf]\d{1,2}$/.test(g.id)) bad(`ubah.geser[${i}].id harus g<n> atau f<n>`);
-      if (g.delta !== -1 && g.delta !== 1) bad(`ubah.geser[${i}].delta harus -1 atau 1 (geser satu ketukan tiap langkah)`);
+      if (!isObj(g) || Object.keys(g).some((k) => k !== 'id' && k !== 'delta')) return bad(`titik yang digeser (nomor ${i + 1}) tidak lengkap`);
+      if (typeof g.id !== 'string' || !/^[gf]\d{1,2}$/.test(g.id)) bad(`titik yang digeser (nomor ${i + 1}) tidak dikenal`);
+      if (g.delta !== -1 && g.delta !== 1) bad(`titik yang digeser (nomor ${i + 1}) harus geser 1 ketukan ke kiri atau kanan`);
       return { id: g.id as string, delta: g.delta as -1 | 1 };
     });
   }
   if (x.hapus !== undefined) {
-    if (!Array.isArray(x.hapus) || x.hapus.length > POLA_LIMITS.adegan) bad('ubah.hapus harus daftar id adegan');
+    if (!Array.isArray(x.hapus) || x.hapus.length > POLA_LIMITS.adegan) bad('daftar adegan yang dihapus tidak sah');
     const seen = new Set<string>();
     out.hapus = (x.hapus as unknown[]).map((h, i) => {
-      if (typeof h !== 'string' || !ADEGAN_ID.test(h) || seen.has(h)) return bad(`ubah.hapus[${i}] bukan id adegan yang sah atau kembar`);
+      if (typeof h !== 'string' || !ADEGAN_ID.test(h) || seen.has(h)) return bad(`adegan yang dihapus (nomor ${i + 1}) tidak sah atau kembar`);
       seen.add(h);
       return h;
     });
   }
   if (x.tambah !== undefined) {
-    if (!isInt(x.tambah) || x.tambah < 0 || x.tambah > POLA_LIMITS.tambahMaks) bad(`ubah.tambah harus bilangan bulat 0–${POLA_LIMITS.tambahMaks}`);
+    if (!isInt(x.tambah) || x.tambah < 0 || x.tambah > POLA_LIMITS.tambahMaks) bad(`jumlah adegan tambahan harus bilangan bulat 0–${POLA_LIMITS.tambahMaks}`);
     out.tambah = x.tambah as number;
   }
   return out;
@@ -206,12 +206,12 @@ export interface PolaSemu {
  * adegan, kecuali id-nya diminta lewat `pecah` (jadi dua adegan: yang pertama tanpa diam).
  */
 export function polaDariBaca(baca: unknown, opts: { pecah?: string[] } = {}): { pola: Pola; semu: PolaSemu[]; durasi: number | null } {
-  if (!isObj(baca) || baca.schema !== 'beatspot-pola-baca/1') return bad('Hasil baca video contoh tidak dikenal (schema beatspot-pola-baca/1)');
+  if (!isObj(baca) || baca.schema !== 'beatspot-pola-baca/1') return bad('Hasil baca video contoh tidak dikenal; baca ulang video contoh');
   const tempo = baca.tempo;
   const bpm = isObj(tempo) ? tempo.bpm : undefined;
-  if (typeof bpm !== 'number' || !Number.isFinite(bpm)) bad('Hasil baca: bpm tidak terbaca');
+  if (typeof bpm !== 'number' || !Number.isFinite(bpm)) bad('Hasil baca: tempo tidak terbaca');
   const mulai = baca.ketukan_mulai;
-  if (!isInt(mulai) || mulai < 0) bad('Hasil baca: ketukan_mulai tidak sah');
+  if (!isInt(mulai) || mulai < 0) bad('Hasil baca: ketukan awal tidak sah');
   if (!Array.isArray(baca.adegan) || baca.adegan.length < 1) bad('Hasil baca: tidak ada adegan');
   const semu: PolaSemu[] = [];
   for (const s of Array.isArray(baca.potongan_semu) ? (baca.potongan_semu as unknown[]) : []) {
@@ -226,6 +226,9 @@ export function polaDariBaca(baca: unknown, opts: { pecah?: string[] } = {}): { 
     const g = a.ketukan_ganti as number;
     const e = a.ketukan_akhir as number;
     if (!(m < g && g <= e)) bad(`Hasil baca: urutan ketukan adegan ${i + 1} tidak sah`);
+    // Adegan harus bersambung tanpa tumpang tindih atau celah; titik ganti baju bergeser kalau tidak.
+    const sebelum = i === 0 ? mulai : ((baca.adegan as { ketukan_akhir: number }[])[i - 1]!).ketukan_akhir;
+    if (m !== sebelum) bad(i === 0 ? 'Hasil baca: adegan 1 tidak mulai di ketukan awal' : `Hasil baca: adegan ${i} dan ${i + 1} tidak bersambung`);
     const pecahDi = semu.filter((s) => pecah.has(s.id) && s.adegan === i + 1 && s.ketukan > m && s.ketukan < g).sort((x, y) => x.ketukan - y.ketukan);
     let dari = m;
     for (const s of pecahDi) {

@@ -82,7 +82,7 @@ const teks = (v: unknown, what: string, max: number, wajib: boolean): string => 
 const kunciNama = (n: string) => n.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 const ref = (x: unknown, what: string): MediaRef => {
   const r = (x ?? {}) as Record<string, unknown>;
-  if (!isSafeId(r.media_id) || !isSafeId(r.version_id)) return bad(`${what} tidak valid`);
+  if (!isSafeId(r.media_id) || !isSafeId(r.version_id)) return bad(`${what} tidak sah`);
   return { media_id: r.media_id, version_id: r.version_id };
 };
 
@@ -132,7 +132,7 @@ function validateStored(x: unknown): PolaSimpanFile {
 }
 
 export async function readPolaSimpan(ws: Workspace, brandId: string): Promise<PolaSimpanFile> {
-  if (!isSafeId(brandId)) bad('brand_id tidak valid');
+  if (!isSafeId(brandId)) bad('Brand tidak dikenal: muat ulang halaman');
   try {
     await fsp.stat(file(ws, brandId));
   } catch {
@@ -174,7 +174,7 @@ export function tampilPola(e: PolaTersimpan): PolaDaftarItem {
     durasi_sound: e.durasi_sound,
     sampul: e.sampul,
     dibuat_at: e.dibuat_at,
-    ringkas: `${e.pola.adegan.length} adegan · ${k} ketukan · ${e.pola.bpm} BPM`,
+    ringkas: `${e.pola.adegan.length} adegan · ${k} ketukan · ${String(Math.round(e.pola.bpm * 10) / 10).replace('.', ',')} ketukan per menit`,
   };
 }
 
@@ -200,7 +200,7 @@ export async function jadikanMediaBersama(ws: Workspace, r: MediaRef): Promise<{
   const reg = await loadRegistry(ws);
   const v = reg.versions[r.version_id];
   const m = reg.media[r.media_id];
-  if (!v || !m || v.media_id !== r.media_id || v.lifecycle !== 'active') bad('Media tidak dikenal atau sedang di Trash');
+  if (!v || !m || v.media_id !== r.media_id || v.lifecycle !== 'active') bad('Media tidak dikenal atau sudah dibuang');
   const durasi = typeof v!.probe?.duration_ms === 'number' ? Math.round(v!.probe.duration_ms) / 1000 : null;
   if (m!.scope.kind === 'shared') return { ref: { media_id: r.media_id, version_id: r.version_id }, nama: v!.original_name, durasi };
   const rel = await ws.blobs.resolve(v!.rel_path, MEDIA_AREAS);
@@ -228,7 +228,7 @@ async function cekMediaBersama(ws: Workspace, r: MediaRef, what: string): Promis
   const reg = await loadRegistry(ws);
   const v = reg.versions[r.version_id];
   const m = reg.media[r.media_id];
-  if (!v || !m || v.media_id !== r.media_id || v.lifecycle !== 'active') bad(`${what} tidak dikenal atau di Trash`);
+  if (!v || !m || v.media_id !== r.media_id || v.lifecycle !== 'active') bad(`${what} tidak dikenal atau sudah dibuang`);
   if (m!.scope.kind !== 'shared') bad(`${what} harus media bersama`);
 }
 
@@ -241,21 +241,38 @@ export interface SimpanInput {
   dari_job?: { project_id: string; job_id: string } | null;
 }
 
+/** Cek murah (nama teks + unik, batas 30, revisi) tanpa menyalin apa pun; dipakai sebelum sound/sampul disalin ke media bersama. */
+function cekSimpan(cur: PolaSimpanFile, nama: string, expectedRevision: unknown): void {
+  if (expectedRevision !== cur.revision) throw new StorageError('CONFLICT', 'Pola tersimpan sudah diubah orang lain; muat ulang dulu', { revision: cur.revision });
+  if (cur.pola.length >= POLA_SIMPAN_LIMITS.pola) bad(`Maksimal ${POLA_SIMPAN_LIMITS.pola} pola tersimpan per brand; hapus yang tidak dipakai dulu`);
+  if (kunciNama(nama) === kunciNama(POLA_LAMA_444.nama) || cur.pola.some((p) => kunciNama(p.nama) === kunciNama(nama))) bad(`Nama pola "${nama}" sudah dipakai di brand ini`);
+}
+
+/**
+ * Pengecekan awal permintaan simpan (tanpa efek samping): brand ada, nama sah dan belum dipakai, batas 30, revisi cocok.
+ * Rute memanggil ini SEBELUM menyalin sampul; `simpanPola` mengecek ulang di dalam kunci.
+ */
+export async function cekSimpanPola(ws: Workspace, brandId: string, nama: unknown, expectedRevision: unknown): Promise<void> {
+  if (!isSafeId(brandId)) bad('Brand tidak dikenal: muat ulang halaman');
+  await readBrand(ws, brandId);
+  cekSimpan(await readPolaSimpan(ws, brandId), teks(nama, 'Nama pola', POLA_SIMPAN_LIMITS.nama, true), expectedRevision);
+}
+
 /** Simpan pola baru untuk satu brand (kunci revisi; nama unik; maksimal 30). */
 export async function simpanPola(ws: Workspace, brandId: string, input: SimpanInput, expectedRevision: unknown): Promise<{ entri: PolaTersimpan; file: PolaSimpanFile }> {
-  if (!isSafeId(brandId)) bad('brand_id tidak valid');
+  if (!isSafeId(brandId)) bad('Brand tidak dikenal: muat ulang halaman');
   await readBrand(ws, brandId); // brand harus ada
   const nama = teks(input.nama, 'Nama pola', POLA_SIMPAN_LIMITS.nama, true);
   const catatan = teks(input.catatan, 'Catatan', POLA_SIMPAN_LIMITS.catatan, false);
   const pola = validatePola(input.pola);
+  // Tolak dulu sebelum menyalin apa pun ke media bersama (permintaan yang ditolak tidak boleh meninggalkan salinan yatim).
+  cekSimpan(await readPolaSimpan(ws, brandId), nama, expectedRevision);
   // Sound & sampul masuk media bersama dulu (impor mengambil kunci sendiri, jadi di luar kunci ini).
   const snd = await jadikanMediaBersama(ws, input.sound);
   const sampul = input.sampul ? (await jadikanMediaBersama(ws, input.sampul)).ref : null;
   return withWorkspaceLock(ws, 'pola.save', async () => {
     const cur = await readPolaSimpan(ws, brandId);
-    if (expectedRevision !== cur.revision) throw new StorageError('CONFLICT', 'Pola tersimpan sudah diubah orang lain; muat ulang dulu', { revision: cur.revision });
-    if (cur.pola.length >= POLA_SIMPAN_LIMITS.pola) bad(`Maksimal ${POLA_SIMPAN_LIMITS.pola} pola tersimpan per brand; hapus yang tidak dipakai dulu`);
-    if (kunciNama(nama) === kunciNama(POLA_LAMA_444.nama) || cur.pola.some((p) => kunciNama(p.nama) === kunciNama(nama))) bad(`Nama pola "${nama}" sudah dipakai di brand ini`);
+    cekSimpan(cur, nama, expectedRevision);
     await cekMediaBersama(ws, snd.ref, 'Sound pola');
     if (sampul) await cekMediaBersama(ws, sampul, 'Sampul pola');
     const entri: PolaTersimpan = {
@@ -287,7 +304,7 @@ export interface UbahPolaInput {
 
 /** Ganti nama / catatan dan / atau ubah pola (geser, hapus, tambah adegan) pola tersimpan. */
 export async function ubahPolaTersimpan(ws: Workspace, brandId: string, id: string, input: UbahPolaInput, expectedRevision: unknown): Promise<{ entri: PolaTersimpan; file: PolaSimpanFile; peringatan: string[] }> {
-  if (!isSafeId(brandId)) bad('brand_id tidak valid');
+  if (!isSafeId(brandId)) bad('Brand tidak dikenal: muat ulang halaman');
   if (id === POLA_LAMA_444.id) bad('Pola 4-4-4 (lama) adalah pola bawaan dan tidak bisa diubah');
   return withWorkspaceLock(ws, 'pola.save', async () => {
     const cur = await readPolaSimpan(ws, brandId);
@@ -310,7 +327,7 @@ export async function ubahPolaTersimpan(ws: Workspace, brandId: string, id: stri
 }
 
 export async function hapusPolaTersimpan(ws: Workspace, brandId: string, id: string, expectedRevision: unknown): Promise<PolaSimpanFile> {
-  if (!isSafeId(brandId)) bad('brand_id tidak valid');
+  if (!isSafeId(brandId)) bad('Brand tidak dikenal: muat ulang halaman');
   if (id === POLA_LAMA_444.id) bad('Pola 4-4-4 (lama) adalah pola bawaan dan tidak bisa dihapus');
   return withWorkspaceLock(ws, 'pola.save', async () => {
     const cur = await readPolaSimpan(ws, brandId);
