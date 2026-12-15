@@ -65,7 +65,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
             <select aria-label="Variasi" value={vid} onChange={(e) => setVid(e.target.value)}>
               {aktifV.map((x) => (
                 <option key={x.variasi_id} value={x.variasi_id}>
-                  {nomorVariasi(x.variasi_id)} · {[x.atasan_id, x.bawahan_id, x.lain_id].filter(Boolean).map((id) => proyek.produk.find((p) => p.produk_id === id)?.nama ?? id).join(' + ')} · {ctx.pustaka?.lokasi.find((l) => l.lokasi_id === x.lokasi_id)?.nama ?? x.lokasi_id}
+                  {nomorVariasi(x.variasi_id)} · {[x.atasan_id, x.bawahan_id, x.lain_id].filter(Boolean).map((id) => proyek.produk.find((p) => p.produk_id === id)?.nama ?? 'produk sudah dibuang').join(' + ')} · {ctx.pustaka?.lokasi.find((l) => l.lokasi_id === x.lokasi_id)?.nama ?? x.lokasi_id}
                 </option>
               ))}
             </select>

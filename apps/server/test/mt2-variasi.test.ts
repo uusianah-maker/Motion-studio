@@ -230,4 +230,23 @@ describe('MT2 variasi: simpan daftar (suntingan tim)', () => {
     const hapus = (await t.panggil<{ proyek: Mt2ProyekView }>('POST', `/api/mt2/proyek/${pid}/produk/a2/hapus`, {})).proyek;
     expect(hapus.variasi.some((x) => x.atasan_id === 'a2' && x.aktif)).toBe(false);
   });
+
+  it('produk yang variasinya sudah punya gambar adegan tidak bisa dibuang atau diganti jenisnya (409), hasil tidak hilang', async () => {
+    const { t, pid } = await siapkan({ atasan: 2, bawahan: 1, terusan: 0, lokasi: 1 });
+    const a = await susun(t, pid);
+    const v1 = a.variasi[0]!;
+    const atasan = v1.atasan_id!;
+    await tulisJson(fileProyek(t.ws, pid, 'adegan'), [{ variasi_id: v1.variasi_id, adegan_id: '1', kunci: 'a1', gambar: SIAP, keputusan: 'setuju', prompt: '' }] satisfies Mt2GambarAdegan[]);
+    const base = `/api/mt2/proyek/${pid}/produk/${atasan}`;
+    await expect(t.panggil('POST', `${base}/hapus`, {})).rejects.toMatchObject({ status: 409 });
+    await expect(t.panggil('POST', `${base}/atur`, { jenis: 'bawahan' })).rejects.toMatchObject({ status: 409 });
+    // Nama boleh diganti, dan jenis yang tetap cocok juga tidak ditolak (tidak mengubah apa pun).
+    await t.panggil('POST', `${base}/atur`, { nama: 'Nama baru' });
+    const sesudah = (await t.panggil<{ proyek: Mt2ProyekView }>('GET', `/api/mt2/proyek/${pid}`)).proyek;
+    expect(sesudah.produk.some((p) => p.produk_id === atasan)).toBe(true);
+    expect(sesudah.variasi.find((x) => x.variasi_id === v1.variasi_id)?.aktif).toBe(true);
+    // Produk lain yang belum punya hasil tetap bisa dibuang.
+    const lain = sesudah.produk.find((p) => p.jenis === 'atasan' && p.produk_id !== atasan)!;
+    await t.panggil('POST', `/api/mt2/proyek/${pid}/produk/${lain.produk_id}/hapus`, {});
+  });
 });

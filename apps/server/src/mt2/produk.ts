@@ -8,7 +8,7 @@ import { MT2_MAKS_PRODUK, type Mt2Deps, type Mt2JenisProduk, type Mt2Produk } fr
 import { analisaGambar, kenaliProduk } from './lokal/produk.js';
 import { bacaProduk, bacaUnggahanGambar, baruId, catatKeputusan, cekId, fileProyek, gambarProdukPath, kirimBerkas, mimeGambar, simpanBerkas, ubahJson } from './simpan.js';
 import { bungkusStorage, denganBerkasMedia, muatInti, olehDari, periksaMedia, susunProyekView } from './tampilan.js';
-import { sesuaikanVariasi } from './variasi.js';
+import { sesuaikanVariasi, variasiBerhasilDipakai } from './variasi.js';
 
 /**
  * Motion Transfer v2 step 4a — Produk (team produk-variasi-adegan; PRD §4.4, DESAIN-TEKNIS §4.4).
@@ -20,6 +20,7 @@ import { sesuaikanVariasi } from './variasi.js';
 
 const JENIS: readonly Mt2JenisProduk[] = ['atasan', 'bawahan', 'terusan', 'lain'];
 const PENUH = `Maksimal ${MT2_MAKS_PRODUK} produk per proyek. Hapus yang tidak dipakai dulu.`;
+const nomorV = (id: string) => `Variasi ${id.slice(1)}`;
 const bad = (m: string) => new ApiError(400, 'BAD_REQUEST', m);
 
 /** "Kemeja-putih_01.jpg" → "Kemeja putih 01" (a readable name from the file name). */
@@ -139,6 +140,13 @@ export const produkRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const nama = body.nama === undefined ? undefined : typeof body.nama === 'string' ? body.nama.trim() : '';
         if (nama !== undefined && (!nama || nama.length > 80)) throw bad('Nama produk wajib diisi (maksimal 80 huruf)');
         let jenisBerubah = false;
+        if (body.jenis !== undefined) {
+          const sekarang = (await bacaProduk(ws, pid)).find((x) => x.produk_id === produkId);
+          if (sekarang && sekarang.jenis !== body.jenis) {
+            const pakai = await variasiBerhasilDipakai(ws, pid, produkId, body.jenis as Mt2JenisProduk);
+            if (pakai.length > 0) throw new ApiError(409, 'CONFLICT', `Produk "${sekarang.nama}" sudah dipakai variasi yang gambar atau videonya sudah jadi (${pakai.map(nomorV).join(', ')}). Mengganti jenisnya membuat variasi itu tidak cocok lagi dan hasilnya hilang, jadi jenisnya dibiarkan seperti sekarang.`);
+          }
+        }
         let dari: { jenis: Mt2JenisProduk; jenis_sumber: Mt2Produk['jenis_sumber']; yakin: number } | null = null;
         await ubahJson<Mt2Produk[]>(fileProyek(ws, pid, 'produk'), [], (daftar) => {
           const p = daftar.find((x) => x.produk_id === produkId);
@@ -166,6 +174,10 @@ export const produkRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const produkId = cekId(params.produk_id, 'produk_id');
         await muatInti(ws, pid);
         await readJsonBody(req);
+        const ada = (await bacaProduk(ws, pid)).find((x) => x.produk_id === produkId);
+        if (!ada) throw new ApiError(404, 'NOT_FOUND', 'Produk tidak ada');
+        const pakai = await variasiBerhasilDipakai(ws, pid, produkId, null);
+        if (pakai.length > 0) throw new ApiError(409, 'CONFLICT', `Produk "${ada.nama}" sudah dipakai variasi yang gambar atau videonya sudah jadi (${pakai.map(nomorV).join(', ')}). Produk ini dibiarkan supaya hasilnya tidak hilang. Kalau variasinya tidak dipakai lagi, cukup hilangkan centangnya di langkah 4.`);
         await ubahJson<Mt2Produk[]>(fileProyek(ws, pid, 'produk'), [], (daftar) => {
           const i = daftar.findIndex((x) => x.produk_id === produkId);
           if (i < 0) throw new ApiError(404, 'NOT_FOUND', 'Produk tidak ada');

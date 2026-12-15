@@ -1,0 +1,13 @@
+import { buka } from './lib.mjs';
+const s = await buka();
+const { api } = s;
+const P = (await api('GET', '/api/mt2/proyek')).body.proyek[0].project_id;
+const U = `/api/mt2/proyek/${P}`;
+const pr = (await api('GET', U)).body.proyek;
+for (const p of pr.potongan) if (p.status === 'siap' && p.keputusan !== 'setuju') console.log('setuju', p.variasi_id, p.kunci, (await api('POST', `${U}/qc/${p.variasi_id}/${p.kunci}/putuskan`, { keputusan: 'setuju' })).status);
+const g = await api('POST', `${U}/gabung`, {});
+console.log('gabung', g.status, JSON.stringify(g.body).slice(0, 300));
+await new Promise((r) => setTimeout(r, 6000));
+const a = (await api('GET', U)).body.proyek;
+console.log('hasil', JSON.stringify(a.hasil.map((h) => [h.variasi_id, h.status])), JSON.stringify(a.tugas.filter(t=>t.jenis==='gabung').map(t=>[t.status])));
+process.exit(0);

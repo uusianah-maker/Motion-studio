@@ -68,7 +68,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
           {!readOnly && (
             <div className="row wrap mt2Gap">
               <button className="btn primary" disabled={busy || siapDigabung.length === 0} onClick={() => gabung(siapDigabung.map((v) => v.variasi_id))}>
-                Gabung semua variasi ({siapDigabung.length} siap digabung)
+                {perluGabung.length === 0 ? `Semua variasi sudah digabung (${jadi.length} video siap diunduh)` : `Gabung semua variasi (${siapDigabung.length} siap digabung)`}
               </button>
               {vid && (h?.status !== 'siap' || usangIni) && (
                 <button className="btn small" disabled={busy || !bisaIni} onClick={() => gabung([vid])}>
@@ -96,7 +96,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                 <select aria-label="Variasi hasil" value={vid} onChange={(e) => setVid(e.target.value)}>
                   {aktif.map((v) => (
                     <option key={v.variasi_id} value={v.variasi_id}>
-                      {nomorVariasi(v.variasi_id)} · {ctx.karakter.find((k) => k.karakter_id === v.karakter_id)?.nama ?? v.karakter_id} · {[v.atasan_id, v.bawahan_id, v.lain_id].filter(Boolean).map((id) => proyek.produk.find((p) => p.produk_id === id)?.nama ?? id).join(' + ')} · {ctx.pustaka?.lokasi.find((l) => l.lokasi_id === v.lokasi_id)?.nama ?? v.lokasi_id}
+                      {nomorVariasi(v.variasi_id)} · {ctx.karakter.find((k) => k.karakter_id === v.karakter_id)?.nama ?? v.karakter_id} · {[v.atasan_id, v.bawahan_id, v.lain_id].filter(Boolean).map((id) => proyek.produk.find((p) => p.produk_id === id)?.nama ?? 'produk sudah dibuang').join(' + ')} · {ctx.pustaka?.lokasi.find((l) => l.lokasi_id === v.lokasi_id)?.nama ?? v.lokasi_id}
                       {hasilDari(v.variasi_id)?.status === 'siap' ? (usang(v.variasi_id) ? ' ⚠ perlu digabung ulang' : ' ✓') : ''}
                     </option>
                   ))}

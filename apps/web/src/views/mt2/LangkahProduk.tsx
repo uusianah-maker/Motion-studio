@@ -129,7 +129,11 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
                   </select>
                 </label>
                 {!readOnly && (
-                  <button className="btn small" aria-label={`Buang ${p.nama}`} disabled={busy} onClick={() => void pakaiProyek(() => mt2.produkHapus(pid, p.produk_id))}>
+                  <button className="btn small" aria-label={`Buang ${p.nama}`} disabled={busy} onClick={() => {
+                      const dipakaiVariasi = proyek.variasi.filter((v) => v.aktif && [v.atasan_id, v.bawahan_id, v.lain_id].includes(p.produk_id)).length;
+                      const info = dipakaiVariasi > 0 ? ` ${dipakaiVariasi} variasi yang memakainya akan ikut dimatikan.` : '';
+                      if (window.confirm(`Buang produk "${p.nama}" dari proyek ini?${info} Ini tidak bisa dibatalkan.`)) void pakaiProyek(() => mt2.produkHapus(pid, p.produk_id));
+                    }}>
                     ✕ Buang
                   </button>
                 )}
@@ -276,7 +280,7 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
               <div>
                 <b>{nomorVariasi(v.variasi_id)}</b> · 👤 {namaKar(v.karakter_id)}
                 <div className="mt2Meta">
-                  {[v.atasan_id && `👕 ${nama(proyek.produk, v.atasan_id) ?? v.atasan_id}`, v.bawahan_id && `👖 ${nama(proyek.produk, v.bawahan_id) ?? v.bawahan_id}`, v.lain_id && `🛍 ${nama(proyek.produk, v.lain_id) ?? v.lain_id}`].filter(Boolean).join(' + ')}
+                  {[v.atasan_id && `👕 ${nama(proyek.produk, v.atasan_id) ?? 'produk sudah dibuang'}`, v.bawahan_id && `👖 ${nama(proyek.produk, v.bawahan_id) ?? 'produk sudah dibuang'}`, v.lain_id && `🛍 ${nama(proyek.produk, v.lain_id) ?? 'produk sudah dibuang'}`].filter(Boolean).join(' + ')}
                   <br />
                   📍 {namaLokasi(v.lokasi_id)}
                   {v.asal === 'manual' ? ' · manual' : ''}

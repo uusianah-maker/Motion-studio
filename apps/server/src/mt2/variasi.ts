@@ -5,7 +5,7 @@ import { ApiError } from '../errors.js';
 import { readJsonBody } from '../http.js';
 import { onlyKeys } from '../routes.js';
 import { MT2_MAKS_VARIASI, type Mt2Deps, type Mt2GambarAdegan, type Mt2Produk, type Mt2Variasi, type Mt2VariasiInput } from './kontrak.js';
-import { bacaAdegan, bacaHasil, bacaJson, bacaKarakter, bacaPotongan, bacaProduk, bacaPustakaLokasi, catatKeputusan, dirProyek, fileProyek, tulisJson, ubahJson } from './simpan.js';
+import { bacaAdegan, bacaHasil, bacaJson, bacaVariasi, bacaKarakter, bacaPotongan, bacaProduk, bacaPustakaLokasi, catatKeputusan, dirProyek, fileProyek, tulisJson, ubahJson } from './simpan.js';
 import { muatInti, olehDari, susunProyekView } from './tampilan.js';
 
 /**
@@ -117,6 +117,25 @@ function barisSah(x: Mt2Variasi, produk: ReadonlyMap<string, Mt2Produk>): boolea
   if (x.bawahan_id && b?.jenis !== 'bawahan') return false;
   if (x.lain_id && l?.jenis !== 'terusan' && l?.jenis !== 'lain') return false;
   return true;
+}
+
+/**
+ * Variasi yang memakai produk ini dan sudah punya hasil kerja (gambar adegan, potongan video atau
+ * video gabungan yang jadi, sebagian sudah dibayar). `jenisBaru`: hanya hitung baris yang JADI TIDAK
+ * COCOK bila jenis produk diganti (null = produknya dibuang, semua baris pemakai dihitung).
+ */
+export async function variasiBerhasilDipakai(ws: Workspace, pid: string, produkId: string, jenisBaru: Mt2Produk['jenis'] | null): Promise<string[]> {
+  const [produk, variasi, adegan, potongan, hasil] = await Promise.all([bacaProduk(ws, pid), bacaVariasi(ws, pid), bacaAdegan(ws, pid), bacaPotongan(ws, pid), bacaHasil(ws, pid)]);
+  const peta = new Map(produk.map((p) => [p.produk_id, p]));
+  if (jenisBaru) {
+    const lama = peta.get(produkId);
+    if (lama) peta.set(produkId, { ...lama, jenis: jenisBaru });
+  }
+  return variasi
+    .filter((x) => [x.atasan_id, x.bawahan_id, x.lain_id].includes(produkId))
+    .filter((x) => (jenisBaru ? !barisSah(x, peta) : true))
+    .filter((x) => sudahDibuat(adegan, x.variasi_id) || potongan.some((q) => q.variasi_id === x.variasi_id && q.status === 'siap') || hasil.some((h) => h.variasi_id === x.variasi_id && h.status === 'siap'))
+    .map((x) => x.variasi_id);
 }
 
 /**

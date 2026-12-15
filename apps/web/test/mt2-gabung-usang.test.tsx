@@ -26,7 +26,16 @@ describe('langkah 8: hasil yang berisi potongan lama', () => {
   it('potongan sama: tidak ada tombol gabung ulang', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctxDengan({ a1: 2 }, 2)} />);
     expect(html).not.toContain('Gabung ulang V1');
-    expect(html).toContain('(0 siap digabung)');
+    // Semuanya sudah jadi: tombol tidak lagi bilang "0 siap digabung" (menyesatkan), tapi menjelaskan bahwa semua sudah digabung.
+    expect(html).not.toContain('0 siap digabung');
+    expect(html).toContain('Semua variasi sudah digabung (1 video siap diunduh)');
+  });
+  it('produk variasi sudah dibuang: nama tidak menampilkan kode mentah', () => {
+    const c = ctxDengan({ a1: 2 }, 2);
+    (c.proyek.variasi[0] as unknown as Record<string, unknown>).atasan_id = 'pr-mxnyon0v-ffd2';
+    const html = renderToStaticMarkup(<LangkahGabung ctx={c} />);
+    expect(html).not.toContain('pr-mxnyon0v-ffd2');
+    expect(html).toContain('produk sudah dibuang');
   });
   it('potongan ditolak/belum disetujui sesudah digabung: video dianggap usang dengan penjelasan', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctxDengan({ a1: 1 }, 2, { keputusan: 'belum' })} />);
