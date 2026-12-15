@@ -30,7 +30,7 @@ export function ketSlot(s: Mt2SlotView): string {
   return bagian.join(' · ');
 }
 
-function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotView; onGanti: (v: Mt2SlotView) => void; readOnly: boolean }) {
+export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotView; onGanti: (v: Mt2SlotView) => void; readOnly: boolean }) {
   const label = MT2_SLOT_LABEL[s.slot];
   const [kunci, setKunci] = useState('');
   const [harga, setHarga] = useState(s.harga === null ? '' : String(s.harga));
@@ -79,12 +79,25 @@ function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotView; on
         <div className="mt2Meta">{ketSlot(s)}</div>
       </div>
       <div className="mt2KeyMid">
+        {s.slot === 'gpt_image' && (
+          <label className="mt2Inline">
+            Penyedia
+            <select aria-label="Penyedia GPT Image" value={s.penyedia ?? 'openai'} disabled={sibuk || readOnly} onChange={(e) => atur({ penyedia: e.target.value })}>
+              {PENYEDIA_GAMBAR.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.teks}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {s.slot === 'gpt_image' && s.penyedia === '9router' && <Sembilan s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
         <input
           type="password"
           autoComplete="off"
           spellCheck={false}
           aria-label={`Tempel kunci untuk ${label.judul}`}
-          placeholder={s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci yang sudah ada' : s.slot === 'penilai' ? 'kosong = cek mutu cara lokal' : 'tempel kunci di sini, otomatis dites'}
+          placeholder={s.penyedia === '9router' && s.slot === 'gpt_image' ? 'tempel kunci API 9router di sini, otomatis dites' : s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci yang sudah ada' : s.slot === 'penilai' ? 'kosong = cek mutu cara lokal' : 'tempel kunci di sini, otomatis dites'}
           value={kunci}
           disabled={sibuk || readOnly}
           onChange={(e) => setKunci(e.target.value)}
@@ -130,7 +143,6 @@ function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotView; on
             </label>
           )}
         </div>
-        {s.slot === 'gpt_image' && s.penyedia === '9router' && <Sembilan s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
         <label className="mt2Inline">
           Catatan
           <input
@@ -218,7 +230,7 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
             })}
           </div>
           <details className="mt2Adv">
-            <summary className="small">Pengaturan lanjutan (batas biaya, penyedia, model)</summary>
+            <summary className="small">Pengaturan lanjutan (batas biaya, model)</summary>
             <div className="mt2AdvBody">
               <label className="mt2Inline">
                 Batas biaya per hari (Rp, kosong = tanpa batas)
@@ -232,27 +244,6 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
                 Simpan batas
               </button>
               <span className="mt2Meta">{teksHariIni(d.hari_ini)} · {teksBatasPermintaan(d.batas_permintaan)}</span>
-              {d.slot
-                .filter((s) => s.slot === 'gpt_image')
-                .map((s) => (
-                  <label key={s.slot} className="mt2Inline">
-                    Penyedia gambar utama
-                    <select
-                      aria-label="Penyedia GPT Image"
-                      value={s.penyedia ?? 'openai'}
-                      disabled={readOnly}
-                      onChange={(e) =>
-                        void api.mt2.slotAtur(s.slot, { penyedia: e.target.value }).then(ganti, setError)
-                      }
-                    >
-                      {PENYEDIA_GAMBAR.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.teks}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
               {d.slot
                 .filter((s) => s.slot !== 'penilai')
                 .map((s) => (
@@ -300,7 +291,7 @@ function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean
           style={{ width: 180 }}
         />
       </label>
-      <div className="mt2Meta">Kunci API 9router ditempel di kotak kunci di atas. Kalau pakai langganan Codex, isi harga Rp 0 supaya biaya bisa dihitung.</div>
+      <div className="mt2Meta">Kunci API 9router ditempel di kotak kunci di bawah. Kalau pakai langganan Codex, isi harga Rp 0 supaya biaya bisa dihitung.</div>
     </div>
   );
 }
