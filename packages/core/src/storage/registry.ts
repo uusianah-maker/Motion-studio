@@ -105,11 +105,63 @@ function validateRegistry(x: unknown): Registry {
   return reg;
 }
 
+/** A fresh, mutable registry: callers that change it and then `saveRegistry` must use this one. */
 export const loadRegistry = (ws: Workspace): Promise<Registry> =>
   readJson(metaPath(ws, META_FILES.registry), validateRegistry, 'INDEX_INVALID');
 
-export const saveRegistry = (ws: Workspace, reg: Registry): Promise<void> =>
-  writeJsonAtomic(metaPath(ws, META_FILES.registry), validateRegistry(reg));
+export async function saveRegistry(ws: Workspace, reg: Registry): Promise<void> {
+  const file = metaPath(ws, META_FILES.registry);
+  roCache.delete(file);
+  try {
+    await writeJsonAtomic(file, validateRegistry(reg));
+  } finally {
+    roCache.delete(file);
+  }
+}
+
+// ------------------------------------------------------------------ read-only cache (open lag, Des)
+
+/**
+ * Read-only registry cache. Opening the editor reads registry.json ~28 times (media list, stream
+ * links, visuals, proxy checks); parsing + validating a 650 KB file each time held up every other
+ * request. The cached object is DEEP-FROZEN and shared: only read-only call sites may use it.
+ * It is keyed by the file's stat (mtime, ctime, size, inode). Every write replaces the file by
+ * rename (writeJsonAtomic), in this process or another (Python engine, a second server), so any
+ * write gives a new key; `saveRegistry` also clears it at once.
+ */
+const roCache = new Map<string, { key: string; reg: Registry }>();
+
+const statKey = (st: { mtimeMs: number; ctimeMs: number; size: number; ino: number }) => `${st.mtimeMs}|${st.ctimeMs}|${st.size}|${st.ino}`;
+
+function deepFreeze<T>(x: T): T {
+  if (x && typeof x === 'object' && !Object.isFrozen(x)) {
+    Object.freeze(x);
+    for (const v of Object.values(x as Record<string, unknown>)) deepFreeze(v);
+  }
+  return x;
+}
+
+/** Same data as `loadRegistry`, but cached and frozen: NEVER mutate it (use `loadRegistry` to change + save). */
+export async function loadRegistryRO(ws: Workspace): Promise<Registry> {
+  const file = metaPath(ws, META_FILES.registry);
+  const st = await fsp.stat(file).catch(() => null);
+  if (!st) {
+    roCache.delete(file);
+    return loadRegistry(ws); // the typed "cannot read" error, same as before
+  }
+  const key = statKey(st);
+  const hit = roCache.get(file);
+  if (hit?.key === key) return hit.reg;
+  const reg = deepFreeze(await loadRegistry(ws));
+  // Changed while we read it: answer this read, but do not keep it under a key it may not match.
+  const after = await fsp.stat(file).catch(() => null);
+  if (after && statKey(after) === key) roCache.set(file, { key, reg });
+  else roCache.delete(file);
+  return reg;
+}
+
+/** Tests only: forget every cached registry. */
+export const clearRegistryCache = (): void => roCache.clear();
 
 const safeExt = (name: string): string => {
   const ext = path.extname(name).toLowerCase();

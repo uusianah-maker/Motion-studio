@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { blurAt, placeOnCanvas } from '../../../../packages/core/dist/storage/framing.js';
 import { zoomAt } from '../../../../packages/core/dist/storage/effects.js';
 import { type KfValues, keyframeAt, keyframeCss } from '../../../../packages/core/dist/storage/keyframes.js';
@@ -18,13 +18,12 @@ import { TextOverlay } from './TextOverlay';
 import { OverlayLayer } from './OverlayLayer';
 import { type Overlay, contentEnd } from '../../../../packages/core/dist/storage/overlay.js';
 import { CANVAS_RATIOS, type CanvasRatio, aspectCss, clipAt, safeInsets, sourceSeconds } from '../lib';
+import { PLAYHEAD_PUBLISH_MS, driftCorrect, isCut, poolKeyFor, previewTransitions, seekTolerance, transitionAt } from '../previewCut';
 
 type Layer = 'visual' | 'audio';
 
 /** Pool of <video> elements for the picture (on screen + the next sources ready). */
 const POOL = 3;
-/** The source an element plays for a clip (a stabilised clip plays its stabilised copy). */
-const poolKeyOf = (c: Clip | null): string | null => (c?.media ? (c.stabil ? `${c.media.version_id}@${c.stabil}` : c.media.version_id) : null);
 /** The first clip of a layer that starts at or after `ms`. */
 const nextOf = (clips: Clip[], ms: number): Clip | null => clips.filter((c) => c.media && c.start_ms >= ms).sort((a, b) => a.start_ms - b.start_ms)[0] ?? null;
 
@@ -153,7 +152,12 @@ export function Preview({
   const tracks = project.timeline.tracks;
   const clipsOf = (kind: string) => tracks.filter((t) => t.kind === kind).flatMap((t) => t.clips);
   const end = contentEnd(tracks); // R26: whole-video overlays follow the video, as in the render
-  const t = playhead;
+  // Des 2026 (lag): while playing, the picture follows a LOCAL clock (this component re-renders every
+  // frame); the editor's playhead (timeline line, panels) is published at most every PLAYHEAD_PUBLISH_MS,
+  // so the whole editor no longer re-renders 60× per second. Paused: the editor's playhead rules.
+  const [liveT, setLiveT] = useState<number | null>(null);
+  const liveRef = useRef<number | null>(null);
+  const t = playing && liveT !== null ? liveT : playhead;
   {
     const sc = loop === 'klip' && selectedClipId ? tracks.flatMap((x) => x.clips).find((c) => c.clip_id === selectedClipId) : null;
     loopRef.current = loop === 'semua' ? { mode: 'semua', from: 0, to: end } : sc ? { mode: 'klip', from: sc.start_ms, to: sc.end_ms } : { mode: 'off', from: 0, to: 0 };
@@ -168,13 +172,17 @@ export function Preview({
   // The visual clip that comes after this one (b-roll over video, as in `visual`), or the first one
   // starting within 3 s of a gap: its source is made ready in a hidden pool element.
   const visualAt = (ms: number) => clipAt(clipsOf('broll'), ms) ?? clipAt(clipsOf('video'), ms);
+  // Des 2026: the clips an element may have shown (sync looks up the one it showed last).
+  const visualById = useRef(new Map<string, Clip>());
+  visualById.current = new Map([...clipsOf('video'), ...clipsOf('broll')].map((c) => [c.clip_id, c]));
   const nextFrom = visual ? visual.end_ms : t;
   const nextVisual =
     visualAt(nextFrom) ??
     [...clipsOf('broll'), ...clipsOf('video')].filter((c) => c.media && c.start_ms >= nextFrom && c.start_ms - nextFrom < 3000).sort((a, b) => a.start_ms - b.start_ms)[0] ??
     null;
-  const curKey = poolKeyOf(visual);
-  const nextKey = poolKeyOf(nextVisual);
+  // Des 2026: a jump cut inside one file gets its own element (pre-seeked), see poolKeyFor.
+  const curKey = poolKeyFor(visual, visualAt);
+  const nextKey = poolKeyFor(nextVisual, visualAt);
   const pickSlot = (key: string): number => {
     const have = poolKey.current.indexOf(key);
     if (have >= 0) return have;
@@ -267,6 +275,7 @@ export function Preview({
       }
       if (!clip?.media) {
         if (!el.paused) el.pause();
+        delete el.dataset.clip;
         if (el.dataset.vid) {
           el.removeAttribute('src');
           el.dataset.vid = '';
@@ -296,7 +305,15 @@ export function Preview({
       const stepped = layer === 'visual' && (!!clip.reverse || !!clip.freeze);
       const rate = (clip.speed ?? 1) * speedRef.current;
       if (!stepped && el.playbackRate !== rate) el.playbackRate = rate;
-      const tolerance = isPlaying && !stepped ? 0.3 * Math.max(1, rate) : 0.04;
+      // Des 2026: an element switching to a clip that cuts away from what it played seeks exactly
+      // (a 100 ms jump cut used to hide inside the 0.3 s tolerance and stall / skip).
+      let cut = false;
+      if (layer === 'visual' && el.dataset.clip !== clip.clip_id) {
+        cut = isCut(el.dataset.clip ? visualById.current.get(el.dataset.clip) : null, clip, at);
+        el.dataset.clip = clip.clip_id;
+        el.dataset.since = String(performance.now());
+      }
+      const tolerance = seekTolerance({ playing: isPlaying, stepped, rate, cut });
       // Before metadata the element cannot seek; the next sync (every frame while playing, or on
       // the next playhead change) corrects it once it is ready.
       if (el.readyState < 1) el.addEventListener('loadedmetadata', () => (el.currentTime = want), { once: true });
@@ -331,13 +348,22 @@ export function Preview({
 
   useEffect(() => {
     if (!playing) {
+      // Des 2026: hand the exact stop position to the editor (the last publish may be up to
+      // PLAYHEAD_PUBLISH_MS old) — unless the editor already moved the playhead itself (a seek).
+      if (liveRef.current !== null && lastTick.current !== null && Math.abs(playhead - lastTick.current) <= 1) setPlayhead(Math.round(liveRef.current));
       clock.current = null;
       lastTick.current = null;
+      liveRef.current = null;
+      setLiveT(null);
       return;
     }
     clock.current = { wall: performance.now(), base: playhead >= end ? loopRef.current.from : playhead };
+    liveRef.current = clock.current.base;
+    setLiveT(clock.current.base);
     let raf = 0;
     let lastWall = performance.now();
+    let lastPublish = -Infinity;
+    let driftClip: string | null = null;
     const tick = () => {
       const c = clock.current;
       if (!c) return;
@@ -348,12 +374,16 @@ export function Preview({
       let now = c.base + (w - c.wall);
       const el = videoRef.current;
       const vc = visualRef.current;
-      if (el && vc?.media && !el.paused && !el.seeking && el.readyState >= 2 && !vc.reverse && !vc.freeze && now >= vc.start_ms && now < vc.end_ms) {
+      // Des 2026: pull the clock toward the video only for the clip the element really shows, the same
+      // clip as on the previous tick, once it has settled — and never back across the clip's start
+      // (the old nudge dragged the clock back over a cut, so jump cuts stalled or repeated).
+      const sameClip = !!vc && driftClip === vc.clip_id && el?.dataset.clip === vc.clip_id;
+      driftClip = vc?.clip_id ?? null;
+      if (el && vc?.media && sameClip && !el.paused && !el.seeking && el.readyState >= 2 && !vc.reverse && !vc.freeze) {
         const drift = ((el.currentTime - sourceSeconds(vc, now)) * 1000) / ((vc.speed ?? 1) * speedRef.current);
-        if (Math.abs(drift) < 250) {
-          c.base += drift * 0.2;
-          now += drift * 0.2;
-        }
+        const fixed = driftCorrect({ now, clipStart: vc.start_ms, clipEnd: vc.end_ms, sameClip, sinceMs: Math.min(w - Number(el.dataset.since ?? w), now - vc.start_ms), driftMs: drift });
+        c.base += fixed - now;
+        now = fixed;
       }
       const lp = loopRef.current;
       if (lp.mode !== 'off' && lp.to > lp.from && now >= lp.to) {
@@ -362,12 +392,19 @@ export function Preview({
         c.wall = performance.now();
         now = lp.from;
       } else if (now >= end) {
+        liveRef.current = end;
+        lastTick.current = end;
         setPlayhead(end);
         setPlaying(false);
         return;
       }
-      lastTick.current = Math.round(now);
-      setPlayhead(lastTick.current);
+      liveRef.current = now;
+      setLiveT(Math.round(now));
+      if (w - lastPublish >= PLAYHEAD_PUBLISH_MS) {
+        lastPublish = w;
+        lastTick.current = Math.round(now);
+        setPlayhead(lastTick.current);
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -382,6 +419,8 @@ export function Preview({
     if (Math.abs(playhead - lastTick.current) > 80) {
       clock.current = { wall: performance.now(), base: playhead };
       lastTick.current = playhead;
+      liveRef.current = playhead;
+      setLiveT(playhead);
     }
   }, [playhead, playing]);
 
@@ -457,19 +496,18 @@ export function Preview({
   // "Ringan": no LUT colour matrix (an SVG filter re-run on every frame), no blur boxes, no grain.
   const css = look && lutVals && !ringan ? { ...look, filter: `${look.filter} url(#lutPreview)`.trim() } : look;
   const fit = visual?.fit;
-  const allVisual = [...clipsOf('video'), ...clipsOf('broll')];
-  const halfMs = (c: Clip, prev: Clip | null) => (c.transition ? Math.min(c.transition.ms / 2, c.end_ms - c.start_ms, prev ? prev.end_ms - prev.start_ms : 0) : 0);
-  let trans: ReturnType<typeof transitionCss> | null = null;
-  if (visual) {
-    // Into the current clip …
-    const prev = clipAt(clipsOf('broll'), visual.start_ms - 1) ?? clipAt(clipsOf('video'), visual.start_ms - 1);
-    const h = halfMs(visual, prev);
-    if (h > 0 && prev && t - visual.start_ms < h) trans = transitionCss(visual.transition!.type, 0.5 + (t - visual.start_ms) / (2 * h));
-    // … or out of it, into the next one.
-    const next = allVisual.find((c) => c.start_ms === visual.end_ms && c.transition);
-    const nh = next ? halfMs(next, visual) : 0;
-    if (!trans && next && nh > 0 && visual.end_ms - t <= nh) trans = transitionCss(next.transition!.type, 0.5 - (visual.end_ms - t) / (2 * nh));
-  }
+  // Des 2026 (ronde 2): the transitions exactly as the render makes them (same core code: per visual
+  // segment, render fps, back-to-back transitions, spare-source limit); none → hard cut.
+  const spans = useMemo(() => {
+    const probeOf = new Map(media.flatMap((m) => m.versions).map((ver) => [ver.version_id, ver.probe]));
+    const probe = (x: Clip) => (x.media ? probeOf.get(x.media.version_id) : undefined);
+    return previewTransitions(project.timeline, (x) => probe(x)?.duration_ms, (x) => {
+      const p = probe(x);
+      return p ? !!p.video_codec : !!x.media;
+    });
+  }, [project.timeline, media]);
+  const tr = visual ? transitionAt(spans, t) : null;
+  const trans: ReturnType<typeof transitionCss> | null = tr ? transitionCss(tr.type, tr.p) : null;
   // Malam 15 Nov: keyframes of the visual clip (same curve as the render).
   const kf = visual?.keyframes?.length ? keyframeCss(keyframeAt(visual.keyframes, t - visual.start_ms)) : {};
   const bgRef = useRef<HTMLCanvasElement>(null);

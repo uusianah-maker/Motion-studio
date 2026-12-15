@@ -25,6 +25,8 @@ const RULES: { method: RegExp; path: RegExp; roles: readonly Role[] }[] = [
   { method: /./, path: /^\/api\/ai\/(usage|log)$/, roles: OWNER },
   // R12a: AI gambar settings (provider, key hint, budget) are the owner's, reading them too.
   { method: /./, path: /^\/api\/ai\/gambar(\/|$)/, roles: OWNER },
+  // Motion Transfer v2 key slots (provider, key hint, prices), reading them too.
+  { method: /./, path: /^\/api\/ai\/mt2-slot(\/|$)/, roles: OWNER },
   // Halaman Tim: who may sign in, and with which role, is the owner's (reading it too).
   { method: /./, path: /^\/api\/team(\/|$)/, roles: OWNER },
   { method: /^(GET|HEAD)$/, path: /./, roles: ALL },

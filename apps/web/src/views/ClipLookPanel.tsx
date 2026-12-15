@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ADJUST_KEYS, ADJUST_RANGE, type Adjust, DEFAULT_DUCK, LOOKS, LOOK_IDS, NO_ADJUST, TRANSITIONS, TRANSITION_LABEL, TRANSITION_MS, type TransitionType } from '../../../../packages/core/dist/storage/clipLook.js';
+import { ZOOM_THROUGH_MS, ZOOM_Y_BAWAAN, zoomThroughStart } from '../../../../packages/core/dist/storage/effects.js';
 import type { Api, Clip, EditOp, Track } from '../api';
 import { LutSwatch } from './LutSwatch';
 import { parseDecimal } from '../lib';
@@ -213,9 +214,9 @@ export function ClipLookPanel({ clip, kind, submit, duck, brandLook, api = null,
                 onChange={(e) => {
                   const v = e.target.value;
                   if (v === 'zoom_through') {
-                    // The zoom-through effect that already exists: a short push-in across the cut.
-                    const at = clip.start_ms;
-                    submit([{ op: 'add_clip', track_kind: 'effects', start_ms: Math.max(0, at - 200), duration_ms: 400, effect: { type: 'zoom_through', scale: 1.4, x: 0.5, y: 0.5 } }]);
+                    // The zoom-through effect that already exists: a short push-in across the cut,
+                    // placed so the bell's peak (ZT_PEAK of the span) lands exactly on the cut.
+                    submit([{ op: 'add_clip', track_kind: 'effects', start_ms: zoomThroughStart(clip.start_ms, ZOOM_THROUGH_MS), duration_ms: ZOOM_THROUGH_MS, effect: { type: 'zoom_through', scale: 1.4, x: 0.5, y: ZOOM_Y_BAWAAN } }]);
                   } else submit([{ op: 'set_picture', clip_id: clip.clip_id, transition: v ? { type: v as TransitionType, ms: clip.transition?.ms ?? 500 } : null }]);
                 }}
               >

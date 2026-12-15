@@ -337,6 +337,17 @@ def pasang_utuh(segs, utuh, duration_ms):
     return sorted(list(segs) + tambah, key=lambda s: s["srcStartMs"])
 
 
+JARAK_SAMBUNG_MS = 150  # jeda dibuang lebih pendek dari ini (tanpa kata dibuang) = tidak dipotong
+
+
+def _sambung_mikro(akhir_frame: int, mulai_frame: int, words) -> bool:
+    """True kalau celah sumber [akhir, mulai) (frame) < JARAK_SAMBUNG_MS dan tidak memuat kata yang dibuang."""
+    a, b = akhir_frame * 1000 / FPS, mulai_frame * 1000 / FPS
+    if b - a >= JARAK_SAMBUNG_MS or b <= a:
+        return False
+    return not any(w.get("cut") and w["startMs"] < b and w["endMs"] > a for w in words or [])
+
+
 def run_cut(tr, words=None):
     """Jalankan auto-cut. Kembalikan potongan, peta waktu, caption, dan laporan.
 
@@ -352,11 +363,14 @@ def run_cut(tr, words=None):
     segs = pasang_utuh(segs, tr.get("utuh"), tr["durationMs"])
 
     # Snap ke frame (30 fps). Potongan yang bersentuhan digabung.
+    # Des 2026 (keluhan "cut to cut belum smooth"): jeda yang dibuang < JARAK_SAMBUNG_MS tanpa satu kata pun
+    # yang dibuang di dalamnya juga digabung: memotong 100-150 ms hampir tidak menghemat waktu tetapi membuat
+    # gambar "kedut" (jump cut mikro).
     segments = []
     for s in segs:
         sf = int(s["srcStartMs"] * FPS // 1000)
         ef = -(-s["srcEndMs"] * FPS // 1000)  # ceil
-        if segments and sf <= segments[-1]["endFrame"]:
+        if segments and (sf <= segments[-1]["endFrame"] or _sambung_mikro(segments[-1]["endFrame"], sf, words)):
             segments[-1]["endFrame"] = max(segments[-1]["endFrame"], ef)
         else:
             segments.append({"startFrame": sf, "endFrame": ef})

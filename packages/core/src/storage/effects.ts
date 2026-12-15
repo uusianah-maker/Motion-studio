@@ -8,15 +8,36 @@
  * 25 Nov (keluhan owner "zoom in zoom out pergerakannya masih kasar"): the ramp was 250 ms (±7
  * frames). Default ramp now `RAMP_MS` = 600 ms, adjustable per effect (`ramp_ms` 100–3000), and
  * zoom_through eases in-out instead of a linear push.
+ * Des 2026 (keluhan owner "zoom in / zoom out / tracking masih kasar"):
+ *  - `smooth` ramps use smootherstep (`mulus`: speed AND acceleration start/end at 0) instead of the
+ *    cosine, so the push starts and lands without a jolt;
+ *  - `zoom_through` is a bell, no longer a push that snapped from `scale` back to 1 in one frame at
+ *    the end of the span: it ramps in (`in`, cubic) up to `ZT_PEAK` of the span (the cut sits there:
+ *    450 / (450 + 600) like the engine's keyframe zoom-through) and eases back to 1 (`lembut`).
  */
 import { StorageError } from './errors.js';
-import { easeOf } from './keyframes.js';
+import { easeExpr, easeOf } from './keyframes.js';
 
 export type ClipEffect = { type: 'zoom'; scale: number; mode: 'cut' | 'smooth'; x: number; y: number; ramp_ms?: number } | { type: 'zoom_through'; scale: number; x: number; y: number };
 
 export const RAMP_MS = 600;
 export const RAMP_LIMITS = [100, 3000] as const;
 export const EFFECT_LIMITS = { scale: [1.02, 2.5] as const };
+/**
+ * Des 2026: vertical zoom anchor when no face / product position is known (0..1 of the canvas
+ * height). A little above the middle: a face in the upper third stays in the picture and the zoom
+ * never pushes toward the caption at y 0.75 (`CAPTION_POS`). Engine readers fall back to (0.5, 0.42).
+ */
+export const ZOOM_Y_BAWAAN = 0.42;
+/** Des 2026: fraction of a zoom_through span where the bell peaks (ramp in 450 ms : out 600 ms). */
+export const ZT_PEAK = 0.43;
+/**
+ * Des 2026 (ronde 2): start of a zoom_through span of `durationMs` whose bell peak lands exactly on
+ * the cut at `cutMs` (never before 0). The editor's "Transisi masuk → Zoom-through" uses it.
+ */
+/** Length (ms) of the zoom_through span the editor adds at a cut. */
+export const ZOOM_THROUGH_MS = 400;
+export const zoomThroughStart = (cutMs: number, durationMs: number): number => Math.max(0, cutMs - Math.round(ZT_PEAK * durationMs));
 
 const bad = (msg: string): never => {
   throw new StorageError('EDIT_INVALID', msg);
@@ -52,8 +73,13 @@ export const rampOf = (len: number, ramp = RAMP_MS) => Math.max(1, Math.min(ramp
 
 /** Zoom factor of one effect at `ms` (relative to its clip start). */
 export function zoomAt(e: ClipEffect, ms: number, len: number): number {
-  if (e.type === 'zoom') return e.mode === 'cut' ? e.scale : 1 + (e.scale - 1) * easeOf('ease', Math.min(1, Math.max(0, Math.min(ms, len - ms) / rampOf(len, e.ramp_ms))));
-  return 1 + (e.scale - 1) * easeOf('ease', Math.min(1, Math.max(0, ms / Math.max(1, len))));
+  if (e.type === 'zoom') return e.mode === 'cut' ? e.scale : 1 + (e.scale - 1) * easeOf('mulus', Math.min(1, Math.max(0, Math.min(ms, len - ms) / rampOf(len, e.ramp_ms))));
+  return 1 + (e.scale - 1) * throughShape(Math.min(1, Math.max(0, ms / Math.max(1, len))));
+}
+
+/** Des 2026: zoom_through bell 0 → 1 → 0 over p = 0..1 (peak at `ZT_PEAK`). */
+export function throughShape(p: number): number {
+  return p < ZT_PEAK ? easeOf('in', p / ZT_PEAK) : 1 - easeOf('lembut', (p - ZT_PEAK) / (1 - ZT_PEAK));
 }
 
 /** FFmpeg expression of the same curve in terms of `t` (seconds) for a clip at [s, e). */
@@ -63,7 +89,11 @@ export function zoomExpr(e: ClipEffect, s: number, end: number): string {
     if (e.mode === 'cut') return `${e.scale}`;
     const E = (end / 1000).toFixed(3);
     const R = (rampOf(end - s, e.ramp_ms) / 1000).toFixed(4);
-    return `(1+${(e.scale - 1).toFixed(4)}*(0.5-0.5*cos(PI*clip(min(t-${S},${E}-t)/${R},0,1))))`;
+    return `(1+${(e.scale - 1).toFixed(4)}*${easeExpr('mulus', `clip(min(t-${S},${E}-t)/${R},0,1)`)})`;
   }
-  return `(1+${(e.scale - 1).toFixed(4)}*(0.5-0.5*cos(PI*clip((t-${S})/${(Math.max(1, end - s) / 1000).toFixed(3)},0,1))))`;
+  const P = `clip((t-${S})/${(Math.max(1, end - s) / 1000).toFixed(3)},0,1)`;
+  const c = ZT_PEAK;
+  const up = easeExpr('in', `(${P}/${c})`);
+  const down = `(1-${easeExpr('lembut', `((${P}-${c})/${(1 - c).toFixed(2)})`)})`;
+  return `(1+${(e.scale - 1).toFixed(4)}*if(lt(${P},${c}),${up},${down}))`;
 }

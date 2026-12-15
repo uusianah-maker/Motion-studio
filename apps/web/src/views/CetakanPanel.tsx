@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CETAKAN, CETAKAN_LABEL, type CetakanId, type Kalimat, type Usulan, kataPenting, opsCetakan, pilihCetakan } from '../../../../packages/core/dist/storage/cetakan.js';
+import { ZOOM_Y_BAWAAN } from '../../../../packages/core/dist/storage/effects.js';
 import type { AiConnection, Api, BrandAsset, Clip, EditOp, Media, Project } from '../api';
 import { formatDuration } from '../lib';
 
@@ -132,7 +133,7 @@ export function CetakanPanel({ api, project, media, aset, selectedClip, playhead
     const hit = (kind: string, a: number, b: number) => project.timeline.tracks.some((t) => t.kind === kind && t.clips.some((c) => a < c.end_ms && c.start_ms < b));
     const w = ctx().sfx.whoosh;
     const ops: EditOp[] = [];
-    if (!hit('effects', at, at + 1200)) ops.push({ op: 'add_clip', track_kind: 'effects', start_ms: at, duration_ms: 1200, effect: { type: 'zoom', scale: 1.2, mode: 'smooth', x: 0.5, y: 0.5, ramp_ms: 500 } } as EditOp);
+    if (!hit('effects', at, at + 1200)) ops.push({ op: 'add_clip', track_kind: 'effects', start_ms: at, duration_ms: 1200, effect: { type: 'zoom', scale: 1.2, mode: 'smooth', x: 0.5, y: ZOOM_Y_BAWAAN, ramp_ms: 500 } } as EditOp);
     if (w && !hit('sfx', at, at + (w.durasi_ms ?? 800))) ops.push({ op: 'add_clip', track_kind: 'sfx', media: { media_id: w.media_id, version_id: w.version_id }, start_ms: at, duration_ms: Math.max(100, Math.min(w.durasi_ms ?? 800, 3000)) } as EditOp);
     if (!ops.length) return setNote('Di playhead sudah ada zoom / SFX.');
     await edit(ops).then(

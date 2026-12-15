@@ -9,7 +9,7 @@ import { isSafeId } from './ids.js';
 import { readJson, writeJsonAtomic } from './jsonStore.js';
 import { MEDIA_AREAS } from './permissions.js';
 import { probeFile } from './probe.js';
-import { loadRegistry } from './registry.js';
+import { loadRegistryRO } from './registry.js';
 import { LAYOUT, type Workspace } from './workspace.js';
 
 /**
@@ -134,7 +134,7 @@ async function makeThumbs(file: string, durationMs: number, srcW: number, srcH: 
 /** Waveform + thumbnails of one media version (read-only). Cached per version. */
 export async function mediaVisuals(ws: Workspace, input: { version_id: string; signal?: AbortSignal; now?: number }): Promise<MediaVisuals & { cached: boolean }> {
   if (!isSafeId(input.version_id)) throw new StorageError('NOT_FOUND', 'Versi media tidak ditemukan');
-  const reg = await loadRegistry(ws);
+  const reg = await loadRegistryRO(ws);
   const v = reg.versions[input.version_id];
   if (!v) throw new StorageError('NOT_FOUND', 'Versi media tidak ditemukan');
   if (v.lifecycle !== 'active') throw new StorageError('PRECONDITION', `Media sedang ${v.lifecycle}; pulihkan dulu`);

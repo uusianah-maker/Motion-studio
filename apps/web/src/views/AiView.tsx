@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AiCatalogItem, AiConnection, AiLogEntry, AiSettings, AiUsage, Api, Capability, ImageAiUsage, ImageAiView, ProviderId } from '../api';
 import { formatDate, parseDecimal } from '../lib';
 import { ErrorNotice } from '../ui';
+import { KunciApi } from './mt2/KunciApi';
 
 const MODE_TEXT: Record<AiSettings['mode'], string> = {
   local: 'Lokal saja: hanya perintah yang dikenali aturan. Tidak pernah memanggil AI, tanpa biaya API.',
@@ -84,6 +85,8 @@ export function AiView({ api }: { api: Api }) {
 
       <TempelKunci api={api} conns={conns} onDone={() => load().catch(setError)} />
 
+      <KunciApi api={api} />
+
       <details className="card aiSection" aria-label="Pengaturan lanjutan AI">
       <summary>
         <b>Pengaturan lanjutan</b> <span className="muted small">(tidak perlu diubah — AI gambar, mode, koneksi manual, batas biaya, log)</span>
@@ -163,7 +166,24 @@ export function AiView({ api }: { api: Api }) {
             </li>
           ))}
         </ul>
-        <AddConnection catalog={catalog} busy={busy} onAdd={(body) => act(() => api.aiAdd(body), 'Koneksi ditambahkan. Klik "Tes koneksi" untuk mengecek key-nya.')} />
+        <AddConnection
+          catalog={catalog}
+          busy={busy}
+          onAdd={(body) =>
+            act(async () => {
+              // Owner 15 Des: test first, keep it only when it works — a saved connection that cannot work helps nobody.
+              const c = await api.aiAdd(body);
+              const r = await api.aiTest(c.connection_id).catch((e: unknown) => {
+                void api.aiRemove(c.connection_id).catch(() => undefined);
+                throw e;
+              });
+              if (!r.result.ok) {
+                await api.aiRemove(c.connection_id).catch(() => undefined);
+                throw new Error(`Tes koneksi gagal, tidak disimpan: ${r.result.error?.message ?? 'server tidak menjawab'}. Cek alamat server, API key, dan nama model.`);
+              }
+            }, '✓ Tes koneksi berhasil, koneksi disimpan.')
+          }
+        />
       </section>
 
       {settings && usage && <BudgetSection settings={settings} usage={usage} busy={busy} onSave={(b) => act(() => api.aiSettings({ budget: b }), 'Batas anggaran disimpan.')} />}
@@ -395,7 +415,6 @@ function RotateKey({ onRotate, disabled, label }: { onRotate: (key: string) => P
 
 function AddConnection({ catalog, busy, onAdd }: { catalog: AiCatalogItem[]; busy: boolean; onAdd: (b: Parameters<Api['aiAdd']>[0]) => Promise<boolean> }) {
   const [provider, setProvider] = useState<ProviderId>('anthropic');
-  const [label, setLabel] = useState('');
   const [model, setModel] = useState('');
   const [key, setKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -413,7 +432,6 @@ function AddConnection({ catalog, busy, onAdd }: { catalog: AiCatalogItem[]; bus
   const submit = async () => {
     const ok = await onAdd({
       provider,
-      ...(label.trim() ? { label: label.trim() } : {}),
       model: model.trim(),
       ...(key ? { api_key: key } : {}),
       capabilities: caps,
@@ -423,7 +441,6 @@ function AddConnection({ catalog, busy, onAdd }: { catalog: AiCatalogItem[]; bus
     if (!ok) return; // keep what was typed so it can be fixed
     setKey('');
     setModel('');
-    setLabel('');
     setOpen(false);
   };
 
@@ -442,10 +459,6 @@ function AddConnection({ catalog, busy, onAdd }: { catalog: AiCatalogItem[]; bus
           </select>
         </label>
         <label>
-          Nama
-          <input aria-label="Nama koneksi" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} placeholder={item?.label} />
-        </label>
-        <label>
           Model
           <input aria-label="Model" value={model} maxLength={100} onChange={(e) => setModel(e.target.value)} placeholder={item?.model_hint} />
         </label>
@@ -455,7 +468,7 @@ function AddConnection({ catalog, busy, onAdd }: { catalog: AiCatalogItem[]; bus
         </label>
         <label>
           Alamat server {provider === 'openai_compatible' ? '' : <span className="muted">(kosongkan = resmi)</span>}
-          <input aria-label="Alamat server" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={item?.base_url ?? 'http://127.0.0.1:11434'} />
+          <input aria-label="Alamat server" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={item?.base_url ?? 'http://127.0.0.1:20128'} />
         </label>
         <fieldset>
           <legend>Kemampuan</legend>
@@ -482,8 +495,9 @@ function AddConnection({ catalog, busy, onAdd }: { catalog: AiCatalogItem[]; bus
       </div>
       <p className="muted small">Isi harga sesuai halaman harga resmi provider: dipakai untuk memperkirakan biaya dan menahan panggilan yang melewati batas anggaran.</p>
       <button className="btn primary" disabled={busy || !model.trim() || !caps.length || (!!item?.key_required && key.length < 8)} onClick={() => void submit()}>
-        Simpan koneksi
+        {busy ? 'Mengetes…' : 'Tes & simpan'}
       </button>
+      <span className="muted small"> Dites dulu; hanya disimpan kalau berhasil.</span>
     </details>
   );
 }

@@ -54,10 +54,11 @@ describe('R23d transisi', () => {
     await createProject(fx.ws, { project_id: 'tr', name: 'tr' });
     await svc.editTimeline({ project_id: 'tr', expected_revision: 0, actor: 'user', ops: [
       { op: 'add_clip', track_kind: 'video', media: red, start_ms: 0, duration_ms: 1000, in_ms: 1000 },
-      { op: 'add_clip', track_kind: 'video', media: blue, start_ms: 1000, duration_ms: 1000, transition: { type: 'hitam', ms: 600 } },
-      { op: 'add_clip', track_kind: 'video', media: red, start_ms: 2000, duration_ms: 1000, transition: { type: 'zoom_in', ms: 400 } },
-      { op: 'add_clip', track_kind: 'video', media: blue, start_ms: 3000, duration_ms: 1000, transition: { type: 'blur', ms: 400 } },
-      { op: 'add_clip', track_kind: 'video', media: red, start_ms: 4000, duration_ms: 1000, transition: { type: 'pull_out', ms: 600 } },
+      // Des 2026: each incoming clip starts 1 s into its source (spare footage for the blend, else hard cut).
+      { op: 'add_clip', track_kind: 'video', media: blue, start_ms: 1000, duration_ms: 1000, in_ms: 1000, transition: { type: 'hitam', ms: 600 } },
+      { op: 'add_clip', track_kind: 'video', media: red, start_ms: 2000, duration_ms: 1000, in_ms: 1000, transition: { type: 'zoom_in', ms: 400 } },
+      { op: 'add_clip', track_kind: 'video', media: blue, start_ms: 3000, duration_ms: 1000, in_ms: 1000, transition: { type: 'blur', ms: 400 } },
+      { op: 'add_clip', track_kind: 'video', media: red, start_ms: 4000, duration_ms: 1000, in_ms: 1000, transition: { type: 'pull_out', ms: 600 } },
     ] as never });
     const res = await renderProject(fx.ws, { project_id: 'tr', output_name: 'tr.mp4', actor: 'user' }, { settings: { short_side: 180, preset: 'ultrafast' } });
     expect(res.status).toBe('completed');
@@ -106,8 +107,9 @@ describe('R23d transisi', () => {
     await createProject(fx.ws, { project_id: 'sg', name: 'sg' });
     await svc.editTimeline({ project_id: 'sg', expected_revision: 0, actor: 'user', ops: [
       { op: 'add_clip', track_kind: 'video', media: red, start_ms: 0, duration_ms: 1000, in_ms: 1000 },
-      { op: 'add_clip', track_kind: 'video', media: red, start_ms: 1000, duration_ms: 1000, transition: { type: 'spin', ms: 800 } },
-      { op: 'add_clip', track_kind: 'video', media: bars, start_ms: 2000, duration_ms: 1000, transition: { type: 'glitch', ms: 600 } },
+      // Des 2026: spare footage before each incoming clip (else hard cut).
+      { op: 'add_clip', track_kind: 'video', media: red, start_ms: 1000, duration_ms: 1000, in_ms: 1000, transition: { type: 'spin', ms: 800 } },
+      { op: 'add_clip', track_kind: 'video', media: bars, start_ms: 2000, duration_ms: 1000, in_ms: 1000, transition: { type: 'glitch', ms: 600 } },
     ] as never });
     const res = await renderProject(fx.ws, { project_id: 'sg', output_name: 'sg.mp4', actor: 'user' }, { settings: { short_side: 180, preset: 'ultrafast' } });
     expect(res.status).toBe('completed');

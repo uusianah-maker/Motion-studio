@@ -5,6 +5,7 @@
  */
 import { emptyKit } from '../brand';
 import { type PolaDemoKeys, createPolaDemo, demoUrl } from './polaDemo';
+import { createDemoMt2, demoTransfer } from './mockMt2';
 import { checkBrandGuard, localDate, validateGuard } from '../../../../packages/core/dist/storage/brandGuard.js';
 import { checkPlan, diffTimelines, planLocal } from '../../../../packages/core/dist/storage/copilot.js';
 import { applyOps } from '../../../../packages/core/dist/storage/timeline.js';
@@ -802,7 +803,7 @@ export function createDemoApi(): Api {
       reviews.set(id, r);
       return { state: status === 'lulus' ? 'lulus' : 'revisi' };
     },
-    engineInfo: async () => ({ installed: false, running: 0, waiting: 0 }),
+    engineInfo: async () => ({ installed: true, running: 0, waiting: 0 }),
     engineJobs: async () => [],
     engineSuara: async () => ({ tersedia: false, suara: [] }),
     engineTts: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
@@ -825,7 +826,7 @@ export function createDemoApi(): Api {
     visualResult: async () => fail(404, 'NOT_FOUND', 'Job mesin tidak ditemukan'),
     rencanaTertunda: async () => [],
     engineStart: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
-    engineJob: async () => fail(404, 'NOT_FOUND', 'Job mesin tidak ditemukan'),
+    engineJob: async (id, jobId) => (jobId === 'job-demo' ? demoTransfer.job(id) : fail(404, 'NOT_FOUND', 'Job mesin tidak ditemukan')),
     engineContinue: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     engineCancel: async () => fail(409, 'NOT_RUNNING', 'Job tidak sedang berjalan'),
     enginePlan: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
@@ -834,16 +835,18 @@ export function createDemoApi(): Api {
     engineBeatspot: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     beatspot: async () => fail(404, 'NOT_FOUND', 'beatspot.json belum ada'),
     beatspotRerun: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
-    engineTransfer: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
-    transfer: async () => fail(404, 'NOT_FOUND', 'transfer.json belum ada'),
-    transferEdit: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
-    transferImage: async () => fail(404, 'NOT_FOUND', 'Gambar adegan tidak ada'),
+    engineTransfer: async (id) => demoTransfer.start(id),
+    mt2: createDemoMt2(),
+    transfer: async (_id, jobId) => (jobId === 'job-demo' ? demoTransfer.view() : fail(404, 'NOT_FOUND', 'transfer.json belum ada')),
+    transferEdit: async (_id, _jobId, aksi, versi, sceneId) => demoTransfer.edit(aksi, versi, sceneId),
+    transferImage: async (id, jobId, no) => demoTransfer.image(id, jobId, no),
     enginePisah: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     enginePisahResult: async () => fail(404, 'NOT_FOUND', 'pisah.json belum ada'),
     engineBatches: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     engineShots: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     engineThumbs: async () => ({}),
     engineSetExcluded: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
+    engineSetShotTags: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     outputUrl: async () => ({ url: sampleUrl('hook') ?? fail(404, 'NOT_FOUND', 'Video contoh tidak termuat'), expires_at: now() + 600_000 }),
   };
   const api: Api = {

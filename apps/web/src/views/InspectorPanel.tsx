@@ -13,7 +13,8 @@ import { BlendPanel } from './BlendPanel';
 import { OverlayPanel } from './OverlayPanel';
 import type { Overlay } from '../../../../packages/core/dist/storage/overlay.js';
 import { LOOKS } from '../../../../packages/core/dist/storage/clipLook.js';
-import { RAMP_MS } from '../../../../packages/core/dist/storage/effects.js';
+import { RAMP_MS, ZOOM_Y_BAWAAN } from '../../../../packages/core/dist/storage/effects.js';
+import { katakanTitik, persenTitik, titikBawaan, titikDariKlik, titikDiAreaCaption } from '../zoomTitik';
 
 export type SelectedClip = Clip & { kind: Track['kind'] };
 const KIND_NAME: Record<Track['kind'], string> = { video: 'Video', broll: 'B-roll', text: 'Teks', subtitle: 'Subtitle', overlay: 'Overlay', audio: 'Audio', music: 'Musik', sfx: 'SFX', effects: 'Efek' };
@@ -98,6 +99,13 @@ export function InspectorPanel({
     const e = effectDraft.current;
     if (!e || JSON.stringify(e) === JSON.stringify(clip.effect)) return;
     submit([{ op: 'delete_clip', clip_id: clip.clip_id }, { op: 'add_clip', track_kind: 'effects', start_ms: clip.start_ms, duration_ms: clip.end_ms - clip.start_ms, effect: e }]);
+  };
+  // Titik zoom (pusat zoom): angka sementara selama slider digeser, supaya tulisan persen ikut bergerak.
+  const [titikDraft, setTitikDraft] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => setTitikDraft(null), [clip.clip_id, clip.effect?.x, clip.effect?.y]);
+  const geserTitik = (t: { x: number; y: number }) => {
+    setTitikDraft(t);
+    setEffectDraft({ ...clip.effect!, x: t.x, y: t.y });
   };
   const volTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -299,6 +307,63 @@ export function InspectorPanel({
               <input type="range" aria-label="Lama gerak zoom" min={100} max={3000} step={50} key={`${clip.clip_id}:r${clip.effect.ramp_ms ?? ''}`} defaultValue={clip.effect.ramp_ms ?? RAMP_MS} onChange={(e) => setEffectDraft({ ...(clip.effect as Extract<NonNullable<Clip['effect']>, { type: 'zoom' }>), ramp_ms: Number(e.target.value) })} onPointerUp={commitEffect} onKeyUp={commitEffect} onBlur={commitEffect} />
             </label>
           )}
+          {(() => {
+            const e = clip.effect!;
+            const tx = titikDraft?.x ?? e.x;
+            const ty = titikDraft?.y ?? e.y;
+            const ubah = !readOnly;
+            return (
+              <div className="inspFull" role="group" aria-label="Titik zoom" title="Titik yang tetap diam saat gambar membesar. Taruh di wajah atau produk supaya tidak terpotong.">
+                <span>
+                  Titik zoom: {katakanTitik(tx, ty)} ({persenTitik(tx, 0.5)}% dari kiri, {persenTitik(ty, ZOOM_Y_BAWAAN)}% dari atas)
+                  {titikBawaan(e.x, e.y, ZOOM_Y_BAWAAN) ? ' — bawaan' : ''}
+                </span>
+                <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                  <div
+                    role="button"
+                    tabIndex={ubah ? 0 : -1}
+                    aria-label="Klik untuk memilih titik zoom"
+                    aria-disabled={!ubah}
+                    title="Klik di kotak ini (gambaran layar video) untuk memilih titik zoom"
+                    style={{ position: 'relative', width: 54, aspectRatio: String(canvasRatio), flex: 'none', background: '#1b2030', border: '1px solid #3a4256', borderRadius: 4, cursor: ubah ? 'crosshair' : 'default' }}
+                    onClick={(ev) => {
+                      if (!ubah) return;
+                      const r = ev.currentTarget.getBoundingClientRect();
+                      const t = titikDariKlik(ev.clientX - r.left, ev.clientY - r.top, r.width, r.height);
+                      geserTitik(t);
+                      commitEffect();
+                    }}
+                  >
+                    <span aria-hidden style={{ position: 'absolute', left: 0, right: 0, top: '75%', borderTop: '1px dashed #59617a' }} />
+                    <span aria-hidden style={{ position: 'absolute', left: `${tx * 100}%`, top: `${ty * 100}%`, width: 8, height: 8, marginLeft: -4, marginTop: -4, borderRadius: '50%', background: '#ffcc33', boxShadow: '0 0 0 1px #000' }} />
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 }}>
+                    <label>
+                      Kiri – kanan {persenTitik(tx, 0.5)}%
+                      <input type="range" aria-label="Titik zoom kiri-kanan" min={0} max={100} disabled={!ubah} key={`${clip.clip_id}:x${e.x}`} defaultValue={persenTitik(e.x, 0.5)} onChange={(ev) => geserTitik({ x: Number(ev.target.value) / 100, y: ty })} onPointerUp={commitEffect} onKeyUp={commitEffect} onBlur={commitEffect} />
+                    </label>
+                    <label>
+                      Atas – bawah {persenTitik(ty, ZOOM_Y_BAWAAN)}%
+                      <input type="range" aria-label="Titik zoom atas-bawah" min={0} max={100} disabled={!ubah} key={`${clip.clip_id}:y${e.y}`} defaultValue={persenTitik(e.y, ZOOM_Y_BAWAAN)} onChange={(ev) => geserTitik({ x: tx, y: Number(ev.target.value) / 100 })} onPointerUp={commitEffect} onKeyUp={commitEffect} onBlur={commitEffect} />
+                    </label>
+                  </div>
+                </div>
+                {titikDiAreaCaption(ty) && <span className="muted small">Titik ini dekat tulisan bawah (garis putus-putus). Wajah bisa terdorong ke tulisan; geser lebih ke atas bila perlu.</span>}
+                <button
+                  type="button"
+                  className="smallbtn"
+                  disabled={!ubah || titikBawaan(e.x, e.y, ZOOM_Y_BAWAAN)}
+                  title="Kembalikan titik zoom ke bawaan: tengah, sedikit di atas tengah (arah wajah, menjauh dari tulisan)"
+                  onClick={() => {
+                    geserTitik({ x: 0.5, y: ZOOM_Y_BAWAAN });
+                    commitEffect();
+                  }}
+                >
+                  Titik bawaan
+                </button>
+              </div>
+            );
+          })()}
         </div>
       )}
       {clip.media && (clip.kind === 'video' || clip.kind === 'broll') && (

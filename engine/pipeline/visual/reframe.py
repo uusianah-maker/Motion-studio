@@ -7,8 +7,11 @@ BUKAN video jadi. Koordinat = pecahan frame sumber; x, y = kiri-atas jendela cro
   "schema": "reframe/1", "rasio": "9:16", "lebar_crop": 0.3164, "tinggi_crop": 1.0,
   "mode": "diam" | "ikut" | "tengah",   # diam = satu posisi cukup; ikut = kamera mengikuti; tengah = tanpa subjek
   "subjek": "wajah-1" | null, "usulan": true,
-  "keyframe": [{"t": 0.0, "x": 0.41, "y": 0.0}, ...]   # interpolasi linear di antara keyframe
+  "keyframe": [{"t": 0.0, "x": 0.41, "y": 0.0}, {"t": 2.1, "x": 0.5, "y": 0.0, "ease": "ease"}, ...]
 }
+Interpolasi linear di antara keyframe, kecuali keyframe yang membawa "ease" (kurva DARI keyframe sebelumnya,
+nama sama dengan app keyframes.ts KF_EASES). Des 2026: pan dari diam ke diam ditandai "ease" (mulai & berhenti
+pelan), kamera = pegas teredam kritis (bukan zona mati + batas kecepatan yang membuat gerak patah).
 
 Langkah (seperti AutoFlip): pilih subjek dominan -> posisi ideal per sampel -> bila semua muat di satu
 jendela = diam; bila tidak: zona mati (kamera tidak goyang untuk gerak kecil) + batas kecepatan pan +
@@ -18,6 +21,7 @@ penghalusan -> disederhanakan (Ramer-Douglas-Peucker) jadi sedikit keyframe yang
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -32,6 +36,10 @@ MAKS_PAN = 0.30      # pecahan frame per detik
 HALUS_DTK = 0.6      # jendela rata-rata bergerak
 TOLERANSI = 0.004    # RDP: simpangan maks keyframe terhadap kurva halus
 MAKS_KEYFRAME = 20   # batas app (keyframes.ts MAX_KEYFRAMES)
+RESPONS_DTK = 0.35   # Des 2026: waktu respons kamera (pegas teredam kritis)
+MAKS_PERCEPATAN = 0.6  # pecahan frame per detik^2: pan mulai & berhenti pelan, tidak patah
+LAJU_DIAM = 0.02     # pecahan frame per detik: kamera dianggap diam
+TOLERANSI_EASE = 0.025  # simpangan maks segmen "ease" thd jalur kamera (< setengah ZONA_MATI: subjek tetap di jendela)
 
 
 def ukuran_crop(lebar: int, tinggi: int, rasio: tuple[int, int]) -> tuple[float, float]:
@@ -45,17 +53,66 @@ def _jepit(v: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, v))
 
 
-def _ikuti(ideal: list[float], dt: float, zona: float, maks_pan: float) -> list[float]:
-    """Kamera dengan zona mati + batas kecepatan."""
-    cam = [ideal[0]]
-    for v in ideal[1:]:
-        c = cam[-1]
-        d = v - c
-        if abs(d) > zona:
-            gerak = d - zona if d > 0 else d + zona
-            c += _jepit(gerak, -maks_pan * dt, maks_pan * dt)
+def _ikuti(ideal: list[float], dt: float, zona: float, maks_pan: float,
+           respons: float = RESPONS_DTK, maks_acc: float = MAKS_PERCEPATAN) -> list[float]:
+    """Kamera = pegas teredam kritis menuju target. Zona mati sebagai histeresis (target baru pindah kalau subjek
+    keluar zona, lalu ke tepi zona), kecepatan <= maks_pan dan percepatan <= maks_acc: pan mulai dan berhenti
+    pelan (dulu kecepatan lompat dari 0 ke maks dalam satu sampel = gerak patah)."""
+    w = 2.0 / max(respons, 1e-3)
+    c, v, target = ideal[0], 0.0, ideal[0]
+    cam = [c]
+    for x in ideal[1:]:
+        if abs(x - target) > zona:
+            target = x - zona if x > target else x + zona
+        a = _jepit(w * w * (target - c) - 2 * w * v, -maks_acc, maks_acc)
+        v = _jepit(v + a * dt, -maks_pan, maks_pan)
+        c += v * dt
         cam.append(c)
     return cam
+
+
+def _ease(nama: str | None, p: float) -> float:
+    """Sama dengan app keyframes.ts easeOf (preview = render = mesin)."""
+    if nama == "ease":
+        return 0.5 - 0.5 * math.cos(math.pi * p)
+    if nama == "in":
+        return p ** 3
+    if nama == "out":
+        return 1 - (1 - p) ** 3
+    if nama == "lembut":
+        return 1 - (1 - p) ** 5
+    return p
+
+
+def _gabung_ease(ts: list[float], xs: list[float], ys: list[float], idx: list[int],
+                 tol: float = TOLERANSI_EASE) -> tuple[list[int], dict[int, str]]:
+    """Pan dari diam ke diam (beberapa keyframe RDP) diganti SATU segmen "ease" (cosinus: mulai & berhenti pelan)
+    bila kurva itu menempel jalur kamera (simpangan <= tol). Kembali (indeks baru, {posisi keyframe: "ease"})."""
+    def laju(i):
+        a, b = max(0, i - 1), min(len(ts) - 1, i + 1)
+        return max(abs(xs[b] - xs[a]), abs(ys[b] - ys[a])) / (ts[b] - ts[a]) if ts[b] > ts[a] else 0.0
+
+    def pas(i, j):
+        if ts[j] <= ts[i] or max(abs(xs[j] - xs[i]), abs(ys[j] - ys[i])) < 1e-3:
+            return False
+        for m in range(i, j + 1):
+            p = _ease("ease", (ts[m] - ts[i]) / (ts[j] - ts[i]))
+            if max(abs(xs[i] + (xs[j] - xs[i]) * p - xs[m]), abs(ys[i] + (ys[j] - ys[i]) * p - ys[m])) > tol:
+                return False
+        return True
+
+    diam = {k for k, i in enumerate(idx) if laju(i) < LAJU_DIAM}
+    out, eases, k = [idx[0]], {}, 0
+    while k < len(idx) - 1:
+        j = next((j for j in range(len(idx) - 1, k, -1) if k in diam and j in diam and pas(idx[k], idx[j])), None)
+        if j is None:
+            k += 1
+            out.append(idx[k])
+            continue
+        out.append(idx[j])
+        eases[len(out) - 1] = "ease"
+        k = j
+    return out, eases
 
 
 def _rata(v: list[float], n: int) -> list[float]:
@@ -128,18 +185,20 @@ def reframe(doc: dict, rasio: tuple[int, int] = (9, 16), hz: float = HZ, zona: f
     while len(idx) > MAKS_KEYFRAME:  # app maks 20 keyframe per klip: longgarkan toleransi sedikit demi sedikit
         toleransi *= 1.25
         idx = _rdp(ts, xs, ys, toleransi)
-    kf = [{"t": round(ts[i], 3), "x": round(xs[i], 4), "y": round(ys[i], 4)} for i in idx]
+    idx, eases = _gabung_ease(ts, xs, ys, idx)
+    kf = [{"t": round(ts[i], 3), "x": round(xs[i], 4), "y": round(ys[i], 4), **({"ease": eases[k]} if k in eases else {})}
+          for k, i in enumerate(idx)]
     return {**dasar, "mode": "ikut", "keyframe": kf}
 
 
 def posisi_di(rf: dict, t: float) -> tuple[float, float]:
-    """Kiri-atas jendela crop pada waktu t (interpolasi linear; sebelum/sesudah = keyframe ujung)."""
+    """Kiri-atas jendela crop pada waktu t (interpolasi linear atau `ease` keyframe; sebelum/sesudah = ujung)."""
     kf = rf["keyframe"]
     if t <= kf[0]["t"] or len(kf) == 1:
         return kf[0]["x"], kf[0]["y"]
     for a, b in zip(kf, kf[1:]):
         if t <= b["t"]:
-            r = (t - a["t"]) / (b["t"] - a["t"]) if b["t"] > a["t"] else 1.0
+            r = _ease(b.get("ease"), (t - a["t"]) / (b["t"] - a["t"])) if b["t"] > a["t"] else 1.0
             return a["x"] + (b["x"] - a["x"]) * r, a["y"] + (b["y"] - a["y"]) * r
     return kf[-1]["x"], kf[-1]["y"]
 
@@ -171,7 +230,7 @@ def ke_keyframe_app(rf: dict, sumber: tuple[int, int], kanvas: tuple[int, int], 
         lalu = at
         out.append({"at_ms": at, "x": round(_jepit((0.5 - (k["x"] + cw / 2)) / cw, -1, 1), 3),
                     "y": round(_jepit((0.5 - (k["y"] + ch / 2)) / ch, -1, 1), 3),
-                    "scale": round(skala, 3), "opacity": 1, "ease": ease})
+                    "scale": round(skala, 3), "opacity": 1, "ease": k.get("ease") or ease})
     return out
 
 

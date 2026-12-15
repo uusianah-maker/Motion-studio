@@ -23,7 +23,7 @@ from cek_ucapan import cek_ucapan
 from brandkit import muat as muat_brand_kit
 from posisi_caption import posisi_otomatis
 from teks_bawaan import atur_hook, baca_kotak, wajah_di
-from ops import susun as susun_ops, tulis as tulis_ops
+from ops import CAPTION_Y, susun as susun_ops, tulis as tulis_ops
 from jaga_ops import buang_teks_kosong, cek_durasi, jaga_durasi, rapikan_kata, validasi_motion_studio
 import vo_library  # §22 VO dari Library (yuki)
 
@@ -523,6 +523,17 @@ def pasang_vo(ops_doc: dict, rencana: dict, bk: dict, args, vo_idx: dict, cut: d
              "teks": f"footage lebih pendek dari VO: diulang {len(cut['segments'])}x. Ganti/tambah b-roll di editor bila perlu."})
 
 
+def batas_footage(gabungan_path) -> list[int]:
+    """§26: titik sambung antar footage di gabungan.mp4 (ms sumber), untuk memecah klip di batas itu."""
+    try:
+        if gabungan_path and Path(gabungan_path).exists():
+            bagian = json.loads(Path(gabungan_path).read_text(encoding="utf-8"))["bagian"]
+            return [int(b["mulai_ms"]) for b in bagian[1:]]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return []
+
+
 def terapkan_instruksi(catatan: str, gabungan_path, tr: dict, words: list, mode_vo: bool) -> dict:
     """Keluhan tim 24 Nov: brief.catatan -> buang footage / kalimat (mekanisme `--buang`). Laporan lengkap:
     dipahami (+ hasilnya), otomatis (sudah dikerjakan mesin), tidak_dipahami (tidak pernah diam-diam)."""
@@ -729,16 +740,19 @@ def main() -> None:
 
     posisi = {"mode": args.caption_pos}
     y_preset = (preset_awal.get("caption") or {}).get("y")
+    # Des 2026 (owner): bawaan caption = ops.CAPTION_Y (0.75) untuk auto dan "bawah"; caption.y preset tetap menang.
+    y_bawah = float(y_preset) if isinstance(y_preset, (int, float)) else CAPTION_Y
+    sampel_wajah = []
     if args.caption_pos == "auto":
         try:
-            caption_y, lap = posisi_otomatis(tr["source"], float(y_preset) if y_preset is not None else 0.72,
-                                             args.area_produk)
+            caption_y, lap = posisi_otomatis(tr["source"], y_bawah, args.area_produk)
+            sampel_wajah = lap.pop("sampelWajah", []) or []
             posisi.update(lap)
         except Exception as e:  # noqa: BLE001 - deteksi gagal tidak boleh menghentikan rencana
-            caption_y = 0.72
+            caption_y = y_bawah
             posisi["gagal"] = str(e)
     else:
-        caption_y = 0.72 if args.caption_pos == "bawah" else 0.36
+        caption_y = y_bawah if args.caption_pos == "bawah" else 0.36
     posisi["y"] = caption_y
 
     # G2: hook jangan menimpa teks bawaan video. Posisi pilihan tim (--hook-top) selalu menang.
@@ -805,6 +819,9 @@ def main() -> None:
         "hook": hook,
         "framing": framing,
         "zoomThroughs": zoom_throughs,
+        # Des 2026: pusat wajah per sampel (ms sumber, cx, cy) untuk titik zoom; batas footage gabungan (ms sumber).
+        "wajahSampel": sampel_wajah,
+        "batasFootage": batas_footage(args.gabungan),
         "sfx": sfx,
         "musicSrc": f"musik/{music[0].name}" if music else "",
         "disclaimer": bk.get("disclaimer_warna", "") if args.disclaimer_warna else "",

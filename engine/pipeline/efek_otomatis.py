@@ -15,6 +15,7 @@ Aturan (sama untuk kedua mode, gaya iklan TikTok yang rapi, tidak norak):
 import hashlib
 
 SFX_JARAK_MS = 2000
+DORONG_BATCH = 1.12  # zoom halus Batch Remix di kalimat penting (dulu efek zoom 1.12 tanpa ramp keluar)
 SFX_MAKS = 8
 MIN_SFX_MS = 100
 
@@ -79,7 +80,11 @@ def saring_sfx(kejadian: list[tuple[int, str]], total_ms: int) -> list[tuple[int
 
 
 def efek_batch(potong_ms: list[int], kalimat: list[tuple[int, int]], hook_akhir_ms: int, total_ms: int) -> tuple[list[dict], list[int]]:
-    """Rencana efek Batch Remix -> (framing untuk ops.efek_video, titik zoom-through).
+    """Rencana efek Batch Remix -> (framing untuk ops.gerak_framing, titik zoom-through).
+
+    Des 2026: Batch memakai keyframe klip seperti Generate (zoom halus naik-tahan-turun, zoom-through naik "in"
+    ke potong lalu turun "lembut"), bukan lagi efek track effects yang lompat balik ke 1.0. Framing "smooth"
+    membawa `dorong` = skala zoom halus (DORONG_BATCH).
 
     potong_ms: titik pergantian shot (ms timeline). kalimat: rentang kalimat VO (ms). Tidak ada efek di hook
     (hook sudah punya kotak kaca) dan di 1,5 dtk terakhir (CTA)."""
@@ -99,6 +104,6 @@ def efek_batch(potong_ms: list[int], kalimat: list[tuple[int, int]], hook_akhir_
         if tengah != calon[0]:
             pilih.append(tengah)
     for a, b in sorted(pilih):
-        framing.append({"atMs": a, "scale": 1.12, "mode": "smooth"})
+        framing.append({"atMs": a, "scale": 1.0, "mode": "smooth", "dorong": DORONG_BATCH})
         framing.append({"atMs": b, "scale": 1.0})
     return framing, sorted(zt)

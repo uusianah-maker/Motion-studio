@@ -20,8 +20,15 @@ MIN_CLIP_MS = 100
 MAX_OPS = 1000
 CTA_MS = 2500
 CAPTION_SIZE = 5.6  # % sisi pendek kanvas
+# Des 2026 (keputusan owner): posisi bawaan SEMUA caption/subtitle = x 47 %, y 75 % (pusat blok teks, pecahan
+# lebar/tinggi kanvas). Generate (auto/bawah), Batch Remix, Beat Spot memakai konstanta ini; nilai preset/klip
+# yang eksplisit tetap menang. Sama dengan app packages/core textStyle.ts CAPTION_POS.
+CAPTION_X = 0.47
+CAPTION_Y = 0.75
 HOOK_SIZE = 7.0
-FADE_SAMBUNG_MS = 20  # R8: anti klik di sambungan potongan video
+# R8: anti klik di sambungan potongan video. Des 2026: 20 -> 8 ms (render app kini memberi fade sendiri di
+# sambungan; 2x20 ms membuat suara ruangan "putus" di tiap jump cut).
+FADE_SAMBUNG_MS = 8
 FADE_MUSIK_MASUK_MS = 300
 FADE_MUSIK_KELUAR_MS = 800
 DUCKING_LEVEL = 0.3  # kontrak 12.2 (default app)
@@ -93,13 +100,29 @@ def _warna(nilai, bawaan: str) -> str:
 
 
 PUNCH_IN = 1.1
+SNAP_KATA_MS = 400  # punch-in di tengah shot digeser ke jeda antar kata terdekat (± ini)
 
 
-def punch_in(framing, klip_video, maks_ms: float):
+def jeda_kata(captions) -> list[int]:
+    """Titik tengah jeda antar kata (ms timeline hasil) dari caption per kata [{startMs, endMs}]."""
+    ws = sorted((c["startMs"], c["endMs"]) for c in captions or [] if "startMs" in c and "endMs" in c)
+    return [round((x[1] + y[0]) / 2) for x, y in zip(ws, ws[1:]) if y[0] >= x[1]]
+
+
+def _snap(t: int, calon: list[int], a: int, b: int, rentang: int = SNAP_KATA_MS) -> int:
+    """Titik `calon` terdekat dalam ±rentang dan di dalam (a, b), atau t apa adanya."""
+    dekat = [c for c in calon if abs(c - t) <= rentang and a + MIN_CLIP_MS <= c <= b - MIN_CLIP_MS]
+    return min(dekat, key=lambda c: abs(c - t)) if dekat else t
+
+
+def punch_in(framing, klip_video, maks_ms: float, captions=None):
     """§17.1 shot.maks_dtk: shot lebih panjang dari batas dipecah dengan punch-in 110 % bergantian
-    (aturan 2 laporan Hanagaki). Hanya di rentang klip yang belum punya framing sendiri."""
+    (aturan 2 laporan Hanagaki). Hanya di rentang klip yang belum punya framing sendiri.
+    Des 2026: kalau caption per kata diberikan, titik punch digeser ke jeda antar kata terdekat (±400 ms),
+    supaya lompatan tidak jatuh di tengah kata."""
     out = list(framing)
     ada = sorted(f["atMs"] for f in framing)
+    jeda = jeda_kata(captions)
     for o in klip_video:
         a, b = o["start_ms"], o["start_ms"] + o["duration_ms"]
         if b - a <= maks_ms or any(a <= t < b for t in ada):
@@ -107,16 +130,86 @@ def punch_in(framing, klip_video, maks_ms: float):
         # Skala yang sedang berlaku (framing terakhir sebelum klip) dipulihkan sesudah klip.
         dasar = next((f["scale"] for f in sorted(framing, key=lambda f: -f["atMs"]) if f["atMs"] <= a), 1.0)
         n = int((b - a) // maks_ms)
+        lalu = a
         for k in range(1, n + 1):
-            t = round(a + (b - a) * k / (n + 1))
+            t = _snap(round(a + (b - a) * k / (n + 1)), jeda, max(a, lalu), b)
+            lalu = t
             out.append({"atMs": t, "scale": round(dasar * PUNCH_IN, 3) if k % 2 else dasar, "mode": "cut"})
         if n % 2:
             out.append({"atMs": b, "scale": dasar, "mode": "cut"})
     return sorted(out, key=lambda f: f["atMs"])
 
 
+# Des 2026 (keluhan "cut to cut belum smooth"): jump cut Generate dari sumber yang sama disamarkan dengan
+# punch-in bergantian 100 % / 108 % TEPAT di sambungan (gaya editor TikTok). Bisa dimatikan per preset:
+# shot.punch_sambung = false. Tetap bisa diubah/dihapus manual di track effects (hybrid).
+PUNCH_SAMBUNG = 1.08
+PUNCH_SAMBUNG_JARAK_MS = 300  # sambungan sedekat ini dengan framing yang sudah ada: tidak ditambah
+
+
+def sambungan_lompat(klip_video) -> list[int]:
+    """Titik sambung (ms timeline) antar klip video dari media yang sama dengan sumber TIDAK bersambung
+    (ada bagian yang dibuang di antaranya) = jump cut."""
+    out = []
+    for p, q in zip(klip_video, klip_video[1:]):
+        if p.get("media") != q.get("media"):
+            continue
+        sp = p.get("speed", 1) or 1
+        if abs(q.get("in_ms", 0) - (p.get("in_ms", 0) + p["duration_ms"] * sp)) > 1:
+            out.append(q["start_ms"])
+    return out
+
+
+def punch_sambung(framing, klip_video, zoom_throughs, video_ms):
+    """Framing "cut" bergantian 1.0 / PUNCH_SAMBUNG di tiap jump cut sumber sama. Titik cut yang sudah ada
+    (rencana edit.py) tetap, skala SEMUA titik cut diurutkan ulang supaya selalu bergantian (tidak ada dua
+    sambungan berurutan dengan skala sama = lompatan yang tidak terlihat). Sambungan di dalam jendela
+    zoom-through atau dekat framing lain dilewati."""
+    fr = sorted(framing, key=lambda f: f["atMs"])
+    ada = [f["atMs"] for f in fr]
+    zt = [(z - ZT_NAIK_MS - 100, z + ZT_TURUN_MS + 100) for z in zoom_throughs or []]
+    baru = [t for t in sambungan_lompat(klip_video)
+            if MIN_CLIP_MS <= t <= video_ms - MIN_CLIP_MS
+            and all(abs(t - x) > PUNCH_SAMBUNG_JARAK_MS for x in ada)
+            and not any(a <= t <= b for a, b in zt)]
+    if not baru:
+        return fr
+    out = fr + [{"atMs": t, "scale": 1.0, "mode": "cut", "sambung": True} for t in baru]
+    out.sort(key=lambda f: f["atMs"])
+    dasar = 1.0
+    for f in out:
+        if f.get("mode", "cut") != "cut":
+            f["scale"] = dasar  # dorong pelan: skala dasar yang sedang berlaku
+            continue
+        if f["atMs"] == 0:
+            dasar = f["scale"]
+            continue
+        dasar = 1.0 if dasar >= ZOOM_MIN else (f["scale"] if f["scale"] >= ZOOM_MIN else PUNCH_SAMBUNG)
+        f["scale"] = dasar
+    for f in out:
+        f.pop("sambung", None)
+    return out
+
+
+def framing_generate(framing, klip_video, zoom_throughs, video_ms, p_shot, captions=None):
+    """Urutan titik framing Generate: punch-in shot panjang (preset shot.maks_dtk) DULU, baru punch_sambung.
+    Kalau dibalik, titik "cut" punch_sambung di awal tiap klip jump cut membuat punch_in menganggap klip itu
+    sudah punya framing sendiri, sehingga pecahan shot panjang hilang. punch_sambung lalu mengurutkan ulang
+    skala SEMUA titik cut (termasuk punch-in) supaya tetap bergantian."""
+    framing = [dict(f) for f in framing or []]
+    maks_shot = (p_shot or {}).get("maks_dtk")
+    if maks_shot:
+        framing = punch_in(framing, klip_video, float(maks_shot) * 1000, captions)
+    if (p_shot or {}).get("punch_sambung", True) is not False:  # Des 2026: bawaan aktif, preset bisa mematikan
+        framing = punch_sambung(framing, klip_video, zoom_throughs, video_ms)
+    return framing
+
+
 def efek_video(framing, zoom_throughs, video_ms):
-    """Daftar (mulai, akhir, effect) untuk track `effects`, urut dan tidak tumpang tindih.
+    """USANG (Des 2026): Batch Remix kini memakai gerak_framing + pasang_keyframe seperti Generate. Dibiarkan
+    untuk kompatibilitas (tes lama / skrip luar); jangan dipakai untuk rencana baru.
+
+    Daftar (mulai, akhir, effect) untuk track `effects`, urut dan tidak tumpang tindih.
 
     framing: [{atMs, scale, mode}] — skala berlaku sampai framing berikutnya (skala < 1.02 = tanpa zoom).
     zoom_throughs: titik potong (ms hasil); efek ±150 ms di sekitarnya, menimpa rentang zoom."""
@@ -155,10 +248,54 @@ ZT_TURUN_MS = 600  # ... lalu kembali ke 1 sesudahnya
 MAKS_KF = 20  # app keyframes.ts MAX_KEYFRAMES
 
 
-def gerak_framing(framing, zoom_throughs, video_ms):
+# Des 2026 (keluhan owner "posisi zoom belum pas"): titik zoom = titik subjek yang DITAHAN DIAM (fixed point),
+# bukan tengah layar. Sumbernya pusat wajah shot (`wajah_tengah` [cx, cy] di Shot Library Batch, atau sampel
+# wajah posisi_caption untuk Generate); tanpa data: JANGKAR_BAWAAN (sedikit di atas tengah, menjauh dari caption).
+# Untuk keyframe klip (translate(x) lalu scale(s) di sekitar tengah kanvas) titik (ax, ay) diam bila
+#   x = (s - 1) * (0.5 - ax),  y = (s - 1) * (0.5 - ay)
+# dan karena x/y/skala satu segmen memakai ease yang sama, titik itu diam sepanjang ramp. Dengan ax, ay di 0..1,
+# |x| <= (s - 1) / 2 sehingga tepi gambar tidak pernah terlihat. Sama dengan app ZOOM_Y_BAWAAN = 0.42.
+JANGKAR_BAWAAN = (0.5, 0.42)
+JANGKAR_X = (0.2, 0.8)  # titik tidak terlalu ke pinggir (subjek tetap di area aman)
+JANGKAR_ATAS = 0.15  # titik tidak lebih tinggi dari ini (ruang kepala)
+JARAK_CAPTION = 0.12  # titik zoom tidak boleh masuk area caption (pusat caption ± ini)
+
+
+def jangkar_zoom(wajah_tengah=None, caption_y: float | None = CAPTION_Y) -> tuple[float, float]:
+    """Titik zoom (ax, ay) pecahan kanvas dari pusat wajah [cx, cy] (atau None = bawaan), dijepit ke area aman
+    dan menjauh dari area caption."""
+    try:
+        cx, cy = float(wajah_tengah[0]), float(wajah_tengah[1])
+        if not (0 <= cx <= 1 and 0 <= cy <= 1):
+            raise ValueError
+    except (TypeError, ValueError, IndexError, KeyError):
+        cx, cy = JANGKAR_BAWAAN
+    lo, hi = JANGKAR_ATAS, 0.85
+    cy_cap = CAPTION_Y if caption_y is None else float(caption_y)
+    if cy_cap >= 0.5:
+        hi = min(hi, cy_cap - JARAK_CAPTION)  # caption di bawah: titik di atasnya
+    else:
+        lo = max(lo, cy_cap + JARAK_CAPTION)  # caption di atas: titik di bawahnya
+    if lo > hi:
+        lo = hi = (lo + hi) / 2
+    return round(min(max(cx, JANGKAR_X[0]), JANGKAR_X[1]), 3), round(min(max(cy, lo), hi), 3)
+
+
+def geser_keyframe(ax: float, ay: float, skala: float) -> tuple[float, float]:
+    """(x, y) keyframe yang menahan titik (ax, ay) diam pada `skala`; dijepit supaya tepi tidak terlihat."""
+    batas = max(0.0, (skala - 1) / 2)
+    x = min(max((skala - 1) * (0.5 - ax), -batas), batas)
+    y = min(max((skala - 1) * (0.5 - ay), -batas), batas)
+    return round(x, 3) + 0.0, round(y, 3) + 0.0
+
+
+def gerak_framing(framing, zoom_throughs, video_ms, jangkar=None):
     """-> (efek, jendela). efek = (mulai, akhir, effect) untuk track `effects`: hanya zoom "cut" (lompat di
     sambungan, skala dasar berlaku sampai titik "cut" berikutnya). jendela = [[(ms, skala, ease), ...], ...]
-    kurva keyframe di timeline hasil yang selalu mulai & berakhir di 1.0 (dorong pelan + zoom-through)."""
+    kurva keyframe di timeline hasil yang selalu mulai & berakhir di 1.0 (dorong pelan + zoom-through).
+
+    Framing "smooth" boleh membawa `dorong` (skala relatif, mis. Batch 1.12); tanpa itu DORONG_SKALA.
+    `jangkar(ms) -> (ax, ay)` (opsional): titik diam efek zoom "cut" (klip yang tampil di awal efek)."""
     fr = sorted(framing, key=lambda f: f["atMs"])
     cut = [f for f in fr if f.get("mode", "cut") == "cut"]
     efek = []
@@ -167,7 +304,8 @@ def gerak_framing(framing, zoom_throughs, video_ms):
             continue
         a, b = f["atMs"], cut[i + 1]["atMs"] if i + 1 < len(cut) else video_ms
         if b - a >= MIN_CLIP_MS:
-            efek.append((a, b, {"type": "zoom", "scale": round(min(f["scale"], 2.5), 3), "mode": "cut", "x": 0.5, "y": 0.5}))
+            ax, ay = jangkar(a) if jangkar else (0.5, 0.5)
+            efek.append((a, b, {"type": "zoom", "scale": round(min(f["scale"], 2.5), 3), "mode": "cut", "x": ax, "y": ay}))
     jendela = []
     for z in sorted(zoom_throughs):
         a, b = z - ZT_NAIK_MS, z + ZT_TURUN_MS
@@ -181,16 +319,30 @@ def gerak_framing(framing, zoom_throughs, video_ms):
         b = min(b, video_ms)
         if b - a < DORONG_MIN_MS or any(a < y and b > x for x, y in zt):
             continue
+        sk = f.get("dorong", DORONG_SKALA)
+        try:
+            sk = round(min(max(float(sk), 1.0), 2.0), 3)
+        except (TypeError, ValueError):
+            sk = DORONG_SKALA
+        if sk < ZOOM_MIN:
+            continue
         r = round(min(DORONG_RAMP_MS[1], max(DORONG_RAMP_MS[0], (b - a) * 0.3)))
-        jendela.append([(a, 1.0, "linear"), (a + r, DORONG_SKALA, "ease"), (b - r, DORONG_SKALA, "linear"), (b, 1.0, "ease")])
+        jendela.append([(a, 1.0, "linear"), (a + r, sk, "ease"), (b - r, sk, "linear"), (b, 1.0, "ease")])
     return sorted(efek, key=lambda e: e[0]), sorted(jendela, key=lambda w: w[0][0])
 
 
-def pasang_keyframe(klip_video, jendela):
+def pasang_keyframe(klip_video, jendela, jangkar=None):
     """Kurva `jendela` -> `keyframes` tiap klip video (at_ms relatif ke awal klip; titik di luar klip ikut sebagai
-    jangkar supaya gerakan menyambung lintas potongan). Maks MAKS_KF per klip: zoom-through didahulukan."""
+    jangkar supaya gerakan menyambung lintas potongan). Maks MAKS_KF per klip: zoom-through didahulukan.
+
+    Des 2026: `jangkar(klip) -> (ax, ay)` (opsional) = titik zoom klip itu (wajah shot); semua titik keyframe klip
+    memakai titik yang SAMA (jendela yang melintasi potongan berganti titik tepat di potongan, tertutup potongan).
+    Klip yang sudah punya keyframe (reframe/ikuti/outfit) dilewati: gerak mereka tidak ditimpa."""
     for o in klip_video:
+        if o.get("keyframes"):
+            continue
         a, b = o["start_ms"], o["start_ms"] + o["duration_ms"]
+        ax, ay = jangkar(o) if jangkar else (0.5, 0.5)
         kena = [w for w in jendela if w[0][0] < b and w[-1][0] > a]
         kena.sort(key=lambda w: -max(p[1] for p in w))  # zoom-through (skala terbesar) dulu
         kf, dipakai = [], 0
@@ -206,10 +358,49 @@ def pasang_keyframe(klip_video, jendela):
             if at in lihat:
                 continue  # ujung jendela yang bersentuhan (keduanya 1.0)
             lihat.add(at)
-            out.append({"at_ms": at, "scale": sk, "ease": ease})
+            k = {"at_ms": at, "scale": sk, "ease": ease}
+            x, y = geser_keyframe(ax, ay, sk)
+            if x or y:
+                k["x"], k["y"] = x, y
+            out.append(k)
         if out:
             o["keyframes"] = out
     return klip_video
+
+
+def _klip_di(klip_video, ms: int):
+    """Klip video yang tampil pada `ms` (timeline), atau None."""
+    return next((o for o in klip_video if o["start_ms"] <= ms < o["start_ms"] + o["duration_ms"]),
+                klip_video[-1] if klip_video and ms >= klip_video[-1]["start_ms"] else None)
+
+
+def _median(v: list[float]) -> float:
+    v = sorted(v)
+    n = len(v)
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+
+def jangkar_generate(klip_video, sampel, caption_y):
+    """Generate: fungsi klip -> (ax, ay). `sampel` = [[ms_sumber, cx, cy], ...] pusat wajah (posisi_caption).
+    Per klip: median sampel di rentang sumber klip itu; tidak ada: median semua sampel; tidak ada sama sekali:
+    JANGKAR_BAWAAN. Semua dijepit jangkar_zoom (area aman, jauh dari caption)."""
+    pts = [(float(s[0]), float(s[1]), float(s[2])) for s in sampel or []
+           if isinstance(s, (list, tuple)) and len(s) >= 3]
+    semua = (_median([p[1] for p in pts]), _median([p[2] for p in pts])) if pts else None
+    simpan = {}
+
+    def f(o):
+        if o is None:
+            return jangkar_zoom(semua, caption_y)
+        k = id(o)
+        if k not in simpan:
+            a = o.get("in_ms", 0)
+            b = a + o["duration_ms"] * (o.get("speed", 1) or 1)
+            di = [p for p in pts if a <= p[0] < b]
+            wt = (_median([p[1] for p in di]), _median([p[2] for p in di])) if di else semua
+            simpan[k] = jangkar_zoom(wt, caption_y)
+        return simpan[k]
+    return f
 
 
 MAKS_KATA_KLIP = 30
@@ -273,14 +464,20 @@ def susun(props: dict, laporan: dict, bk: dict, *, placement: str, root: Path, m
     # sumber (frame dibulatkan ke atas bisa melewati akhir file; Motion Studio menolaknya).
     # Sisakan 1 frame: panjang video bisa sedikit lebih pendek dari panjang audio (Whisper).
     sumber_ms = laporan.get("originalMs", round(laporan["originalSec"] * 1000)) - 34
+    # §26 footage gabungan: potongan yang melintasi batas dua footage dipecah tepat di batas itu (sambungan file
+    # tidak lagi tersembunyi di tengah satu klip tanpa fade suara).
+    batas_footage = sorted({int(x) for x in props.get("batasFootage") or [] if isinstance(x, (int, float)) and x > 0})
     t = 0
     for s in props["segments"]:
         a, b = _ms_frame(s["startFrame"]), min(_ms_frame(s["endFrame"]), sumber_ms)
-        dur = b - a
-        if dur < MIN_CLIP_MS:
-            continue
-        ops.append({"op": "add_clip", "track_kind": "video", "media": "$sumber", "start_ms": t, "duration_ms": dur, "in_ms": a})
-        t += dur
+        titik = [a] + [x for x in batas_footage if a + MIN_CLIP_MS <= x <= b - MIN_CLIP_MS] + [b]
+        for x0, x1 in zip(titik, titik[1:]):
+            dur = x1 - x0
+            if dur < MIN_CLIP_MS:
+                continue
+            ops.append({"op": "add_clip", "track_kind": "video", "media": "$sumber", "start_ms": t, "duration_ms": dur,
+                        "in_ms": x0})
+            t += dur
     video_ms = t
     # R8: fade suara sangat pendek di tiap sambungan potongan supaya tidak ada bunyi "klik" di jump cut.
     # Hybrid: nilainya tetap bisa diubah/dihapus per klip di Inspector (Suara).
@@ -294,7 +491,7 @@ def susun(props: dict, laporan: dict, bk: dict, *, placement: str, root: Path, m
     # 2. Caption: satu klip subtitle per halaman (frasa).
     y = props["style"]["captionCenterY"]
     p_cap = preset.get("caption") or {}
-    gaya_caption = {"x": 0.5, "y": round(y, 3), "size": CAPTION_SIZE, "width": 0.8,
+    gaya_caption = {"x": CAPTION_X, "y": round(y, 3), "size": CAPTION_SIZE, "width": 0.8,
                     "color": _warna(p_cap.get("warna"), warna["caption"]),
                     "bg": None, "bold": True, "outline": True, "align": "center", "font": "caption"}
     if p_cap.get("kotak"):  # §17.1: kotak latar caption
@@ -391,14 +588,15 @@ def susun(props: dict, laporan: dict, bk: dict, *, placement: str, root: Path, m
 
     # 6. Efek video (U3c): digital zoom (ganti framing) + zoom-through di titik potong, satu track `effects`
     #    tanpa tumpang tindih. Zoom-through menang; rentang zoom dipotong di sekitarnya.
-    framing = list(props.get("framing") or [])
-    maks_shot = (preset.get("shot") or {}).get("maks_dtk")
-    if maks_shot:
-        framing = punch_in(framing, [o for o in ops if o.get("track_kind") == "video"], float(maks_shot) * 1000)
-    efek, jendela = gerak_framing(framing, props.get("zoomThroughs") or [], video_ms)
+    framing = [dict(f) for f in props.get("framing") or []]
+    p_shot = preset.get("shot") or {}
+    zts = props.get("zoomThroughs") or []
+    framing = framing_generate(framing, klip_video, zts, video_ms, p_shot, props.get("captions"))
+    jangkar_klip = jangkar_generate(klip_video, props.get("wajahSampel"), y)
+    efek, jendela = gerak_framing(framing, zts, video_ms, jangkar=lambda ms: jangkar_klip(_klip_di(klip_video, ms)))
     for e in efek:
         ops.append({"op": "add_clip", "track_kind": "effects", "start_ms": e[0], "duration_ms": e[1] - e[0], "effect": e[2]})
-    pasang_keyframe([o for o in ops if o.get("track_kind") == "video"], jendela)
+    pasang_keyframe(klip_video, jendela, jangkar=jangkar_klip)
 
     # 6b. R29 SFX lebih banyak (yuki): kejadian dari timeline jadi (hook, potong/zoom/transisi, kata kunci, harga,
     #     CTA, halaman subtitle), kepadatan dari preset `sfx.kepadatan` (bawaan sedang), volume di bawah VO.

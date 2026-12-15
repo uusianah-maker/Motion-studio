@@ -10,6 +10,11 @@
  *  - `ease`: curve from the PREVIOUS keyframe to this one (see `KF_EASES`): `linear`, `ease`
  *    (ease-in-out, cosine), `in` (mulai pelan), `out` (berhenti pelan), `lembut` (cepat lalu
  *    melambat panjang). 25 Nov (keluhan owner "zoom in zoom out masih kasar"): in/out/lembut.
+ *    Des 2026 (keluhan owner "zoom & tracking masih kasar"): `mulus` (smootherstep: speed and
+ *    acceleration 0 at both ends) and `kurva` (a smooth path THROUGH the keyframes: monotone cubic
+ *    Hermite whose slope at each keyframe comes from its neighbours, so a tracked path keeps its
+ *    speed across keyframes instead of stopping (`ease`) or kinking (`linear`) at each one; never
+ *    overshoots; at the first/last keyframe the slope continues the path's own trend (PCHIP end rule)).
  * Before the first keyframe the first values hold; after the last, the last values hold.
  */
 import { StorageError } from './errors.js';
@@ -23,8 +28,8 @@ export interface Keyframe {
   rot?: number;
   ease: KfEase;
 }
-export type KfEase = 'linear' | 'ease' | 'in' | 'out' | 'lembut';
-export const KF_EASES: readonly KfEase[] = ['linear', 'ease', 'in', 'out', 'lembut'];
+export type KfEase = 'linear' | 'ease' | 'in' | 'out' | 'lembut' | 'mulus' | 'kurva';
+export const KF_EASES: readonly KfEase[] = ['linear', 'ease', 'in', 'out', 'lembut', 'mulus', 'kurva'];
 export interface KfValues {
   x: number;
   y: number;
@@ -77,6 +82,12 @@ export function easeOf(e: KfEase, p: number): number {
       return 1 - (1 - p) ** 3;
     case 'lembut':
       return 1 - (1 - p) ** 5;
+    case 'mulus':
+      return p * p * p * (p * (p * 6 - 15) + 10);
+    case 'kurva':
+      // A `kurva` segment with both slopes 0 (no neighbours) is exactly smoothstep; with neighbours
+      // `keyframeAt` / `kfExpr` use the full Hermite curve (`kurvaSlope`).
+      return p * p * (3 - 2 * p);
     default:
       return p;
   }
@@ -93,9 +104,61 @@ export function easeExpr(e: KfEase, p: string): string {
       return `(1-pow(1-${p},3))`;
     case 'lembut':
       return `(1-pow(1-${p},5))`;
+    case 'mulus':
+      return `(${p}*${p}*${p}*(${p}*(${p}*6-15)+10))`;
+    case 'kurva':
+      return `(${p}*${p}*(3-2*${p}))`;
     default:
       return p;
   }
+}
+
+const propOf = (k: Keyframe, prop: keyof KfValues): number => (prop === 'rot' ? (k.rot ?? 0) : k[prop]);
+
+/**
+ * Des 2026: slope (value per ms) of a `kurva` path at keyframe `i` for one property — PCHIP:
+ * Fritsch–Butland weighted harmonic mean of the two neighbouring secants (monotone: 0 at a peak /
+ * valley, no overshoot); at the first / last keyframe the shape-preserving three-point end rule
+ * (a lone segment: its own secant), so a tracked object already moving keeps moving.
+ */
+export function kurvaSlope(kfs: readonly Keyframe[], i: number, prop: keyof KfValues): number {
+  const n = kfs.length;
+  if (n < 2) return 0;
+  const sec = (j: number) => (propOf(kfs[j + 1]!, prop) - propOf(kfs[j]!, prop)) / (kfs[j + 1]!.at_ms - kfs[j]!.at_ms);
+  if (i <= 0 || i >= n - 1) {
+    // End rule (MATLAB pchip): one-sided three-point slope, kept on the side of the first secant.
+    const [j0, j1] = i <= 0 ? [0, 1] : [n - 2, n - 3];
+    const d0 = sec(j0);
+    if (n < 3) return d0;
+    const d1 = sec(j1);
+    const h0 = kfs[j0 + 1]!.at_ms - kfs[j0]!.at_ms;
+    const h1 = kfs[j1 + 1]!.at_ms - kfs[j1]!.at_ms;
+    const m = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+    if (Math.sign(m) !== Math.sign(d0)) return 0;
+    if (Math.sign(d0) !== Math.sign(d1) && Math.abs(m) > Math.abs(3 * d0)) return 3 * d0;
+    return m;
+  }
+  const a = kfs[i - 1]!;
+  const k = kfs[i]!;
+  const b = kfs[i + 1]!;
+  const h0 = k.at_ms - a.at_ms;
+  const h1 = b.at_ms - k.at_ms;
+  const d0 = (propOf(k, prop) - propOf(a, prop)) / h0;
+  const d1 = (propOf(b, prop) - propOf(k, prop)) / h1;
+  if (d0 * d1 <= 0) return 0;
+  return (3 * (h0 + h1)) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1);
+}
+
+/** Polynomial c0 + c1·u + c2·u² + c3·u³ (u = 0..1) of the `kurva` segment kfs[i−1] → kfs[i]. */
+function kurvaCoef(kfs: readonly Keyframe[], i: number, prop: keyof KfValues): [number, number, number, number] {
+  const a = kfs[i - 1]!;
+  const b = kfs[i]!;
+  const h = b.at_ms - a.at_ms;
+  const va = propOf(a, prop);
+  const vb = propOf(b, prop);
+  const ma = kurvaSlope(kfs, i - 1, prop) * h;
+  const mb = kurvaSlope(kfs, i, prop) * h;
+  return [va, ma, 3 * (vb - va) - 2 * ma - mb, 2 * (va - vb) + ma + mb];
 }
 
 /** Values at `ms` inside the clip. No keyframes = identity. */
@@ -107,7 +170,15 @@ export function keyframeAt(kfs: readonly Keyframe[] | undefined, ms: number): Kf
     const b = kfs[i]!;
     if (ms < b.at_ms) {
       const a = kfs[i - 1]!;
-      const p = easeOf(b.ease, (ms - a.at_ms) / (b.at_ms - a.at_ms));
+      const u = (ms - a.at_ms) / (b.at_ms - a.at_ms);
+      if (b.ease === 'kurva') {
+        const at = (prop: keyof KfValues) => {
+          const [c0, c1, c2, c3] = kurvaCoef(kfs, i, prop);
+          return c0 + u * (c1 + u * (c2 + u * c3));
+        };
+        return { x: at('x'), y: at('y'), scale: at('scale'), opacity: at('opacity'), rot: at('rot') };
+      }
+      const p = easeOf(b.ease, u);
       const mix = (u: number, v: number) => u + (v - u) * p;
       return { x: mix(a.x, b.x), y: mix(a.y, b.y), scale: mix(a.scale, b.scale), opacity: mix(a.opacity, b.opacity), rot: mix(a.rot ?? 0, b.rot ?? 0) };
     }
@@ -132,9 +203,15 @@ const still = (ks: readonly Keyframe[]) => ks.every(isId);
  */
 export function sliceKeyframes(kfs: readonly Keyframe[] | undefined, from: number, to: number): Keyframe[] | undefined {
   if (!kfs?.length) return undefined;
-  const before = [...kfs].reverse().find((k) => k.at_ms <= from)?.at_ms ?? -Infinity;
-  const after = kfs.find((k) => k.at_ms >= to)?.at_ms ?? Infinity;
-  const out = kfs.filter((k) => k.at_ms >= before && k.at_ms <= after).map((k) => ({ ...k, at_ms: k.at_ms - from }));
+  let lo = kfs.length - 1 - [...kfs].reverse().findIndex((k) => k.at_ms <= from);
+  if (lo >= kfs.length) lo = 0;
+  let hi = kfs.findIndex((k) => k.at_ms >= to);
+  if (hi < 0) hi = kfs.length - 1;
+  // Des 2026: a `kurva` segment's slope at its end keyframes uses THEIR neighbours too — keep one
+  // more keyframe outside the part on that side, so the part moves exactly the same.
+  if (lo > 0 && kfs[lo + 1]?.ease === 'kurva') lo--;
+  if (hi < kfs.length - 1 && kfs[hi]!.ease === 'kurva') hi++;
+  const out = kfs.slice(lo, hi + 1).map((k) => ({ ...k, at_ms: k.at_ms - from }));
   return still(out) ? undefined : out;
 }
 
@@ -159,6 +236,7 @@ export function cutKeyframes(kfs: readonly Keyframe[] | undefined, from: number,
 }
 
 const n4 = (v: number) => (Math.round(v * 10000) / 10000).toString();
+const n6 = (v: number) => (Math.round(v * 1e6) / 1e6).toString();
 
 /**
  * FFmpeg expression of one property in terms of `T` (an expression for the clip time in SECONDS).
@@ -175,8 +253,12 @@ export function kfExpr(kfs: readonly Keyframe[], prop: keyof KfValues, T: string
     const A = (a.at_ms / 1000).toFixed(4);
     const span = ((b.at_ms - a.at_ms) / 1000).toFixed(4);
     const p = `clip((${T}-${A})/${span},0,1)`;
-    const pe = easeExpr(b.ease, p);
-    const seg = v(a) === v(b) ? n4(v(a)) : `(${n4(v(a))}+${n4(v(b) - v(a))}*${pe})`;
+    let seg: string;
+    if (v(a) === v(b)) seg = n4(v(a));
+    else if (b.ease === 'kurva') {
+      const [c0, c1, c2, c3] = kurvaCoef(kfs, i, prop);
+      seg = `(${n6(c0)}+${p}*(${n6(c1)}+${p}*(${n6(c2)}+${p}*(${n6(c3)}))))`;
+    } else seg = `(${n4(v(a))}+${n4(v(b) - v(a))}*${easeExpr(b.ease, p)})`;
     e = `if(lt(${T},${(b.at_ms / 1000).toFixed(4)}),${seg},${e})`;
   }
   return `if(lt(${T},${(first.at_ms / 1000).toFixed(4)}),${n4(v(first))},${e})`;
@@ -249,6 +331,22 @@ export function keyframeFilters(kfs: readonly Keyframe[], o: { W: number; H: num
   f.push(`color=c=black:s=${o.W}x${o.H}:r=${o.fps}:d=${(o.frames / o.fps).toFixed(4)},format=yuv420p[${o.id}kb]`);
   f.push(`[${o.id}kb][${o.id}kf]overlay=x='(W-w)/2+(${X})*W':y='(H-h)/2+(${Y})*H':eval=init:shortest=1[${o.outLabel}]`);
   return f;
+}
+
+/** Des 2026: largest working-size factor for a zooming clip (render cost ≤ 4× pixels for that clip). */
+export const SUPERSAMPLE_MAX = 2;
+/**
+ * Des 2026 (keluhan owner "zoom masih kasar"): a clip whose keyframes zoom IN is fitted and moved at
+ * k × the canvas size, then scaled down once with lanczos — the zoom then uses the source's real
+ * detail instead of blowing up canvas pixels, and the sub-pixel motion is filtered at k× precision.
+ * k = min(SUPERSAMPLE_MAX, largest scale, source short side / canvas short side), in quarter steps;
+ * 1 (off) when it would gain less than 25 %. Render only (the preview is the browser's own scaling).
+ */
+export function supersampleOf(kfs: readonly Keyframe[] | undefined, srcShort: number, canvasShort: number): number {
+  if (!kfs?.length || srcShort <= 0 || canvasShort <= 0) return 1;
+  const zoom = Math.max(...kfs.map((k) => k.scale));
+  const k = Math.floor(Math.min(SUPERSAMPLE_MAX, zoom, srcShort / canvasShort) * 4) / 4;
+  return k >= 1.25 ? k : 1;
 }
 
 /** Same transform as CSS for the preview (canvas-sized element). */

@@ -154,9 +154,21 @@ export async function listModels(t: Omit<CallTarget, 'model'>, signal: AbortSign
     .filter((id) => /^[A-Za-z0-9._:/-]{1,100}$/.test(id));
 }
 
-/** Connection test: list models (free on every provider). */
+/**
+ * Connection test: list models (free on every provider). A local OpenAI-compatible router (9router,
+ * LM Studio …) may list models without checking the key, so there one tiny answer (1 token) is also
+ * asked: a wrong key or a wrong model name fails here instead of on the first real use.
+ */
 export async function testConnection(t: CallTarget, signal: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<{ models: number; model_listed: boolean | null }> {
   const ids = await listModels(t, signal, fetchImpl);
+  if (t.provider === 'openai_compatible') {
+    await send(
+      join(t.base_url, '/v1/chat/completions'),
+      { method: 'POST', headers: { ...headersFor(t), 'content-type': 'application/json' }, body: JSON.stringify({ model: t.model, stream: false, max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] }) },
+      signal,
+      fetchImpl,
+    );
+  }
   return { models: ids.length, model_listed: ids.length ? ids.includes(t.model) : null };
 }
 

@@ -1,9 +1,10 @@
 import { promises as fsp } from 'node:fs';
 import { framingFilters } from './framing.js';
 import { zoomExpr } from './effects.js';
-import { DEFAULT_DUCK, type LookId, denoiseFilter, duckFilter, edgeFadeFilter, effectiveLook, effectiveLut, fadeFilter, fitFilters, lookFilters, pullOutFilter, speechRanges, xfadeTransition } from './clipLook.js';
+import { DEFAULT_DUCK, JOIN_FADE_MS, type LookId, denoiseFilter, duckFilter, edgeFadeFilter, effectiveLook, effectiveLut, fadeFilter, fitFilters, lookFilters, pullOutFilter, sourceContinues, speechRanges, xfadeTransition } from './clipLook.js';
+import { transitionHalves, visualSegments } from './segments.js';
 export { speechRanges } from './clipLook.js';
-import { cornerArgs, kfCorners, kfExpr, kfRotates, keyframeFilters } from './keyframes.js';
+import { cornerArgs, kfCorners, kfExpr, kfRotates, keyframeFilters, supersampleOf } from './keyframes.js';
 import { atempoChain, orientFilters, vdenoiseFilter } from './clipMotion.js';
 import { stabilPath, stabilReady } from './stabil.js';
 import { chromaFilter } from './chroma.js';
@@ -60,44 +61,12 @@ export function canvasSize(ratio: CanvasRatio, shortSide: number): { width: numb
 export const safeInsets = (ratio: CanvasRatio): [number, number, number, number] => (ratio === '9:16' ? [12, 14, 20, 6] : [5, 5, 5, 5]);
 
 const clipsOf = (t: Timeline, kind: string): Clip[] => t.tracks.filter((x) => x.kind === kind).flatMap((x) => x.clips);
-const clipAt = (clips: readonly Clip[], ms: number): Clip | null => clips.find((c) => ms >= c.start_ms && ms < c.end_ms) ?? null;
 
 export const timelineEnd = (t: Timeline): number => contentEnd(t.tracks);
 
-export interface VisualSegment {
-  /** Frame range [from, to) on the output frame grid. */
-  from_frame: number;
-  to_frame: number;
-  /** The clip on screen (b-roll over video, like the preview); null = black + silence. */
-  clip: Clip | null;
-}
-
-/**
- * Split the timeline into runs where the same visual clip is on screen — exactly the preview's
- * rule: b-roll at time t, else the video track at t. The visual clip's own sound plays with it
- * (the preview plays the `<video>` element unmuted). Boundaries snap to the frame grid so audio
- * and video of every run have identical length and never drift.
- */
-export function visualSegments(t: Timeline, fps: number): VisualSegment[] {
-  const frame = (ms: number) => Math.round((ms * fps) / 1000);
-  const total = frame(timelineEnd(t));
-  const broll = clipsOf(t, 'broll');
-  const video = clipsOf(t, 'video');
-  const cuts = new Set<number>([0, total]);
-  for (const c of [...broll, ...video]) for (const ms of [c.start_ms, c.end_ms]) cuts.add(Math.min(total, frame(ms)));
-  const points = [...cuts].sort((a, b) => a - b);
-  const out: VisualSegment[] = [];
-  for (let i = 0; i + 1 < points.length; i++) {
-    const [a, b] = [points[i]!, points[i + 1]!];
-    if (b <= a) continue;
-    const mid = ((a + 0.5) * 1000) / fps; // middle of the run's first frame
-    const clip = clipAt(broll, mid) ?? clipAt(video, mid);
-    const prev = out[out.length - 1];
-    if (prev && prev.clip === clip && prev.to_frame === a) prev.to_frame = b;
-    else out.push({ from_frame: a, to_frame: b, clip });
-  }
-  return out;
-}
+// Des 2026 (ronde 2): the visual runs + transition frames live in the pure `segments.ts`, shared
+// with the editor preview; re-exported here for the old callers.
+export { type VisualSegment, transitionHalves, visualSegments } from './segments.js';
 
 // ------------------------------------------------------------------ text layout
 
@@ -227,25 +196,6 @@ export interface RenderBrand {
   overlays?: ReadonlyMap<string, { path: string; still: boolean; w?: number; h?: number }>;
 }
 
-/** Frames of the incoming transition's half (h) per visual segment; 0 = hard cut. Total xfade = 2h. */
-export function transitionHalves(segments: readonly VisualSegment[], fps: number, hasVideo: (c: Clip) => boolean): number[] {
-  const half = segments.map(() => 0);
-  for (let k = 1; k < segments.length; k++) {
-    const seg = segments[k]!;
-    const prev = segments[k - 1]!;
-    const c = seg.clip;
-    if (!c?.transition || !prev.clip || prev.clip === c || prev.to_frame !== seg.from_frame) continue;
-    if (seg.from_frame !== Math.round((c.start_ms * fps) / 1000)) continue; // only at the clip's own start
-    if (!hasVideo(c) || !hasVideo(prev.clip)) continue;
-    const want = Math.round((c.transition.ms * fps) / 1000 / 2);
-    const framesA = prev.to_frame - prev.from_frame - half[k - 1]!;
-    const framesB = seg.to_frame - seg.from_frame;
-    const h = Math.min(want, framesA, framesB);
-    if (h >= 1) half[k] = h;
-  }
-  return half;
-}
-
 /** R23f: render input key of a stabilised copy. */
 export const stabilKey = (versionId: string, level: string) => `${versionId}@stabil-${level}`;
 
@@ -288,7 +238,7 @@ export function buildRenderPlan(t: Timeline, inputs: ReadonlyMap<string, PlanInp
   // Malam 15 Nov: transitions at cuts. The outgoing segment runs h frames longer and the incoming one
   // starts h frames earlier (more source, or its first frame held), so a 2h-frame xfade keeps the
   // total length — and the sound stays a plain cut, in sync.
-  const half = transitionHalves(segments, fps, (c) => !!media(c)?.probe.video_codec);
+  const half = transitionHalves(segments, fps, (c) => !!media(c)?.probe.video_codec, (c) => media(c)?.probe.duration_ms ?? null);
   const extEnd = segments.map((_, k) => half[k + 1] ?? 0);
   const totals: number[] = [];
   segments.forEach((seg, k) => {
@@ -355,13 +305,21 @@ export function buildRenderPlan(t: Timeline, inputs: ReadonlyMap<string, PlanInp
       const head = `${framing ? `[fo${k}]` : `[${idx}:v:0]setpts=PTS-STARTPTS,`}${motion}fps=${fps}${c.freeze ? ',trim=end_frame=1' : ''}${vden ? `,${vden}` : ''}${look ? `,${look}` : ''}`;
       const tail = `setsar=1,format=yuv420p${holdStart ? `,tpad=start_mode=clone:start=${holdStart}` : ''},tpad=stop_mode=clone:stop=${total},trim=end_frame=${total},setpts=PTS-STARTPTS[v${k}]`;
       // Malam 15 Nov: keyframes move/scale/fade the fitted canvas picture (clip time at t = 0: srcFrom − in).
-      const kf = c.keyframes?.length ? keyframeFilters(c.keyframes, { W, H, fps, frames: total - holdStart, offMs: relStart - ((pre - holdStart) * 1000) / fps, id: `s${k}`, inLabel: `kp${k}`, outLabel: `kq${k}` }) : null;
-      const fitted = (label: string) => (kf ? [`[${label}]setsar=1[kp${k}]`, ...kf, `[kq${k}]${tail}`] : [`[${label}]${tail}`]);
+      // Des 2026: a clip that zooms in by keyframes is fitted + moved at ss × the canvas (supersampleOf),
+      // then scaled down once (lanczos): sharper zoom, finer sub-pixel motion. ss = 1 → unchanged graph.
+      const cropShort = c.crop ? Math.min(c.crop.w, c.crop.h) : 1;
+      const ss = c.keyframes?.length ? supersampleOf(c.keyframes, Math.min(src!.probe.width ?? 0, src!.probe.height ?? 0) * cropShort, Math.min(W, H)) : 1;
+      const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+      const FW = ss > 1 ? even(W * ss) : W;
+      const FH = ss > 1 ? even(H * ss) : H;
+      const down = ss > 1 ? `scale=${W}:${H}:flags=lanczos,` : '';
+      const kf = c.keyframes?.length ? keyframeFilters(c.keyframes, { W: FW, H: FH, fps, frames: total - holdStart, offMs: relStart - ((pre - holdStart) * 1000) / fps, id: `s${k}`, inLabel: `kp${k}`, outLabel: `kq${k}` }) : null;
+      const fitted = (label: string) => (kf ? [`[${label}]setsar=1[kp${k}]`, ...kf, `[kq${k}]${down}${tail}`] : [`[${label}]${tail}`]);
       if (c.fit === 'isi' || c.fit === 'blur') {
-        graph.push(`${head}[fp${k}]`, ...fitFilters(c.fit, c.fit_color, W, H, `s${k}`, `fp${k}`, `ff${k}`), ...fitted(`ff${k}`));
+        graph.push(`${head}[fp${k}]`, ...fitFilters(c.fit, c.fit_color, FW, FH, `s${k}`, `fp${k}`, `ff${k}`), ...fitted(`ff${k}`));
       } else {
         const bars = c.fit === 'warna' && c.fit_color ? `0x${c.fit_color.slice(1)}` : 'black';
-        const fit = `${head},scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=${bars}`;
+        const fit = `${head},scale=${FW}:${FH}:force_original_aspect_ratio=decrease,pad=${FW}:${FH}:(ow-iw)/2:(oh-ih)/2:color=${bars}`;
         if (kf) graph.push(`${fit}[fz${k}]`, ...fitted(`fz${k}`));
         else graph.push(`${fit},${tail}`);
       }
@@ -370,7 +328,21 @@ export function buildRenderPlan(t: Timeline, inputs: ReadonlyMap<string, PlanInp
       const c = seg.clip!;
       const skip = (pre - holdStart) * samplesPerFrame;
       // R23b: voice enhancement + EQ after the noise reduction, before the fades.
-      const fx = [denoiseFilter(c.denoise), ...audioFxFilters(c, AFMT), fadeFilter(c, c.end_ms - c.start_ms, startMs - c.start_ms)].filter(Boolean).map((f) => `,${f}`).join('');
+      // Des 2026 (keluhan "cut to cut belum smooth"): a short anti-click fade on the sound at every
+      // visual CUT (another clip, or the same file jumping in its source) — editor-made cuts too — unless
+      // the clip's own fade sits on that edge. A split that just continues gets none. Same length:
+      // the piece stays exactly `samples` long (frame-exact, no drift).
+      const prevClip = k > 0 ? segments[k - 1]!.clip : undefined;
+      const nextClip = k + 1 < segments.length ? segments[k + 1]!.clip : undefined;
+      const endMs = (seg.to_frame * 1000) / fps;
+      const atClipStart = Math.abs(startMs - c.start_ms) < 1;
+      const atClipEnd = Math.abs(endMs - c.end_ms) < 1;
+      const join = edgeFadeFilter(
+        { fade_in_ms: atClipStart ? c.fade_in_ms : undefined, fade_out_ms: atClipEnd ? c.fade_out_ms : undefined },
+        { lenMs: durMs, cutStart: prevClip !== undefined && !sourceContinues(prevClip, c, startMs), cutEnd: nextClip !== undefined && !sourceContinues(c, nextClip, endMs) },
+        JOIN_FADE_MS,
+      );
+      const fx = [denoiseFilter(c.denoise), ...audioFxFilters(c, AFMT), fadeFilter(c, c.end_ms - c.start_ms, startMs - c.start_ms), join].filter(Boolean).map((f) => `,${f}`).join('');
       // R23a: reversed / sped-up sound (areverse + atempo chain), the pre-roll cut off afterwards.
       const head = moving ? `asetpts=PTS-STARTPTS,${AFMT}${c.reverse ? ',areverse' : ''}${atempoChain(sp).map((f) => `,${f}`).join('')}${skip ? `,atrim=start_sample=${skip}` : ''},asetpts=PTS-STARTPTS` : `${skip ? `atrim=start_sample=${skip},` : ''}asetpts=PTS-STARTPTS,${AFMT}`;
       graph.push(`[${idx}:a:0]${head}${gainFilter(gainOf(c))}${fx},apad,atrim=end_sample=${samples},asetpts=PTS-STARTPTS[a${k}]`);

@@ -8,7 +8,7 @@
  * Every field is optional: old projects and old engine ops stay valid without them.
  */
 import { StorageError } from './errors.js';
-import { MOTION_FIELDS, type MotionFields, copyMotion, readMotion } from './clipMotion.js';
+import { MOTION_FIELDS, type MotionFields, copyMotion, readMotion, sourceAt } from './clipMotion.js';
 import { type Eq, isFlatEq, validateEq } from './clipAudio.js';
 
 // ------------------------------------------------------------------ types
@@ -309,6 +309,79 @@ export function edgeFadeFilter(clip: { fade_in_ms?: number; fade_out_ms?: number
   if (o.cutStart && !clip.fade_in_ms) out.push(`afade=t=in:st=0:d=${(d / 1000).toFixed(3)}`);
   if (o.cutEnd && !clip.fade_out_ms) out.push(`afade=t=out:st=${((o.lenMs - d) / 1000).toFixed(3)}:d=${(d / 1000).toFixed(3)}`);
   return out.join(',');
+}
+
+// ------------------------------------------------------------------ joins between clips (shared by render + preview)
+
+/** The fields of a clip the join helpers read (Clip and the web's clip type both fit). */
+export interface JoinClip {
+  start_ms: number;
+  end_ms: number;
+  in_ms?: number;
+  speed?: number;
+  reverse?: boolean;
+  freeze?: boolean;
+  stabil?: string;
+  media?: { version_id: string } | null;
+}
+
+/**
+ * Des 2026: anti-click fade (ms) on the clip sound at every VISUAL cut (render, see
+ * `buildRenderPlan`): short enough to keep the words, long enough to remove the click / room-tone jump.
+ */
+export const JOIN_FADE_MS = 8;
+
+/**
+ * Des 2026: does the picture + sound simply CONTINUE from clip `a` into clip `b` at timeline `atMs`
+ * (a split clip: same media file, same speed / direction, the source position does not jump)?
+ * Then the join is invisible and gets no fade; anything else is a cut. Also the preview's rule for
+ * "the next clip can keep playing in the same <video> element" (no pre-seek needed).
+ */
+export function sourceContinues(a: JoinClip | null | undefined, b: JoinClip | null | undefined, atMs: number): boolean {
+  if (!a?.media || !b?.media || a.media.version_id !== b.media.version_id || (a.stabil ?? '') !== (b.stabil ?? '')) return false;
+  if (a.freeze || b.freeze || !!a.reverse !== !!b.reverse || (a.speed ?? 1) !== (b.speed ?? 1)) return false;
+  return Math.abs(sourceAt(a, atMs - a.start_ms) - sourceAt(b, atMs - b.start_ms)) <= 2 * (a.speed ?? 1) + 0.5;
+}
+
+/**
+ * Des 2026: spare source a clip has around timeline time `atMs`, in TIMELINE ms (speed applied):
+ * `before` = source before that point (a transition pre-roll), `after` = source after it (post-roll),
+ * `sourceMs` = length of the media (null = unknown: no limit). Frozen / reversed clips hold a frame
+ * as before (no limit).
+ */
+export function sourceHandleMs(c: JoinClip, side: 'before' | 'after', atMs: number, sourceMs: number | null | undefined): number {
+  if (c.freeze || c.reverse) return Infinity;
+  const sp = c.speed ?? 1;
+  const pos = sourceAt(c, atMs - c.start_ms);
+  if (side === 'before') return Math.max(0, pos / sp);
+  return sourceMs === null || sourceMs === undefined ? Infinity : Math.max(0, (sourceMs - pos) / sp);
+}
+
+/** A transition shorter than this many frames per side is not worth a blend: hard cut. */
+export const MIN_TRANSITION_HALF = 2;
+
+/**
+ * Des 2026 (keluhan "cut to cut belum smooth" — transitions blended a frozen first/last frame): frames
+ * of each half of a transition. `want` = half the transition, `framesA` / `framesB` = what the two runs
+ * can give on the timeline, `handleAms` = spare source after the outgoing run's end, `handleBms` =
+ * spare source before the incoming clip's start (`sourceHandleMs`). Limited by the real source; when
+ * that leaves fewer than `MIN_TRANSITION_HALF` frames the transition becomes a hard cut (0).
+ * Preview and render must both use this so the editor shows exactly what the render makes.
+ */
+/**
+ * Des 2026 (ronde 2): transitions that wash the picture to one colour at the cut (flash putih,
+ * fade ke hitam). A held first/last frame is invisible under the white / black, so these are NOT
+ * limited by the spare source (`sourceHandleMs`); blend types (dissolve, geser, …) are.
+ */
+export const COLOUR_TRANSITIONS: readonly TransitionType[] = ['flash', 'hitam'];
+export const transitionUsesSource = (type: TransitionType): boolean => !COLOUR_TRANSITIONS.includes(type);
+
+export function transitionHalf(o: { want: number; framesA: number; framesB: number; handleAms: number; handleBms: number; fps: number }): number {
+  const room = Math.min(o.want, o.framesA, o.framesB);
+  const fr = (ms: number) => (Number.isFinite(ms) ? Math.floor((ms * o.fps) / 1000 + 1e-6) : Infinity);
+  const h = Math.min(room, fr(o.handleAms), fr(o.handleBms));
+  if (h < room && h < MIN_TRANSITION_HALF) return 0;
+  return h >= 1 ? h : 0;
 }
 
 export function denoiseFilter(d: Denoise | undefined): string {

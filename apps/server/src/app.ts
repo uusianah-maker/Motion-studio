@@ -3,7 +3,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type Actor, StorageService, type Workspace } from './core.js';
 import { ApiError, toApiError } from './errors.js';
-import { sendError, sendJson } from './http.js';
+import { sendError, sendJsonCompressed } from './http.js';
 import type { GoogleAuth, SessionUser } from './auth.js';
 import { serveStatic } from './static.js';
 import { ROLE_LABEL, type Role, allowedRoles } from './roles.js';
@@ -154,7 +154,8 @@ export function createApp(opts: AppOptions) {
       throw new ApiError(403, 'FORBIDDEN', `Peran ${ROLE_LABEL[role]} tidak boleh melakukan ini`);
     }
     const body = await hit.r.handle({ req, res, url, params: hit.params!, actor: 'user', user, role, ws: opts.ws, svc });
-    if (!res.headersSent) sendJson(res, 200, body);
+    // Large JSON answers (media list, project) are gzipped when the browser accepts it.
+    if (!res.headersSent) await sendJsonCompressed(req, res, 200, body);
   }
 
   const server = http.createServer((req, res) => {

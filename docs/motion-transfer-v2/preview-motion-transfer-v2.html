@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview — Motion Transfer v2</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --text:#e8eaf0; --muted:#8b93a5; --brand:#7c5cff; --brand2:#a48bff;
+    --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  a{color:var(--brand2)}
+  .banner{background:#2a1f00;color:#ffd27a;text-align:center;padding:8px;font-size:13px;border-bottom:1px solid #4a3700}
+  header{display:flex;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  header h1{font-size:20px;margin:0}
+  header .sub{color:var(--muted);font-size:13px}
+  header .sp{flex:1}
+  .pill{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--muted)}
+  .pill.ok{color:var(--ok);border-color:#1f5a35}
+  .wrap{display:grid;grid-template-columns:250px 1fr;min-height:calc(100vh - 100px)}
+  nav{border-right:1px solid var(--line);padding:18px 12px;background:var(--panel)}
+  .grp{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:12px 12px 6px}
+  .step{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:10px;color:var(--muted);cursor:pointer;margin-bottom:3px}
+  .step .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);font-weight:600;font-size:12px;flex:none}
+  .step.done{color:var(--text)} .step.done .n{background:#163a25;border-color:#1f5a35;color:var(--ok)}
+  .step.on{background:#211b3d;color:#fff} .step.on .n{background:var(--brand);border-color:var(--brand);color:#fff}
+  main{padding:24px 32px;max-width:1120px}
+  .page{display:none} .page.on{display:block}
+  h2{margin:0 0 4px;font-size:22px}
+  h3{margin:0 0 6px;font-size:15px}
+  .lead{color:var(--muted);margin:0 0 20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)} .g5{grid-template-columns:repeat(5,1fr)}
+  .drop{border:2px dashed var(--line);border-radius:var(--radius);padding:30px;text-align:center;color:var(--muted)}
+  .drop b{color:var(--text);display:block;font-size:16px;margin-bottom:6px}
+  .or{display:flex;align-items:center;gap:10px;color:var(--muted);margin:14px 0;font-size:12px}
+  .or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+  input[type=text],select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:10px;font:inherit}
+  label.f{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:9px 14px;border-radius:10px;cursor:pointer;font:inherit}
+  .btn:hover{border-color:#3a4150}
+  .btn.p{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+  .btn.s{padding:6px 10px;font-size:12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .foot{display:flex;justify-content:space-between;align-items:center;margin-top:22px}
+  .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:#211b3d;color:var(--brand2);border:1px solid #3b2f7a;white-space:nowrap}
+  .tag.g{background:#10261a;color:var(--ok);border-color:#1f5a35}
+  .tag.n{background:var(--panel2);color:var(--muted);border-color:var(--line)}
+  .tag.w{background:#2a1f00;color:var(--warn);border-color:#4a3700}
+  .frame{aspect-ratio:9/16;display:grid;place-items:center;font-size:12px;color:var(--muted);text-align:center;padding:6px;border-radius:10px}
+  .frame.ref{background:linear-gradient(160deg,#1d2430,#26313f)}
+  .frame.ai{background:linear-gradient(160deg,#2a2245,#3d2d5e);color:#d9cfff}
+  .sq{aspect-ratio:1/1}
+  .tile{border-radius:10px;background:linear-gradient(150deg,#262b38,#342b4d);display:grid;place-items:center;text-align:center;font-size:11px;color:#cfc6ef;padding:6px;position:relative}
+  .tile .e{font-size:26px;display:block}
+  .tile.src{outline:2px solid var(--brand)}
+  .tile.chk:after{content:"✓";position:absolute;top:6px;right:8px;color:var(--ok);font-weight:700}
+  .tile.off{opacity:.45}
+  .tile .re{position:absolute;bottom:5px;right:6px;font-size:10px;color:var(--muted)}
+  .flow{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;margin:4px 0 14px;flex-wrap:wrap}
+  .flow b{color:var(--text)}
+  .flow .ar{opacity:.6}
+  .confirm{background:#151a2b;border:1px solid #2e3b66;border-radius:var(--radius);padding:16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  .confirm .big{font-size:20px;font-weight:700}
+  .meta{font-size:12px;color:var(--muted)}
+  .scene{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .scene .pair{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--line)}
+  .scene .pair .frame{border-radius:0}
+  .scene .body{padding:10px}
+  .score{font-size:28px;font-weight:800}
+  .bar{height:6px;border-radius:6px;background:var(--panel2);overflow:hidden;margin:3px 0 8px}
+  .bar i{display:block;height:100%}
+  .qrow{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .why{font-size:12px;background:var(--panel2);border-radius:8px;padding:8px;margin-top:6px}
+  .player{aspect-ratio:9/16;max-width:300px;border-radius:16px;background:linear-gradient(160deg,#2a2245,#14532d);display:grid;place-items:center;font-size:48px}
+  .tl{display:flex;gap:3px;margin-top:10px}
+  .tl span{flex:1;height:34px;border-radius:6px;display:grid;place-items:center;font-size:11px}
+  .note{color:var(--muted);font-size:12px;margin-top:8px}
+  .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .tabs .t{padding:6px 12px;border-radius:999px;border:1px solid var(--line);font-size:12px;color:var(--muted);cursor:pointer}
+  .tabs .t.on{background:#211b3d;color:#fff;border-color:#3b2f7a}
+  .charpick{display:flex;gap:10px;overflow:auto;padding-bottom:4px}
+  .charpick .c{flex:none;width:110px;border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;font-size:12px;cursor:pointer;background:var(--panel)}
+  .charpick .c.on{border-color:var(--brand);background:#211b3d}
+  .charpick .c .av{font-size:34px}
+  .keyrow{display:grid;grid-template-columns:220px 1fr 190px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+  .keyrow:last-child{border:0}
+  details.adv{margin-top:14px;color:var(--muted)} details.adv summary{cursor:pointer;font-size:12px}
+  @media (max-width:860px){.wrap{grid-template-columns:1fr} nav{display:flex;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px} .grp{display:none} .step{white-space:nowrap} .g3,.g4,.g5{grid-template-columns:1fr 1fr} .g2{grid-template-columns:1fr} .keyrow{grid-template-columns:1fr} main{padding:18px}}
+</style>
+</head>
+<body>
+<div class="banner">CONTOH TAMPILAN SAJA — belum tersambung ke mesin. Klik langkah di kiri atau tombol "Lanjut" untuk melihat tiap layar.</div>
+<header>
+  <h1>🎬 Motion Transfer</h1>
+  <span class="sub">Tiru gerakan video contoh pakai karakter kita sendiri</span>
+  <span class="sp"></span>
+  <span class="pill ok">● GPT Image tersambung</span>
+  <span class="pill ok">● Omni Flash 1.2 tersambung</span>
+  <button class="btn s" onclick="go(9)">⚙ Kunci API</button>
+</header>
+<div class="wrap">
+<nav id="nav"></nav>
+<main>
+
+<!-- 1 VIDEO CONTOH -->
+<section class="page" data-p="1">
+  <h2>1. Video contoh</h2>
+  <p class="lead">Video yang gerakannya mau ditiru. Mesin memecahnya jadi adegan dan <b>mengambil musiknya</b> otomatis.</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="drop"><b>⬆ Tarik video ke sini</b>atau klik untuk pilih file</div>
+      <div class="or">atau tempel link</div>
+      <input type="text" placeholder="Link Google Drive / TikTok / Instagram">
+    </div>
+    <div class="card">
+      <label class="f">Brand</label>
+      <select><option>Aysilla Factory</option><option>ALN Store</option></select>
+      <div style="height:12px"></div>
+      <label class="f">Nama proyek (boleh dikosongkan)</label>
+      <input type="text" placeholder="otomatis: Motion Transfer 15 Des">
+      <p class="note">💡 Pilih video yang orangnya kelihatan jelas dari kepala sampai kaki.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="row" style="justify-content:space-between"><b>Hasil baca video contoh</b><span class="row"><span class="tag g">✓ 5 adegan · 14,2 detik</span><span class="tag g">🎵 musik diambil · 14,2 dtk</span></span></div>
+    <div class="grid g5" style="margin-top:10px">
+      <div class="frame ref">Adegan 1<br>0,0–3,1 dtk<br>jalan ke kamera</div>
+      <div class="frame ref">Adegan 2<br>3,1–5,8 dtk<br>putar badan</div>
+      <div class="frame ref">Adegan 3<br>5,8–8,4 dtk<br>pegang kain</div>
+      <div class="frame ref">Adegan 4<br>8,4–11,6 dtk<br>pose samping</div>
+      <div class="frame ref">Adegan 5<br>11,6–14,2 dtk<br>senyum + tunjuk</div>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn s">✕ Hapus adegan</button><button class="btn s">⊕ Gabung adegan</button><button class="btn s">↺ Kembalikan pecahan mesin</button></div>
+  </div>
+  <div class="foot"><span class="meta">Langkah 1 dari 8</span><button class="btn p" onclick="go(2)">Lanjut: Karakter →</button></div>
+</section>
+
+<!-- 2 KARAKTER -->
+<section class="page" data-p="2">
+  <h2>2. Kunci karakter</h2>
+  <p class="lead">Cukup 1 foto muka dari depan. Mesin membuat muka dari semua sudut, lalu badannya 360°, supaya wajah di video tidak berubah-ubah.</p>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px"><b>Pakai karakter tersimpan</b><span class="meta">atau buat baru di bawah</span></div>
+    <div class="charpick">
+      <div class="c"><div class="av">＋</div>Karakter baru</div>
+      <div class="c on"><div class="av">👩</div>Sinta<br><span class="meta">dipakai 4×</span></div>
+      <div class="c"><div class="av">👩‍🦱</div>Rara<br><span class="meta">dipakai 2×</span></div>
+      <div class="c"><div class="av">🧕</div>Nisa<br><span class="meta">dipakai 7×</span></div>
+    </div>
+  </div>
+
+  <div class="flow"><b>① Foto muka depan</b><span class="ar">→</span><b>② Muka semua sudut</b><span class="ar">→</span><b>③ Badan 360°</b><span class="ar">→</span><span class="tag g">✓ Karakter terkunci</span></div>
+
+  <div class="grid" style="grid-template-columns:200px 1fr">
+    <div class="card">
+      <h3>① Foto muka</h3>
+      <div class="tile src sq"><span><span class="e">👩</span>foto asli<br>(depan)</span></div>
+      <p class="note">Wajah jelas, cahaya terang, tanpa kacamata hitam. Hanya foto talent yang sudah setuju.</p>
+      <button class="btn s">Ganti foto</button>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h3>② Muka semua sudut <span class="meta">(dibuat otomatis)</span></h3><span class="tag g">✓ 8 sudut · kemiripan 94</span></div>
+      <div class="grid" style="grid-template-columns:repeat(8,1fr);gap:8px;margin-top:8px" id="faces"></div>
+      <p class="note">Klik ↻ pada satu sudut kalau mukanya kurang mirip — hanya sudut itu yang dibuat ulang.</p>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="row" style="justify-content:space-between"><h3>③ Badan 360° <span class="meta">(dibuat otomatis setelah muka beres)</span></h3><span class="tag g">✓ 8 arah</span></div>
+    <div class="row" style="margin:6px 0 10px">
+      <span class="meta">Bentuk badan:</span>
+      <select style="width:auto"><option>Langsing</option><option>Sedang</option><option>Berisi</option></select>
+      <select style="width:auto"><option>Tinggi 160 cm</option><option>155 cm</option><option>165 cm</option><option>170 cm</option></select>
+      <select style="width:auto"><option>Rambut panjang lurus</option><option>Hijab</option><option>Rambut sebahu</option></select>
+      <button class="btn s">↻ Buat ulang badan</button>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(8,1fr);gap:8px" id="bodies"></div>
+  </div>
+  <div class="row" style="margin-top:12px"><button class="btn">💾 Simpan karakter "Sinta" untuk proyek lain</button></div>
+  <div class="foot"><button class="btn" onclick="go(1)">← Kembali</button><button class="btn p" onclick="go(3)">Lanjut: Lokasi →</button></div>
+</section>
+
+<!-- 3 LOKASI -->
+<section class="page" data-p="3">
+  <h2>3. Lokasi / latar</h2>
+  <p class="lead">Mesin sudah menyiapkan pustaka lokasi. Centang yang mau dipakai — tiap lokasi jadi variasi video.</p>
+  <div class="tabs"><span class="t on" onclick="tab(this)">Semua</span><span class="t" onclick="tab(this)">🏠 Dalam ruangan</span><span class="t" onclick="tab(this)">🌤 Luar ruangan</span><span class="t" onclick="tab(this)">⭐ Tersimpan brand</span></div>
+  <div class="grid g5" id="locs"></div>
+  <div class="row" style="margin-top:12px"><button class="btn s">✨ Buatkan lokasi baru dari teks</button><button class="btn s">⬆ Upload foto lokasi sendiri</button><span class="meta">3 lokasi dipilih</span></div>
+  <div class="foot"><button class="btn" onclick="go(2)">← Kembali</button><button class="btn p" onclick="go(4)">Lanjut: Produk & variasi →</button></div>
+</section>
+
+<!-- 4 PRODUK MUSIK VARIASI -->
+<section class="page" data-p="4">
+  <h2>4. Produk, musik & variasi</h2>
+  <p class="lead">Upload produk, lalu mesin mencampur produk × lokasi jadi beberapa video.</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h3>👕 Produk</h3><span class="tag g">4 produk</span></div>
+      <div class="grid g5" style="gap:8px;margin:8px 0">
+        <div class="tile sq"><span><span class="e">👕</span>Atasan Putih<br><span class="meta">atasan</span></span></div>
+        <div class="tile sq"><span><span class="e">👚</span>Atasan Sage<br><span class="meta">atasan</span></span></div>
+        <div class="tile sq"><span><span class="e">👖</span>Kulot Hitam<br><span class="meta">bawahan</span></span></div>
+        <div class="tile sq"><span><span class="e">👖</span>Kulot Krem<br><span class="meta">bawahan</span></span></div>
+        <div class="tile sq" style="border:2px dashed var(--line);background:none"><span><span class="e">＋</span>Upload</span></div>
+      </div>
+      <p class="note">Mesin mengenali atasan / bawahan sendiri. Bisa juga ambil dari Brand Kit.</p>
+    </div>
+    <div class="card">
+      <h3>🎵 Musik</h3>
+      <label class="row" style="margin:8px 0"><input type="radio" name="m" checked> <b>Pakai musik video contoh</b> <span class="tag g">bawaan</span></label>
+      <label class="row" style="margin:8px 0"><input type="radio" name="m"> Upload musik sendiri</label>
+      <label class="row" style="margin:8px 0"><input type="radio" name="m"> Pilih dari pustaka</label>
+      <div style="height:8px"></div>
+      <h3>⏱ Durasi</h3>
+      <select><option>Ikut video contoh (14,2 dtk)</option><option>15 detik</option><option>30 detik</option><option>Atur sendiri…</option></select>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="row" style="justify-content:space-between"><div><b>Variasi</b> <span class="meta">— karakter Sinta × produk × lokasi. Buang yang tidak mau.</span></div><span class="tag">6 dari 12 kemungkinan</span></div>
+    <div class="grid g3" style="margin-top:12px" id="vars"></div>
+    <p class="note"><a href="#">↻ Acak ulang campuran</a> · <a href="#">＋ Tambah kombinasi manual</a> · maks 12 video sekali jalan</p>
+  </div>
+  <div class="foot"><button class="btn" onclick="go(3)">← Kembali</button><button class="btn p" onclick="go(5)">Lanjut: Gambar adegan →</button></div>
+</section>
+
+<!-- 5 GAMBAR ADEGAN -->
+<section class="page" data-p="5">
+  <h2>5. Gambar adegan</h2>
+  <p class="lead">GPT Image membuat 1 gambar per adegan untuk tiap variasi: karakter + produk + lokasi, dengan pose seperti video contoh.</p>
+  <div class="confirm">
+    <div><div class="meta">Sebelum mulai</div><div class="big">6 variasi × 5 adegan = 30 gambar · ± Rp 39.000</div><div class="meta">Biaya hari ini Rp 12.000 dari batas Rp 300.000</div></div>
+    <span style="flex:1"></span><select style="width:auto"><option>Mesin: GPT Image (Codex)</option><option>Mesin: Nano Banana (cadangan)</option></select><button class="btn p">✓ Setuju, buat gambar</button>
+  </div>
+  <div class="row" style="margin:14px 0 8px"><span class="meta">Variasi:</span><select style="width:auto"><option>V1 · Atasan Putih + Kulot Hitam · Kamar hotel</option><option>V2 · Atasan Sage + Kulot Krem · Balkon</option></select></div>
+  <div class="grid g5" id="scenes5"></div>
+  <div class="foot"><button class="btn" onclick="go(4)">← Kembali</button><button class="btn p" onclick="go(6)">Lanjut: Gerakkan →</button></div>
+</section>
+
+<!-- 6 GERAKKAN -->
+<section class="page" data-p="6">
+  <h2>6. Gerakkan</h2>
+  <p class="lead">Omni Flash 1.2 menggerakkan tiap gambar mengikuti gerakan adegan di video contoh.</p>
+  <div class="confirm">
+    <div><div class="meta">Sebelum mulai</div><div class="big">30 potongan video (6 variasi)</div><div class="meta">Paket beliapi unlimited s/d 24 Des · antre maks 2 sekaligus supaya server tidak lambat</div></div>
+    <span style="flex:1"></span><button class="btn p">✓ Setuju, gerakkan</button>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="qrow"><b style="color:var(--text)">Proses</b><span>3 dari 30 selesai · sisa ± 25 menit</span></div>
+    <div class="bar" style="height:10px"><i style="width:10%;background:var(--brand)"></i></div>
+    <div class="meta" style="margin-top:8px">V1</div>
+    <div class="tl"><span style="background:#163a25">1 ✓</span><span style="background:#163a25">2 ✓</span><span style="background:#163a25">3 ✓</span><span style="background:#211b3d">4 ⏳</span><span style="background:#211b3d">5 ⏳</span></div>
+    <div class="meta" style="margin-top:8px">V2 – V6</div>
+    <div class="tl"><span style="background:var(--panel2)">antre 25 potongan</span></div>
+    <button class="btn s" style="margin-top:10px">■ Batalkan</button>
+  </div>
+  <div class="foot"><button class="btn" onclick="go(5)">← Kembali</button><button class="btn p" onclick="go(7)">Lanjut: Cek mutu →</button></div>
+</section>
+
+<!-- 7 CEK MUTU -->
+<section class="page" data-p="7">
+  <h2>7. Cek mutu</h2>
+  <p class="lead">Tiap potongan dapat skor. Tidak ada yang ditolak otomatis — lo yang putuskan.</p>
+  <div class="grid g3" id="qc"></div>
+  <div class="foot"><button class="btn" onclick="go(6)">← Kembali</button><button class="btn p" onclick="go(8)">Lanjut: Gabung →</button></div>
+</section>
+
+<!-- 8 GABUNG -->
+<section class="page" data-p="8">
+  <h2>8. Gabung & unduh</h2>
+  <p class="lead">Potongan yang disetujui disambung + musik video contoh → semua variasi jadi video 9:16.</p>
+  <div class="grid" style="grid-template-columns:300px 1fr">
+    <div><div class="player">▶</div></div>
+    <div class="card">
+      <label class="f">Variasi</label>
+      <select><option>V1 · Sinta · Atasan Putih + Kulot Hitam · Kamar hotel</option><option>V2 · Sinta · Atasan Sage + Kulot Krem · Balkon</option></select>
+      <div style="height:10px"></div><b>Urutan potongan</b>
+      <div class="tl"><span style="background:#163a25">1</span><span style="background:#163a25">2</span><span style="background:#3a2a06">3</span><span style="background:#163a25">4</span><span style="background:#163a25">5</span></div>
+      <p class="meta">14,2 detik · skor rata-rata 84 · musik dari video contoh</p>
+      <div class="row" style="margin-top:16px">
+        <button class="btn p">⬇ Unduh variasi ini</button><button class="btn p">⬇ Unduh semua (ZIP, 6 video)</button><button class="btn">✎ Buka di Editor</button>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><button class="btn" onclick="go(7)">← Kembali</button><span class="meta">Selesai 🎉</span></div>
+</section>
+
+<!-- 9 KUNCI API -->
+<section class="page" data-p="9">
+  <h2>⚙ Pengaturan AI — Kunci API</h2>
+  <p class="lead">Cukup tempel kunci, otomatis dites. Kunci tidak pernah ditampilkan utuh.</p>
+  <div class="card">
+    <div class="keyrow"><div><b>Gambar — GPT Image (Codex)</b><div class="meta">Utama: muka, badan, lokasi, tempel produk</div></div><input type="text" value="sk-••••••••••••••••3fA9" readonly><span class="tag g">✓ tersambung · gpt-image</span></div>
+    <div class="keyrow"><div><b>Gambar — Nano Banana</b><div class="meta">Cadangan (kunci beliapi)</div></div><input type="text" value="••••••••••••••Qx2" readonly><span class="tag g">✓ nano-banana-2.1</span></div>
+    <div class="keyrow"><div><b>Video — Omni Flash 1.2</b><div class="meta">Menggerakkan gambar (kunci beliapi yang sama)</div></div><input type="text" placeholder="kosong = pakai kunci beliapi di atas"><span class="tag w">omni-1.2 · berlaku s/d 24 Des</span></div>
+    <div class="keyrow"><div><b>Penilai mutu (opsional)</b><div class="meta">Cek mutu lebih tajam pakai AI teks</div></div><input type="text" placeholder="kosong = cek mutu cara lokal"><span class="tag n">pakai cara lokal</span></div>
+  </div>
+  <details class="adv"><summary>Pengaturan lanjutan (batas biaya, model)</summary><p class="meta">Batas biaya: Rp 50.000 / permintaan · Rp 300.000 / hari. Model bisa diganti di sini.</p></details>
+  <div class="foot"><button class="btn" onclick="go(1)">← Kembali ke Motion Transfer</button></div>
+</section>
+
+</main>
+</div>
+<script>
+const groups=[["Bahan",[1,2,3,4]],["Proses",[5,6,7,8]]];
+const steps=["Video contoh","Karakter","Lokasi","Produk & variasi","Gambar adegan","Gerakkan","Cek mutu","Gabung & unduh"];
+const nav=document.getElementById('nav');
+function go(n){
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',+p.dataset.p===n));
+  nav.innerHTML=groups.map(([g,ids])=>`<div class="grp">${g}</div>`+ids.map(i=>`<div class="step ${i<n&&n<9?'done':''} ${i===n?'on':''}" onclick="go(${i})"><span class="n">${i<n&&n<9?'✓':i}</span>${steps[i-1]}</div>`).join('')).join('');
+  window.scrollTo(0,0);
+}
+function tab(el){el.parentNode.querySelectorAll('.t').forEach(t=>t.classList.toggle('on',t===el))}
+const faceAng=['Depan','Serong kiri','Serong kanan','Samping kiri','Samping kanan','Dongak','Menunduk','Senyum'];
+document.getElementById('faces').innerHTML=faceAng.map((a,i)=>`<div class="tile chk sq"><span><span class="e">👩</span>${a}</span><span class="re">↻</span></div>`).join('');
+const bodyAng=['Depan','Serong kiri','Samping kiri','Belakang serong','Belakang','Samping kanan','Serong kanan','Badan penuh'];
+document.getElementById('bodies').innerHTML=bodyAng.map(a=>`<div class="frame ai" style="font-size:11px"><span><span style="font-size:24px;display:block">🧍‍♀️</span>${a}</span></div>`).join('');
+const locs=[['🛏','Kamar hotel','dalam',1],['🌇','Balkon','luar',1],['🛋','Ruang tamu minimalis','dalam',0],['👗','Walk-in closet','dalam',0],['☕','Kafe','dalam',1],['⬜','Studio polos','dalam',0],['🌿','Taman','luar',0],['🏙','Jalan kota','luar',0],['🏖','Pantai','luar',0],['🌆','Rooftop','luar',0]];
+document.getElementById('locs').innerHTML=locs.map(([e,n,t,on])=>`<div class="tile ${on?'chk':'off'}" style="aspect-ratio:3/4;cursor:pointer" onclick="this.classList.toggle('chk');this.classList.toggle('off')"><span><span class="e">${e}</span>${n}<br><span class="meta">${t} ruangan</span></span></div>`).join('');
+const vars=[['Atasan Putih','Kulot Hitam','🛏 Kamar hotel',1],['Atasan Sage','Kulot Krem','🌇 Balkon',1],['Atasan Putih','Kulot Krem','☕ Kafe',1],['Atasan Sage','Kulot Hitam','🛏 Kamar hotel',1],['Atasan Putih','Kulot Hitam','🌇 Balkon',1],['Atasan Sage','Kulot Krem','☕ Kafe',1],['Atasan Putih','Kulot Krem','🛏 Kamar hotel',0]];
+document.getElementById('vars').innerHTML=vars.map((v,i)=>`<label class="card" style="display:flex;gap:10px;align-items:center;padding:10px;cursor:pointer;${v[3]?'border-color:#3b2f7a':''}"><input type="checkbox" ${v[3]?'checked':''}><div><b>V${i+1}</b> · 👩 Sinta<div class="meta">👕 ${v[0]} + 👖 ${v[1]}<br>${v[2]}</div></div></label>`).join('');
+const st=['✓ disetujui','✓ disetujui','perlu dicek','✓ disetujui','✓ disetujui'];
+document.getElementById('scenes5').innerHTML=st.map((x,i)=>`<div class="scene"><div class="pair"><div class="frame ref">contoh<br>adegan ${i+1}</div><div class="frame ai">Sinta<br>kamar hotel</div></div><div class="body"><span class="tag ${x.startsWith('✓')?'g':'w'}">${x}</span><div class="row" style="margin-top:8px;gap:4px"><button class="btn s">✓</button><button class="btn s">↻</button><button class="btn s">⬆ Ganti</button></div></div></div>`).join('');
+const qc=[[91,[95,92,88,90,93],''],[86,[90,85,84,88,86],''],[64,[58,80,70,55,78],'Wajah agak beda di detik 1,2–1,8 · jari tangan kiri tidak wajar'],[88,[92,90,82,87,90],''],[82,[85,84,80,79,83],'']];
+const names=['Wajah sama','Produk benar','Gerak mirip','Gambar bersih','Lokasi konsisten'];
+const col=v=>v>=80?'var(--ok)':v>=60?'var(--warn)':'var(--bad)';
+const cls=v=>v>=80?'ok':v>=60?'warn':'bad';
+document.getElementById('qc').innerHTML=qc.map(([t,v,why],i)=>`<div class="scene"><div class="pair"><div class="frame ref">contoh ${i+1}</div><div class="frame ai">▶ hasil ${i+1}</div></div><div class="body"><div style="display:flex;justify-content:space-between;align-items:center"><b>V1 · potongan ${i+1}</b><span class="score ${cls(t)}">${t}</span></div>${v.map((x,j)=>`<div class="qrow"><span>${names[j]}</span><span>${x}</span></div><div class="bar"><i style="width:${x}%;background:${col(x)}"></i></div>`).join('')}${why?`<div class="why">⚠ ${why}</div>`:''}<div class="row" style="margin-top:8px"><button class="btn s">✓ Setujui</button><button class="btn s">↻ Ulang</button><button class="btn s">✎ Ganti manual</button></div></div></div>`).join('');
+go(1);
+</script>
+</body>
+</html>

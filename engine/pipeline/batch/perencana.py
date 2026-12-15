@@ -29,12 +29,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import KONTEN, PIPELINE, alasan_buang, norm, topik_dari  # noqa: E402
 import matcher  # noqa: E402
+import klaim as klaim_mod  # noqa: E402  (Des 2026, E2: tag klaim shot dari owner / ucapan)
 import musik as musik_mod  # noqa: E402
 import vo as vo_mod  # noqa: E402
 import brand_lain  # noqa: E402
 import riwayat as riwayat_mod  # noqa: E402
 from brandkit import muat as muat_brand_kit  # noqa: E402  (milik venus)
-from ops import CAPTION_SIZE, CTA_MS, HOOK_SIZE, MIN_CLIP_MS, _bersih, efek_video, kata_klip  # noqa: E402  (milik venus, konvensi sama)
+from ops import (CAPTION_SIZE, CAPTION_X, CAPTION_Y, CTA_MS, HOOK_SIZE, MIN_CLIP_MS, ZT_SKALA, _bersih,  # noqa: E402
+                 _klip_di, gerak_framing, jangkar_zoom, kata_klip, pasang_keyframe)  # (milik venus, konvensi sama)
 from efek_otomatis import efek_batch  # noqa: E402  (venus: efek otomatis, sama dengan Generate)
 import sfx_rencana  # noqa: E402  (R29: SFX dari timeline jadi, sama dengan Generate)
 import vo_library  # noqa: E402  (§22 VO dari Library)
@@ -137,7 +139,20 @@ def blur_valid(regions: list[dict]) -> list[dict]:
     return sorted(out, key=lambda r: -r["w"] * r["h"])[:MAKS_AREA_BLUR]
 
 
-def buat_ops(v: dict, brand: dict, mode: str, pakai_blur: bool, gaya: dict | None = None) -> tuple[list[dict], list[str]]:
+def jangkar_batch(klip_video: list[dict], potongan: list[dict], shots: list[dict], caption_y):
+    """Fungsi klip -> titik zoom (ax, ay): pusat wajah shot klip itu (`wajah_tengah` Shot Library), cadangan
+    ops.JANGKAR_BAWAAN, dijepit ke area aman dan menjauh dari caption. Klip ke-i = potongan ke-i."""
+    per_id = {s.get("id"): s for s in shots if isinstance(s, dict)}
+    peta = {id(o): per_id.get(p.get("shot")) for o, p in zip(klip_video, potongan)}
+
+    def f(o):
+        s = peta.get(id(o)) if o is not None else None
+        return jangkar_zoom((s or {}).get("wajah_tengah"), caption_y)
+    return f
+
+
+def buat_ops(v: dict, brand: dict, mode: str, pakai_blur: bool, gaya: dict | None = None,
+             lib: dict | None = None) -> tuple[list[dict], list[str]]:
     """Ops sesuai kontrak 5.2 + v0.3.1, konvensi sama dengan pipeline/ops.py (venus).
 
     kompat: operasi/field yang sudah diterima Motion Studio: U3a (volume, set_loudness), U3b (track music,
@@ -184,7 +199,8 @@ def buat_ops(v: dict, brand: dict, mode: str, pakai_blur: bool, gaya: dict | Non
         menunggu.append("musik latar di track `music` (menunggu U3b Motion Studio)")
     if m and audio_pilihan == "keduanya" and (u3 or punya_track_music()):
         ops.append({"op": "set_ducking", "on": True, "level": 0.3})  # §12.2: musik turun saat VO bicara
-    gaya_caption = {"x": 0.5, "y": 0.36, "size": CAPTION_SIZE, "width": 0.8, "color": warna["caption"].lower(),
+    # Des 2026 (owner): posisi bawaan caption x 0.47 / y 0.75 (dulu 0.5 / 0.36); caption.y preset tetap menang.
+    gaya_caption = {"x": CAPTION_X, "y": CAPTION_Y, "size": CAPTION_SIZE, "width": 0.8, "color": warna["caption"].lower(),
                     "bg": None, "bold": True, "outline": True, "align": "center", "font": "caption"}
     gaya_caption.update(gaya_mod.gaya_caption(g.get("caption") or {}, warna))
     kapital = brand.get("kapital", "kata_kunci")
@@ -219,9 +235,18 @@ def buat_ops(v: dict, brand: dict, mode: str, pakai_blur: bool, gaya: dict | Non
     hook_akhir = ms(hook["sampai"])
     framing, zt = efek_batch(potong, kalimat, hook_akhir, total_ms)
     framing = gaya_mod.gabung_punch(framing, punch)  # §17.1 shot.maks_dtk: punch-in 110 % di shot yang dipecah
-    for a, b, eff in efek_video(framing, zt, total_ms):
+    # Des 2026 (keluhan "zoom kasar"): sama dengan Generate. Zoom halus + zoom-through = KEYFRAME klip video
+    # (naik "in" ke potong, turun "lembut" sesudahnya, tanpa lompat balik); track effects hanya untuk punch-in
+    # "cut". Titik zoom tiap klip = pusat wajah shot-nya (wajah_tengah), jauh dari area caption.
+    klip_video = [o for o in ops if o.get("track_kind") == "video"]
+    jangkar_klip = jangkar_batch(klip_video, potongan, (lib or {}).get("shots") or [], gaya_caption.get("y"))
+    efek, jendela = gerak_framing(framing, zt, total_ms, jangkar=lambda t: jangkar_klip(_klip_di(klip_video, t)))
+    for a, b, eff in efek:
         if b - a >= MIN_CLIP_MS:
             ops.append({"op": "add_clip", "track_kind": "effects", "start_ms": a, "duration_ms": b - a, "effect": eff})
+    pasang_keyframe(klip_video, jendela, jangkar=jangkar_klip)
+    v["efek_keyframe"] = [{"jenis": "zoom_through" if max(p[1] for p in w) >= ZT_SKALA else "zoom",
+                           "dari": w[0][0] / 1000, "sampai": w[-1][0] / 1000, "keyframe": True} for w in jendela]
     cta_mulai = max(ms(hook["sampai"]), total_ms - CTA_MS)
     # R29 (yuki): SFX dari timeline jadi (hook, potong/zoom/flash, kata kunci, harga, CTA, halaman subtitle);
     # kepadatan preset `sfx.kepadatan` (bawaan sedang). Track text CTA ditambahkan di bawah; waktunya diberikan di sini.
@@ -302,6 +327,32 @@ def path_media(path: str) -> str:
     return str(real).replace("\\", "/")
 
 
+LAPOR_KLAIM = ("klaim", "cocok", "shot_sumber_tag")
+
+
+def siapkan_lib(lib: dict, job: dict, brand_raw: dict, vo_lib: dict | None = None) -> dict:
+    """Shot Library untuk matcher: footage batch VO (jalur vo_batch) digabung DULU, baru klaim tiap shot diisi
+    (tag owner job.koreksi_shot menang; cadangan dari ucapan). Kosakata klaim dari Brand Kit MENTAH (kunci `klaim`
+    atau `teks.klaim`): brandkit.dari_ekspor tidak meneruskan kunci itu, jadi brand hasil muat_brand_kit tidak
+    membawa kosakata brand. Dulu lib disusun ulang sesudah terapkan_klaim sehingga lib['_klaim_kamus'] hilang."""
+    if vo_lib is not None:
+        lib = {"footage": {**vo_lib["footage"], **lib["footage"]}, "shots": lib["shots"]}
+    return klaim_mod.terapkan_klaim(lib, job, brand_raw)
+
+
+def peringatan_matcher(sus: dict) -> list:
+    """Peringatan dari matcher (mis. info klaim_tanpa_shot: kalimat berklaim tanpa shot demo) untuk rencana varian."""
+    return [dict(w) for w in sus.get("peringatan") or [] if isinstance(w, dict)]
+
+
+def tambah_klaim_salah(rencana: dict, lib: dict) -> dict:
+    """Masalah kosakata klaim Brand Kit (frasa/id tidak sah) ditulis ke rencana.json supaya terlihat tim."""
+    if lib.get("_klaim_salah"):
+        rencana["klaim_salah"] = list(lib["_klaim_salah"])
+    return rencana
+SHOT_RENCANA = ("start", "dur", "jenis", "footage", "shot", "in", "alasan")
+
+
 def kalimat_varian(kalimat_list, sus) -> list:
     """[{teks, dari, sampai, shot:[id]}], detik di timeline varian. Potongan tanpa id shot ditulis 'footage@in'."""
     res = []
@@ -309,7 +360,9 @@ def kalimat_varian(kalimat_list, sus) -> list:
         a, b = vk["start"], vk["start"] + vk["dur"]
         ids = [p["shot"] or f"{p['footage']}@{p['in']:.1f}" for p in sus["potongan"]
                if p["start"] < b - 1e-3 and p["start"] + p["dur"] > a + 1e-3]
-        res.append({"teks": k["teks"], "dari": round(a, 3), "sampai": round(b, 3), "shot": list(dict.fromkeys(ids))})
+        res.append({"teks": k["teks"], "dari": round(a, 3), "sampai": round(b, 3), "shot": list(dict.fromkeys(ids)),
+                    # Des 2026 (E2): laporan klaim kalimat / kecocokan shot dari matcher ikut diteruskan bila ada.
+                    **{x: src[x] for src in (k, vk) for x in LAPOR_KLAIM if x in src}})
     return res
 
 
@@ -331,6 +384,39 @@ def sama_posisi(a: dict, b: dict) -> float:
     """Porsi kalimat (yang ada di kedua varian) dengan gambar identik."""
     bersama = set(a) & set(b)
     return sum(a[k] == b[k] for k in bersama) / max(1, len(bersama))
+
+
+def shot_klaim(sus: dict, kunci=None) -> set:
+    """Shot yang dipilih matcher KARENA klaimnya cocok dengan kalimat VO (potongan ber-`klaim`). Shot demo yang
+    sengaja ditandai owner memang dipakai ulang tiap kalimat berklaim sama: tidak dihitung saat cek kemiripan antar
+    varian (dulu: semua varian VO sama ditolak "posisi shot sama"/"shot terlalu mirip"). `kunci` mengubah potongan
+    ke id pembanding (mis. kunci lintas batch riwayat); bawaan id shot lokal."""
+    kunci = kunci or (lambda p: p["shot"] or f"{p['footage']}@{p['in']:.0f}")
+    return {kunci(p) for p in sus.get("potongan", []) if p.get("klaim") and p.get("shot")}
+
+
+def _tanpa(per_kalimat: dict, abaikan: set) -> dict:
+    """per_kalimat tanpa shot `abaikan`; kalimat yang gambarnya hanya shot itu tidak ikut dibandingkan."""
+    out = {}
+    for k, t in per_kalimat.items():
+        sisa = tuple(s for s in t if s not in abaikan)
+        if sisa:
+            out[k] = sisa
+    return out
+
+
+def alasan_mirip(a: dict, b: dict, abaikan: set = frozenset()) -> str | None:
+    """Alasan varian a terlalu mirip b ({_shots, _pembuka, _per_kalimat}), atau None. Shot `abaikan` (shot demo
+    pilihan klaim) tidak dihitung. Varian yang identik penuh tetap ditolak walau semua shotnya shot klaim."""
+    if a["_shots"] == b["_shots"] and a["_pembuka"] == b["_pembuka"] and a["_per_kalimat"] == b["_per_kalimat"]:
+        return "pembuka sama" if a["_pembuka"] else "shot terlalu mirip"
+    if a["_pembuka"] and a["_pembuka"] not in abaikan and a["_pembuka"] == b["_pembuka"]:
+        return "pembuka sama"
+    if jaccard(a["_shots"] - abaikan, b["_shots"] - abaikan) > MAKS_MIRIP:
+        return "shot terlalu mirip"
+    if sama_posisi(_tanpa(a["_per_kalimat"], abaikan), _tanpa(b["_per_kalimat"], abaikan)) > MAKS_SAMA_POSISI:
+        return "posisi shot sama"
+    return None
 
 
 def path_vo(job: dict, brand_raw: dict, kunci: str) -> Path:
@@ -400,12 +486,13 @@ def jalankan(job_dir: Path) -> int:
     # Jalur VO: gambar dari batch ini, voice over dari batch lain (vo_batch). Default: batch yang sama.
     vo_batch = job.get("vo_batch") or batch
     vo_dir = KONTEN / "2-dipisah" / vo_batch
-    vo_lib = lib
+    vo_lib = None
     if vo_batch != batch:
         if not (vo_dir / "shots.json").exists():
             raise Ditolak(f"batch VO {vo_batch} belum dipisah / belum punya Shot Library")
         vo_lib = json.loads((vo_dir / "shots.json").read_text(encoding="utf-8"))
-        lib = {"footage": {**vo_lib["footage"], **lib["footage"]}, "shots": lib["shots"]}
+    lib = siapkan_lib(lib, job, brand_raw, vo_lib)
+    vo_lib = vo_lib if vo_lib is not None else lib
 
     progres("rencana", 20, "memilih voice over")
     produk = brief.get("produk", "")
@@ -504,9 +591,10 @@ def jalankan(job_dir: Path) -> int:
         shots = {p["shot"] or f"{p['footage']}@{p['in']:.0f}" for p in sus["potongan"]}
         pembuka = sus["potongan"][0]["shot"] if sus["potongan"] else None
         per_kalimat = shot_per_kalimat(rv, sus)
-        mirip = [x for x in varian if x["vo"] == rv["vo"] and (
-            jaccard(shots, x["_shots"]) > MAKS_MIRIP or (pembuka and pembuka == x["_pembuka"])
-            or sama_posisi(per_kalimat, x["_per_kalimat"]) > MAKS_SAMA_POSISI)]
+        calon_k = {"_shots": shots, "_pembuka": pembuka, "_per_kalimat": per_kalimat}
+        abaikan = shot_klaim(sus)  # shot demo pilihan klaim (tag owner) boleh berulang antar varian
+        mirip = [(x, al) for x in varian if x["vo"] == rv["vo"]
+                 and (al := alasan_mirip(calon_k, x, abaikan | x.get("_klaim", set())))]
         terlalu_asli = sus["rasio_sinkron"] > matcher.MAKS_SINKRON + 0.1
         mirip_riwayat = False
         if riw and not (mirip or terlalu_asli):
@@ -516,19 +604,20 @@ def jalankan(job_dir: Path) -> int:
             shots_x = {kx(p) for p in sus["potongan"]}
             pembuka_x = kx(sus["potongan"][0]) if sus["potongan"] else None
             per_x = {i: tuple(lokal.get(s, s) for s in t) for i, t in per_kalimat.items()}
+            calon_x = {"_shots": shots_x, "_pembuka": pembuka_x, "_per_kalimat": per_x}
+            abaikan_x = shot_klaim(sus, kx)
             if pembuka in hindari_pembuka:
                 mirip_riwayat = "pembuka"
             else:
                 for x in riw.sebanding(vo_c["id"]):
-                    if jaccard(shots_x, x["_shots"]) > MAKS_MIRIP or (pembuka_x and pembuka_x == x["_pembuka"])                             or sama_posisi(per_x, x["_per_kalimat"]) > MAKS_SAMA_POSISI:
+                    if alasan_mirip(calon_x, x, abaikan_x):
                         mirip_riwayat = "mirip"
                         break
             if mirip_riwayat:
                 ditolak_riwayat[mirip_riwayat] += 1
         if mirip or terlalu_asli or mirip_riwayat:
-            for x in mirip[:1]:  # alasan ditolak (untuk tim): shot sama / pembuka sama / posisi sama
-                gagal_alasan["pembuka sama" if pembuka and pembuka == x["_pembuka"] else
-                             "shot terlalu mirip" if jaccard(shots, x["_shots"]) > MAKS_MIRIP else "posisi shot sama"] += 1
+            for _, al in mirip[:1]:  # alasan ditolak (untuk tim): shot sama / pembuka sama / posisi sama
+                gagal_alasan[al] += 1
             if terlalu_asli:
                 gagal_alasan["terlalu sinkron"] += 1
             if mirip_riwayat:
@@ -556,7 +645,7 @@ def jalankan(job_dir: Path) -> int:
                                                or gaya_mod.teks_hook(rv, gaya.get("hook") or {}), "dari": 0.0,
                                                "sampai": round(hook_sampai, 2)},
              "cta": cta_teks, "_shots": shots,
-             "_pembuka": pembuka, "_per_kalimat": per_kalimat}
+             "_pembuka": pembuka, "_per_kalimat": per_kalimat, "_klaim": abaikan}
         v["caption"] = frasa_caption(rv["kalimat"], sus["vo_klip"])
         varian.append(v)
         progres("rencana", 30 + int(60 * len(varian) / n), f"{v['id']}: VO {v['vo']}, {len(sus['potongan'])} shot")
@@ -575,7 +664,7 @@ def jalankan(job_dir: Path) -> int:
     for v in varian:
         rv, sus, m = v["rv"], v["susunan"], v["musik"]
         bukan_iklan = bool(m and not m["lisensi_iklan"])
-        ops, menunggu = buat_ops(v, brand, mode_ops, hak_jelas, gaya)
+        ops, menunggu = buat_ops(v, brand, mode_ops, hak_jelas, gaya, lib)
         kunci_brand = {a["kunci"] for a in brand_raw.get("aset", []) if a.get("kunci")}
         aset_lokal = {o["media"] for o in ops if o.get("media") and not o["media"].startswith(("$sumber", "$vo:"))
                       and o["media"] not in kunci_brand  # aset Brand Kit (SFX, musik) dikenal runner lewat Brand Kit
@@ -638,6 +727,7 @@ def jalankan(job_dir: Path) -> int:
                 peringatan.append({"level": "block", "jenis": "shot_dikecualikan", "detik": p["start"],
                                    "teks": "memakai bagian shot yang dikecualikan: " + ", ".join(kena)})
         peringatan += gaya_mod.peringatan(v, gaya)
+        peringatan += peringatan_matcher(sus)  # info klaim_tanpa_shot (kalimat berklaim tanpa shot demo)
         if bukan_iklan:
             peringatan.append({"level": "block", "jenis": "musik_tanpa_lisensi",
                                "teks": "musik dari stem video lain (uji saja), bukan untuk iklan"})
@@ -661,8 +751,10 @@ def jalankan(job_dir: Path) -> int:
             "dibuang": rv["dibuang"],
             "hook": {**v["hook"], "sumber": "aturan"},
             "kata_kunci": kk,
-            "efek": [{"jenis": o["effect"]["type"], "dari": o["start_ms"] / 1000, "sampai": (o["start_ms"] + o["duration_ms"]) / 1000}
-                     for o in ops if o.get("track_kind") == "effects"],
+            "efek": sorted([{"jenis": o["effect"]["type"], "dari": o["start_ms"] / 1000,
+                             "sampai": (o["start_ms"] + o["duration_ms"]) / 1000}
+                            for o in ops if o.get("track_kind") == "effects"] + v.get("efek_keyframe", []),
+                           key=lambda e: e["dari"]),
             "audio": {"sfx": sum(1 for o in ops if o.get("track_kind") == "sfx"), "musik": m["kunci"] if m else None, "alasan_tanpa_musik": alasan_m,
                       "musik_bpm": m["bpm"] if m else None, "musik_volume": m["volume"] if m else None,
                       "musik_path": m["path"] if m else None},
@@ -672,12 +764,16 @@ def jalankan(job_dir: Path) -> int:
             "menunggu_u3": menunggu,
             "batch": {
                 "vo": v["vo"],
-                "shot": [{k2: p[k2] for k2 in ("start", "dur", "jenis", "footage", "shot", "in", "alasan")} for p in sus["potongan"]],
+                # Field tambahan dari matcher (mis. klaim/cocok, E2) diteruskan apa adanya; blur ada di blur_usulan.
+                "shot": [{**{k2: p[k2] for k2 in SHOT_RENCANA},
+                          **{k2: x for k2, x in p.items() if k2 not in SHOT_RENCANA and k2 not in ("blur", "pecahan")}}
+                         for p in sus["potongan"]],
                 "rasio_sinkron": sus["rasio_sinkron"],
                 "blur_usulan": [{"start": p["start"], "footage": p["footage"], "blur": p["blur"]} for p in sus["potongan"] if p["blur"]],
                 "bukan_iklan": bukan_iklan,
             },
         }
+        tambah_klaim_salah(rencana, lib)
         vdir = out_dir / v["id"]
         vdir.mkdir(exist_ok=True)
         (vdir / "rencana.json").write_text(json.dumps(rencana, ensure_ascii=False, indent=1), encoding="utf-8")

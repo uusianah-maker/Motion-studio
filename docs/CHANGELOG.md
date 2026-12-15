@@ -1,4 +1,11 @@
 # CHANGELOG
+## 2026-12-15 — Motion Transfer v2 (cabang fitur/motion-transfer-v2)
+- Alur 8 langkah (Bahan 1-4: video contoh, karakter, lokasi, produk; Proses 5-8: gambar adegan, gerak, penilaian, gabung & unduh) plus layar Kunci API (4 slot: GPT Image, Nano Banana, Omni, penilai).
+- Server: rute di `/api/mt2/*` dan `/api/ai/mt2-slot/*`; semua langkah berbiaya wajib perkiraan lalu persetujuan (token sekali pakai, 428 bila tanpa), batas harian, maks 12 variasi, maks 2 tugas AI bersamaan.
+- Setiap hasil mesin bisa ditimpa manual dan koreksi dicatat. Penilaian lokal (wajah, produk, gerak, bersih, lokasi), tidak menolak otomatis.
+- Tampilan web memakai endpoint sungguhan; data tiruan hanya di demo. Tombol "Buka di Editor" tersambung ke App.
+- Tes lama `mt2-kerangka` diperbarui (rute gabung sudah dibangun). Belum diuji dengan penyedia AI sungguhan.
+
 ## 2026-11-03 — T02 perbaikan prototype
 - F-01..F-11 + I03 diperbaiki di `prototype/prototype_v0.5_FIXED.html`; suite regresi 56/56 PASS.
 - T01 ditandai DONE (sign-off via /gasngoding, PC-0).
