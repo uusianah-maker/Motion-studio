@@ -19,7 +19,7 @@ function KartuAdegan({ s, index, total, img, jobId, readOnly, busy, onCopy, onDe
         {s.sumber === 'tim' && <span className="badge">digabung tim</span>}
       </div>
       <details className="small">
-        <summary>Lihat prompt</summary>
+        <summary>Lihat perintah AI</summary>
         <p className="transferPrompt">
           <b>Gambar:</b> {s.prompt_gambar}
         </p>
@@ -28,11 +28,11 @@ function KartuAdegan({ s, index, total, img, jobId, readOnly, busy, onCopy, onDe
         </p>
       </details>
       <div className="row wrap" style={{ gap: 4 }}>
-        <button className="btn small" onClick={() => onCopy(`Prompt gambar ${label}`, s.prompt_gambar)}>
-          ⧉ Salin prompt gambar
+        <button className="btn small" onClick={() => onCopy(`Perintah gambar ${label}`, s.prompt_gambar)}>
+          ⧉ Salin perintah gambar
         </button>
-        <button className="btn small" onClick={() => onCopy(`Prompt gerak ${label}`, s.prompt_gerak)}>
-          ⧉ Salin prompt gerak
+        <button className="btn small" onClick={() => onCopy(`Perintah gerak ${label}`, s.prompt_gerak)}>
+          ⧉ Salin perintah gerak
         </button>
         {img && (
           <a className="btn small" href={img} download={`${jobId}-adegan-${pad2(index + 1)}.jpg`} aria-label={`Unduh gambar ${label}`}>
@@ -199,8 +199,8 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
             <div className="card">
               {produkBrand.length > 0 && (
                 <label className="mt2Field">
-                  Produk untuk prompt salin (opsional)
-                  <select aria-label="Produk untuk prompt" value={produk} onChange={(e) => setProduk(e.target.value)}>
+                  Produk untuk perintah salin (opsional)
+                  <select aria-label="Produk untuk perintah" value={produk} onChange={(e) => setProduk(e.target.value)}>
                     <option value="">— tidak dipilih —</option>
                     {produkBrand.map((p) => (
                       <option key={p.nama}>{p.nama}</option>

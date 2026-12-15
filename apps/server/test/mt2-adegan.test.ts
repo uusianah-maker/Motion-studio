@@ -137,7 +137,7 @@ describe('MT2 gambar adegan: biaya, urutan acuan, hasil', () => {
     expect(v2a3.tags.slice(-3)).toEqual(['PRODUK-b1', 'LOKASI-l1', 'POSE3']);
     expect(v2a3.tags).toContain('PRODUK-a2');
 
-    // The prompt: scene text + locks, saved for "Lihat prompt".
+    // The prompt: scene text + locks, saved for "Lihat perintah AI".
     const row = baris(v, 'v1', 'a2');
     for (const kata of ['Adegan 2: model berpose', 'Sinta', 'hijab', 'kulit sawo matang', 'Kemeja Putih', 'Kulot Hitam', 'Kafe', 'sama persis']) expect(row.prompt).toContain(kata);
     expect(rek.rekam.map((x) => x.prompt)).toContain(row.prompt);

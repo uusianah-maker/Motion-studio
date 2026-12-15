@@ -53,7 +53,7 @@ import { bungkusStorage, muatInti, olehDari, susunProyekView } from './tampilan.
  * Motion Transfer v2 step 5 — Gambar Adegan (team produk-variasi-adegan; PRD §5, DESAIN-TEKNIS §4.7).
  * Per active variation × transfer scene: face + body (karakter), product(s), location and the scene's
  * pose frame (core readTransferImage) → mesin.buatGambar (gpt_image, or nano_banana: max 4 refs) at
- * 1024x1536. Prompt built from TransferScene.prompt_gambar + the locks, stored for "Lihat prompt".
+ * 1024x1536. Prompt built from TransferScene.prompt_gambar + the locks, stored for "Lihat perintah AI".
  * Cost: konfirmasi 'adegan' (lingkup = the sorted list of "v/a" items). Setujui / buat ulang (new
  * estimate) / ganti manual (upload, logged). Writes ONLY adegan.json + adegan/*.img.
  */

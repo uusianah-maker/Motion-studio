@@ -98,9 +98,9 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
                     {a?.gambar.sumber === 'manual' && <span className="mt2Meta"> · diganti manual</span>}
                     {a?.prompt && (
                       <details className="small">
-                        <summary>Lihat prompt</summary>
+                        <summary>Lihat perintah AI</summary>
                         <p className="transferPrompt">{a.prompt}</p>
-                        <button className="btn small" onClick={() => void salinTeks(a.prompt).then(() => ctx.catat('Prompt gambar disalin ✓'), () => ctx.catat('Browser menolak menyalin.'))}>
+                        <button className="btn small" onClick={() => void salinTeks(a.prompt).then(() => ctx.catat('Perintah gambar disalin ✓'), () => ctx.catat('Browser menolak menyalin.'))}>
                           ⧉ Salin
                         </button>
                       </details>

@@ -53,7 +53,7 @@ export function createMt2Konfirmasi(opts: { mesin: Mt2MesinAi; biaya: Mt2Biaya; 
         batas_permintaan: permintaan,
         // No price = no figure to approve: the run is refused until the owner fills the price.
         dalam_batas: biaya !== null && (hari.batas === null || biaya + hari.terpakai <= hari.batas) && (permintaan === null || biaya <= permintaan),
-        catatan: input.catatan ?? (satuan === null ? 'Harga per item belum diisi di menu AI, jadi biaya belum bisa dihitung.' : null),
+        catatan: input.catatan ?? (satuan === null ? 'Harga per item belum diisi di Kunci API, jadi biaya belum bisa dihitung.' : null),
         berlaku_sampai: now() + MT2_PERKIRAAN_BERLAKU_MS,
       };
       tokens.set(p.token, { p, sidik: sidikLingkup(input.lingkup), dipakai: false });
@@ -74,9 +74,9 @@ export function createMt2Konfirmasi(opts: { mesin: Mt2MesinAi; biaya: Mt2Biaya; 
         // Queued and running work counts too: it is approved money that has not reached the ledger yet.
         const hari = await opts.biaya.hariIni();
         hari.terpakai += opts.biaya.menunggu();
-        if (hari.batas !== null && hari.terpakai + t.p.biaya > hari.batas) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas harian. Kurangi jumlah atau naikkan batas di menu AI.');
+        if (hari.batas !== null && hari.terpakai + t.p.biaya > hari.batas) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas harian. Kurangi jumlah atau naikkan batas di Kunci API.');
         const permintaan = await opts.biaya.batasPermintaan();
-        if (permintaan !== null && t.p.biaya > permintaan) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas sekali jalan. Kurangi jumlah atau naikkan batas di menu AI.');
+        if (permintaan !== null && t.p.biaya > permintaan) throw new ApiError(402, 'BUDGET_EXCEEDED', 'Perkiraan biaya melewati batas sekali jalan. Kurangi jumlah atau naikkan batas di Kunci API.');
       } catch (e) {
         t.dipakai = false; // nothing was started, so the estimate may be tried again after fixing the cap
         throw e;

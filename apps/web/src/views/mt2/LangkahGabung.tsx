@@ -16,11 +16,27 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
   const h = hasilDari(vid);
   const jadi = aktif.filter((v) => hasilDari(v.variasi_id)?.status === 'siap');
   const usang = (id: string) => hasilUsang(hasilDari(id), proyek.potongan, id, proyek.adegan);
+  // Same test the server applies: every scene of the variation has a ready clip, approved, made from the current scene picture. One missing scene = the whole variation is refused.
+  const bisaGabung = (id: string) => {
+    const adegan = proyek.adegan.filter((a) => a.variasi_id === id);
+    return adegan.length > 0 && adegan.every((a) => {
+      const p = proyek.potongan.find((x) => x.variasi_id === id && x.kunci === a.kunci);
+      return !!p && p.status === 'siap' && p.keputusan === 'setuju' && !potonganUsang(p, a);
+    });
+  };
   // Needs joining: no result yet, or the result was made from older clips.
   const perluGabung = aktif.filter((v) => hasilDari(v.variasi_id)?.status !== 'siap' || usang(v.variasi_id));
+  const siapDigabung = perluGabung.filter((v) => bisaGabung(v.variasi_id));
+  const belumBisa = perluGabung.length - siapDigabung.length;
   const usangIni = usang(vid);
   const klip = proyek.potongan.filter((p) => p.variasi_id === vid).sort((a, b) => Number(/\d+/.exec(a.kunci)?.[0] ?? 0) - Number(/\d+/.exec(b.kunci)?.[0] ?? 0));
-  const setuju = klip.filter((p) => p.keputusan === 'setuju').length;
+  const bisaIni = bisaGabung(vid);
+  // Scenes of this variation whose clip is missing, not ready or not approved (clips made from an old scene picture are told apart below).
+  const belumSetuju = proyek.adegan.filter((a) => {
+    if (a.variasi_id !== vid) return false;
+    const p = proyek.potongan.find((x) => x.variasi_id === vid && x.kunci === a.kunci);
+    return !p || p.status !== 'siap' || p.keputusan !== 'setuju';
+  }).length;
   // Clips made from a scene picture that was redone afterwards: the server refuses to join them until they are moved again (step 6).
   const klipLama = klip.filter((p) => potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
   const tugas = proyek.tugas.filter((t) => t.jenis === 'gabung');
@@ -51,16 +67,21 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
         <>
           {!readOnly && (
             <div className="row wrap mt2Gap">
-              <button className="btn primary" disabled={busy || perluGabung.length === 0} onClick={() => gabung(perluGabung.map((v) => v.variasi_id))}>
-                Gabung semua variasi ({perluGabung.length} belum)
+              <button className="btn primary" disabled={busy || siapDigabung.length === 0} onClick={() => gabung(siapDigabung.map((v) => v.variasi_id))}>
+                Gabung semua variasi ({siapDigabung.length} siap digabung)
               </button>
               {vid && (h?.status !== 'siap' || usangIni) && (
-                <button className="btn small" disabled={busy} onClick={() => gabung([vid])}>
+                <button className="btn small" disabled={busy || !bisaIni} onClick={() => gabung([vid])}>
                   {usangIni ? `Gabung ulang ${nomorVariasi(vid)}` : `Gabung ${nomorVariasi(vid)} saja`}
                 </button>
               )}
               <span className="mt2Meta">Menggabung gratis, dikerjakan di PC ini.</span>
             </div>
+          )}
+          {!readOnly && belumBisa > 0 && (
+            <p className="mt2Meta mt2Warn">
+              {belumBisa} variasi belum bisa digabung karena potongannya belum semua disetujui di langkah 7 (atau perlu digerakkan ulang).{siapDigabung.length > 0 ? " Variasi yang lain tetap bisa digabung." : ""}
+            </p>
           )}
           <DaftarTugas tugas={tugas} judul="Menggabung" readOnly />
           <div className="mt2Grid mt2Side2 mt2Gap">
@@ -91,7 +112,9 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                 ))}
                 {klip.length === 0 && <span className="mt2Klip antre">belum ada potongan</span>}
               </div>
-              {klip.length > 0 && setuju < klip.length && <p className="mt2Meta mt2Warn">{klip.length - setuju} potongan belum disetujui di langkah 7. Server hanya menyambung yang disetujui.</p>}
+              {belumSetuju > 0 && (
+                <p className="mt2Meta mt2Warn">{belumSetuju} potongan belum disetujui di langkah 7. Video variasi ini baru bisa digabung kalau semua potongannya sudah disetujui.</p>
+              )}
               <p className="mt2Meta">
                 {h?.durasi ? `${detik(h.durasi)} · ` : ''}
                 {skor !== null ? `skor rata-rata ${skor} · ` : ''}

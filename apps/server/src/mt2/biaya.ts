@@ -76,7 +76,7 @@ export function createMt2Biaya(opts: { stateDir: string; batasHarian: () => Prom
       const batas = await opts.batasHarian();
       if (batas === null) return;
       const terpakai = await terpakaiHariIni();
-      if (terpakai + biaya > batas) throw new ApiError(402, 'BUDGET_EXCEEDED', `Batas biaya harian Motion Transfer tercapai (${terpakai} dari ${batas} rupiah). Naikkan batas di menu AI atau lanjutkan besok.`);
+      if (terpakai + biaya > batas) throw new ApiError(402, 'BUDGET_EXCEEDED', `Batas biaya harian Motion Transfer tercapai (${terpakai} dari ${batas} rupiah). Naikkan batas di Kunci API atau lanjutkan besok.`);
     },
   };
 }

@@ -133,6 +133,14 @@ export function PerkiraanBox({ ambil, setuju, labelSetuju, otomatis = false, kun
       if (otomatis) void hitung();
     } catch (e) {
       setError(e);
+      // Refused because of the cost cap: the cap or today's spending changed since the estimate. Take a fresh one so the box and the refusal agree.
+      if (e && typeof e === 'object' && (e as { status?: unknown }).status === 402) {
+        try {
+          setP(await ambilRef.current());
+        } catch {
+          setP(null);
+        }
+      }
     } finally {
       setJalan(false);
     }
@@ -302,7 +310,7 @@ export async function salinTeks(text: string): Promise<void> {
   ta.select();
   const ok = document.execCommand('copy');
   ta.remove();
-  if (!ok) throw new Error('Browser menolak menyalin; pilih teks prompt lalu salin manual.');
+  if (!ok) throw new Error('Browser menolak menyalin; pilih teks perintah lalu salin manual.');
 }
 
 /** Bottom bar of a step: "← Kembali · Langkah n dari 8 · Lanjut →". */
