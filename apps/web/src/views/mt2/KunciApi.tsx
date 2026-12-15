@@ -2,10 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ClipboardEvent } from 'react';
 import { MT2_SLOT_LABEL } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Api } from '../../api';
-import { parseDecimal } from '../../lib';
 import type { Mt2SlotAtur, Mt2SlotDaftar, Mt2SlotId, Mt2SlotView } from '../../mt2Api';
 import { Galat } from './pieces';
-import { rupiah, teksBatasPermintaan, teksHariIni } from './helpers';
 
 export const SLOT_STATUS: Record<Mt2SlotView['status'], { teks: string; kelas: string }> = {
   belum_diisi: { teks: 'belum diisi', kelas: '' },
@@ -33,14 +31,12 @@ export function ketSlot(s: Mt2SlotView): string {
 export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotView; onGanti: (v: Mt2SlotView) => void; readOnly: boolean }) {
   const label = MT2_SLOT_LABEL[s.slot];
   const [kunci, setKunci] = useState('');
-  const [harga, setHarga] = useState(s.harga === null ? '' : String(s.harga));
   const [catatan, setCatatan] = useState(s.catatan ?? '');
   const [sibuk, setSibuk] = useState(false);
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    setHarga(s.harga === null ? '' : String(s.harga));
     setCatatan(s.catatan ?? '');
-  }, [s.harga, s.catatan]);
+  }, [s.catatan]);
   const jalan = async (fn: () => Promise<Mt2SlotView>) => {
     setSibuk(true);
     setError(null);
@@ -69,8 +65,6 @@ export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotV
   };
   const atur = (a: Mt2SlotAtur) => void jalan(() => api.mt2.slotAtur(s.slot, a));
   const st = SLOT_STATUS[s.status];
-  const satuan = s.slot === 'omni' ? 'potongan' : 'gambar';
-  const bukanPenilai = s.slot !== 'penilai';
   return (
     <div className="mt2KeyRow" data-slot={s.slot}>
       <div>
@@ -122,26 +116,6 @@ export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotV
               Hapus kunci
             </button>
           )}
-          {bukanPenilai && (
-            <label className="mt2Inline">
-              Harga per {satuan} (Rp)
-              <input
-                inputMode="numeric"
-                aria-label={`Harga per ${satuan} untuk ${label.judul}`}
-                value={harga}
-                disabled={sibuk || readOnly}
-                onChange={(e) => setHarga(e.target.value)}
-                onBlur={() => {
-                  const n = parseDecimal(harga);
-                  if (harga.trim() === '' ? s.harga !== null : n !== s.harga) {
-                    if (harga.trim() !== '' && (n === null || n < 0)) return setError(new Error('Harga harus angka, Rp 0 atau lebih.'));
-                    atur({ harga: harga.trim() === '' ? null : n });
-                  }
-                }}
-                style={{ width: 90 }}
-              />
-            </label>
-          )}
         </div>
         <label className="mt2Inline">
           Catatan
@@ -159,7 +133,6 @@ export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotV
       </div>
       <div className="mt2KeyStat">
         <span className={`badge ${st.kelas}`}>{st.teks}</span>
-        {s.harga !== null && bukanPenilai && <span className="mt2Meta">± {rupiah(s.harga)} per {satuan}</span>}
         {s.pesan && <span className="mt2Meta">{s.pesan}</span>}
         {s.catatan && <span className="mt2Meta">{s.catatan}</span>}
       </div>
@@ -174,15 +147,10 @@ export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotV
 export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: { api: Api; readOnly?: boolean; judulBesar?: boolean; onUbah?: () => void }) {
   const [d, setD] = useState<Mt2SlotDaftar | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [batas, setBatas] = useState('');
-  const [batasP, setBatasP] = useState('');
-  const [catat, setCatat] = useState<string | null>(null);
   const muat = useCallback(async () => {
     try {
       const r = await api.mt2.slot();
       setD(r);
-      setBatas(r.batas_harian === null ? '' : String(r.batas_harian));
-      setBatasP(r.batas_permintaan === null ? '' : String(r.batas_permintaan));
       setError(null);
     } catch (e) {
       setError(e);
@@ -195,31 +163,12 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
     setD((cur) => (cur ? { ...cur, slot: cur.slot.map((x) => (x.slot === v.slot ? v : x)) } : cur));
     onUbah?.(); // tanda mesin di kepala halaman ikut diperbarui
   };
-  const simpanBatas = async () => {
-    const n = parseDecimal(batas);
-    if (batas.trim() && (n === null || n < 0)) return setError(new Error('Batas biaya harus angka, Rp 0 atau lebih (kosong = tanpa batas).'));
-    const np = parseDecimal(batasP);
-    if (batasP.trim() && (np === null || np < 0)) return setError(new Error('Batas sekali jalan harus angka, Rp 0 atau lebih (kosong = tanpa batas).'));
-    try {
-      const r = await api.mt2.slotBatas(batas.trim() ? n : null, batasP.trim() ? np : null);
-      setD(r);
-      setError(null);
-      setCatat('Batas biaya disimpan.');
-    } catch (e) {
-      setError(e);
-    }
-  };
   const H = judulBesar ? 'h2' : 'h3';
   return (
     <section className="card mt2Kunci aiSection" aria-label="Motion Transfer — Kunci API">
       <H>⚙ Motion Transfer — Kunci API</H>
       <p className="muted small">Cukup tempel kunci, langsung dites. Kunci disimpan terkunci di server dan tidak pernah ditampilkan utuh lagi.</p>
       <Galat error={error} />
-      {catat && (
-        <div className="notice ok" role="status">
-          {catat}
-        </div>
-      )}
       {!d && !error && <p className="muted small">Memuat…</p>}
       {d && (
         <>
@@ -230,20 +179,8 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
             })}
           </div>
           <details className="mt2Adv">
-            <summary className="small">Pengaturan lanjutan (batas biaya, model)</summary>
+            <summary className="small">Pengaturan lanjutan (model)</summary>
             <div className="mt2AdvBody">
-              <label className="mt2Inline">
-                Batas biaya per hari (Rp, kosong = tanpa batas)
-                <input aria-label="Batas biaya per hari" inputMode="numeric" value={batas} disabled={readOnly} onChange={(e) => setBatas(e.target.value)} style={{ width: 120 }} />
-              </label>
-              <label className="mt2Inline">
-                Batas biaya sekali jalan (Rp, kosong = tanpa batas)
-                <input aria-label="Batas biaya sekali jalan" inputMode="numeric" value={batasP} disabled={readOnly} onChange={(e) => setBatasP(e.target.value)} style={{ width: 120 }} />
-              </label>
-              <button className="btn small" disabled={readOnly} onClick={() => void simpanBatas()}>
-                Simpan batas
-              </button>
-              <span className="mt2Meta">{teksHariIni(d.hari_ini)} · {teksBatasPermintaan(d.batas_permintaan)}</span>
               {d.slot
                 .filter((s) => s.slot !== 'penilai')
                 .map((s) => (
@@ -291,7 +228,7 @@ function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean
           style={{ width: 180 }}
         />
       </label>
-      <div className="mt2Meta">Kunci API 9router ditempel di kotak kunci di bawah. Kalau pakai langganan Codex, isi harga Rp 0 supaya biaya bisa dihitung.</div>
+      <div className="mt2Meta">Kunci API 9router ditempel di kotak kunci di bawah.</div>
     </div>
   );
 }

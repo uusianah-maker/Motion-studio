@@ -73,6 +73,13 @@ describe('MT2 GPT Image lewat 9router (fetch palsu, tanpa biaya)', () => {
     expect((c.json!.images as string[])[0]).toMatch(/^data:image\/png;base64,/);
   });
 
+  it('harga tidak perlu diisi: kosong dihitung Rp 0, tidak memblokir', async () => {
+    const { mesin } = await siapkan(fetchPalsu(() => jawabJson({}, 400)).fetch);
+    const h = await mesin.harga();
+    expect(h.per_gambar).toEqual({ gpt_image: 0, nano_banana: 0 });
+    expect(h.per_potongan).toBe(0);
+  });
+
   it('kunci ditolak → pesan Indonesia tanpa kunci', async () => {
     const f = fetchPalsu(() => jawabJson({ error: { message: `Invalid API key ${KUNCI}` } }, 401));
     const { mesin } = await siapkan(f.fetch);

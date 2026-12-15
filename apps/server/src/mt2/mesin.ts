@@ -211,8 +211,9 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
     async harga() {
       const [g, n, o] = await Promise.all([deps.slots.muat('gpt_image'), deps.slots.muat('nano_banana'), deps.slots.muat('omni')]);
       return {
-        per_gambar: { gpt_image: g?.harga ?? null, nano_banana: n?.harga ?? null },
-        per_potongan: o?.harga ?? null,
+        // Owner 15 Des: no price has to be filled in — an empty price counts as Rp 0 (quota runs out = wait for tomorrow).
+        per_gambar: { gpt_image: g?.harga ?? 0, nano_banana: n?.harga ?? 0 },
+        per_potongan: o?.harga ?? 0,
         batas_harian: await deps.slots.batasHarian(),
         catatan_video: o?.catatan ?? null,
       };
