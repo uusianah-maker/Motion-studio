@@ -17,6 +17,7 @@ const ASAL_KUNCI: Record<Mt2SlotView['asal_kunci'], string> = { sendiri: 'kunci 
 const PENYEDIA_GAMBAR = [
   { id: 'openai', teks: 'OpenAI' },
   { id: 'apimart', teks: 'apimart' },
+  { id: '9router', teks: '9router (Codex lokal)' },
 ];
 
 /** Text shown under a slot title: what the status means in plain words. */
@@ -129,6 +130,7 @@ function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotView; on
             </label>
           )}
         </div>
+        {s.slot === 'gpt_image' && s.penyedia === '9router' && <Sembilan s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
         <label className="mt2Inline">
           Catatan
           <input
@@ -261,6 +263,45 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
         </>
       )}
     </section>
+  );
+}
+
+/** GPT Image through 9router: the three things the owner fills — address (URL), key (the box above), model name. */
+function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean; readOnly: boolean; atur: (a: Mt2SlotAtur) => void }) {
+  const [alamat, setAlamat] = useState(s.alamat ?? '');
+  const [model, setModel] = useState(s.model ?? '');
+  useEffect(() => setAlamat(s.alamat ?? ''), [s.alamat]);
+  useEffect(() => setModel(s.model ?? ''), [s.model]);
+  return (
+    <div className="mt2Sembilan" data-penyedia="9router">
+      <label className="mt2Inline">
+        Alamat 9router (URL)
+        <input
+          aria-label="Alamat 9router"
+          value={alamat}
+          placeholder="http://127.0.0.1:20128"
+          spellCheck={false}
+          disabled={sibuk || readOnly}
+          onChange={(e) => setAlamat(e.target.value)}
+          onBlur={() => (alamat.trim() || null) !== s.alamat && atur({ alamat: alamat.trim() || null })}
+          style={{ width: 220 }}
+        />
+      </label>
+      <label className="mt2Inline">
+        Nama model
+        <input
+          aria-label="Nama model 9router"
+          value={model}
+          placeholder="cx/gpt-image-2"
+          spellCheck={false}
+          disabled={sibuk || readOnly}
+          onChange={(e) => setModel(e.target.value)}
+          onBlur={() => (model.trim() || null) !== s.model && atur({ model: model.trim() || null })}
+          style={{ width: 180 }}
+        />
+      </label>
+      <div className="mt2Meta">Kunci API 9router ditempel di kotak kunci di atas. Kalau pakai langganan Codex, isi harga Rp 0 supaya biaya bisa dihitung.</div>
+    </div>
   );
 }
 

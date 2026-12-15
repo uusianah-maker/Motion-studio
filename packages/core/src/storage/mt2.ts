@@ -87,6 +87,8 @@ export interface Mt2SlotView {
   harga: number | null;
   /** Free-text note, e.g. "Paket unlimited s/d 24 Des 2026". */
   catatan: string | null;
+  /** gpt_image with penyedia '9router' only: the router address (e.g. http://127.0.0.1:20128); else null. */
+  alamat?: string | null;
 }
 
 /** For every team member (header pills): is each engine ready? No hints, no prices. */
@@ -497,11 +499,13 @@ export interface Mt2SlotDaftar {
 }
 /** POST /api/ai/mt2-slot/:slot/atur — every field optional; null clears it. */
 export interface Mt2SlotAtur {
-  /** gpt_image: 'openai' | 'apimart'; nano_banana / omni: 'beliapi'; penilai: an AI connection_id from "Tempel API key". */
+  /** gpt_image: 'openai' | 'apimart' | '9router'; nano_banana / omni: 'beliapi'; penilai: an AI connection_id from "Tempel API key". */
   penyedia?: string | null;
   model?: string | null;
   harga?: number | null;
   catatan?: string | null;
+  /** gpt_image with '9router': router address (http on this PC / local network, or https). null = default. */
+  alamat?: string | null;
 }
 
 /** One row of GET /api/mt2/proyek (the project picker). */

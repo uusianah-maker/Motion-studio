@@ -4,12 +4,14 @@ import type { AiStore } from '../ai/store.js';
 import { VIDEO_MODEL } from '../ai/videoAi.js';
 import { type Mt2Berkas, type Mt2MesinAi, Mt2MesinError, type Mt2MesinStatus, type Mt2SlotId, type Mt2Ukuran } from './kontrak.js';
 import { mimeGambar } from './simpan.js';
-import { type Mt2SlotMuat, type Mt2SlotStore, basisPenyedia } from './slot.js';
+import { MODEL_9ROUTER, type Mt2SlotMuat, type Mt2SlotStore, basisPenyedia } from './slot.js';
 
 /**
  * Motion Transfer v2 AI engines behind the slots (team kunci-karakter-lokasi; DESAIN-TEKNIS §6).
  * - buatGambar gpt_image: OpenAI images/edits (multipart, all references; no reference = images/generations)
  *   or apimart (ai/imageAi.ts apimartEdit) — model from the slot, default gpt-image-1 / gpt-image-2.
+ * - buatGambar gpt_image via 9router (local router, e.g. Codex subscription): JSON images/generations with the
+ *   references as data URIs in `images` (9router has no images/edits); address + model from the slot.
  * - buatGambar nano_banana: beliapiTask (ai/imageAi.ts) model nano-banana-2.1, max 4 references.
  * - gerakkan: beliapiTask model omni-1.2 (ai/videoAi.ts VIDEO_MODEL), mode 'sfv' (picture = first frame).
  * - penilai: optional text AI via the "penilai" slot; null when empty. A text model cannot look at
@@ -21,6 +23,7 @@ import { type Mt2SlotMuat, type Mt2SlotStore, basisPenyedia } from './slot.js';
  */
 const MAKS_ACUAN_OPENAI = 16;
 const MAKS_ACUAN_NANO = 4;
+const MAKS_ACUAN_9ROUTER = 10;
 const MAKS_GAMBAR_BELIAPI = 5 * 1024 * 1024;
 const MAKS_TUNGGU_GAMBAR_MS = 15 * 60_000;
 const MAKS_TUNGGU_VIDEO_MS = 20 * 60_000;
@@ -137,6 +140,47 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
     return { bytes: Buffer.from(b64, 'base64'), model };
   }
 
+  async function sembilanGambar(m: Mt2SlotMuat, i: MintaGambar): Promise<{ bytes: Buffer; model: string }> {
+    const model = m.model ?? MODEL_9ROUTER;
+    const acuan = i.acuan.slice(0, MAKS_ACUAN_9ROUTER);
+    const signal = gabungSinyal(i.signal, MAKS_TUNGGU_GAMBAR_MS);
+    let r: Response;
+    try {
+      r = await fetchImpl(`${m.alamat}/v1/images/generations`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${m.kunci}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ model, prompt: i.prompt, size: i.ukuran, n: 1, quality: 'high', ...(acuan.length ? { images: acuan.map(dataUri) } : {}) }),
+        signal,
+        redirect: 'error',
+      });
+    } catch (e) {
+      if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
+      throw new Mt2MesinError(`Tidak bisa menghubungi 9router (${e instanceof Error ? e.name : 'error'}). Pastikan 9router menyala di PC itu`, 'jaringan');
+    }
+    const body = (await r.json().catch(() => null)) as { data?: { b64_json?: unknown; url?: unknown }[]; error?: { message?: unknown } | string } | null;
+    if (!r.ok) {
+      const err = typeof body?.error === 'string' ? body.error : body?.error?.message;
+      const mentah = (typeof err === 'string' ? err : `HTTP ${r.status}`).replaceAll(m.kunci || '\0', '…').replace(/\s+/g, ' ').slice(0, 140);
+      const msg = terjemahDetail(mentah) ?? `HTTP ${r.status}`;
+      if (r.status === 401 || r.status === 403) throw new Mt2MesinError(`Kunci 9router ditolak (${msg})`, 'key');
+      if (r.status === 402 || r.status === 429) throw new Mt2MesinError(`Kuota / batas kecepatan 9router tercapai (${msg})`, 'quota');
+      if (r.status === 400 && /safety|moderation|policy/i.test(mentah)) throw new Mt2MesinError(`Ditolak aturan penyedia (${msg})`, 'ditolak');
+      throw new Mt2MesinError(`9router gagal membuat gambar (${msg})`, 'lain');
+    }
+    const d = body?.data?.[0];
+    if (typeof d?.b64_json === 'string' && d.b64_json) return { bytes: Buffer.from(d.b64_json, 'base64'), model };
+    if (typeof d?.url === 'string' && d.url.startsWith('data:image/')) return { bytes: Buffer.from(d.url.slice(d.url.indexOf(',') + 1), 'base64'), model };
+    if (typeof d?.url === 'string' && /^https:\/\//.test(d.url)) {
+      try {
+        const g = await fetchImpl(d.url, { signal: gabungSinyal(i.signal, 120_000), redirect: 'follow' });
+        if (g.ok) return { bytes: Buffer.from(await g.arrayBuffer()), model };
+      } catch {
+        /* jatuh ke pesan di bawah */
+      }
+    }
+    throw new Mt2MesinError('9router tidak mengirim gambar', 'lain');
+  }
+
   const apimartGambar = (m: Mt2SlotMuat, i: MintaGambar) =>
     apimartEdit(m.kunci, basisPenyedia('apimart', m.endpoint_dev, dev), m.model ?? 'gpt-image-2', { images: i.acuan, prompt: i.prompt, size: i.ukuran, ...(i.signal ? { signal: i.signal } : {}) }, fetchImpl, deps.sleep);
 
@@ -173,7 +217,7 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
       if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
       const m = await perlu(i.mesin, i.mesin === 'gpt_image' ? 'GPT Image' : 'Nano Banana');
       try {
-        const r = i.mesin === 'nano_banana' ? await nanoGambar(m, i) : m.penyedia === 'apimart' ? await apimartGambar(m, i) : await openaiGambar(m, i);
+        const r = i.mesin === 'nano_banana' ? await nanoGambar(m, i) : m.penyedia === 'apimart' ? await apimartGambar(m, i) : m.penyedia === '9router' ? await sembilanGambar(m, i) : await openaiGambar(m, i);
         return { bytes: r.bytes, mime: mimeGambar(r.bytes) ?? 'image/png', model: r.model };
       } catch (e) {
         throw ubahError(e, m.kunci, i.signal);
