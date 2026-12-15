@@ -143,7 +143,9 @@ export const produkRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         if (body.jenis !== undefined) {
           const sekarang = (await bacaProduk(ws, pid)).find((x) => x.produk_id === produkId);
           if (sekarang && sekarang.jenis !== body.jenis) {
-            const pakai = await variasiBerhasilDipakai(ws, pid, produkId, body.jenis as Mt2JenisProduk);
+            const { jadi, berjalan } = await variasiBerhasilDipakai(ws, deps, pid, produkId, body.jenis as Mt2JenisProduk);
+            if (berjalan.length > 0) throw new ApiError(409, 'BUSY', `Produk "${sekarang.nama}" sedang dipakai variasi yang gambar atau videonya masih dibuat (${berjalan.map(nomorV).join(', ')}) dan biayanya sudah ditagih. Tunggu selesai atau batalkan dulu, baru jenisnya boleh diganti.`);
+            const pakai = jadi;
             if (pakai.length > 0) throw new ApiError(409, 'CONFLICT', `Produk "${sekarang.nama}" sudah dipakai variasi yang gambar atau videonya sudah jadi (${pakai.map(nomorV).join(', ')}). Mengganti jenisnya membuat variasi itu tidak cocok lagi dan hasilnya hilang, jadi jenisnya dibiarkan seperti sekarang.`);
           }
         }
@@ -176,7 +178,9 @@ export const produkRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         await readJsonBody(req);
         const ada = (await bacaProduk(ws, pid)).find((x) => x.produk_id === produkId);
         if (!ada) throw new ApiError(404, 'NOT_FOUND', 'Produk tidak ada');
-        const pakai = await variasiBerhasilDipakai(ws, pid, produkId, null);
+        const { jadi, berjalan } = await variasiBerhasilDipakai(ws, deps, pid, produkId, null);
+        if (berjalan.length > 0) throw new ApiError(409, 'BUSY', `Produk "${ada.nama}" sedang dipakai variasi yang gambar atau videonya masih dibuat (${berjalan.map(nomorV).join(', ')}) dan biayanya sudah ditagih. Tunggu selesai atau batalkan dulu, baru produknya boleh dibuang.`);
+        const pakai = jadi;
         if (pakai.length > 0) throw new ApiError(409, 'CONFLICT', `Produk "${ada.nama}" sudah dipakai variasi yang gambar atau videonya sudah jadi (${pakai.map(nomorV).join(', ')}). Produk ini dibiarkan supaya hasilnya tidak hilang. Kalau variasinya tidak dipakai lagi, cukup hilangkan centangnya di langkah 4.`);
         await ubahJson<Mt2Produk[]>(fileProyek(ws, pid, 'produk'), [], (daftar) => {
           const i = daftar.findIndex((x) => x.produk_id === produkId);

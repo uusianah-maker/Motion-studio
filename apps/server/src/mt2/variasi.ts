@@ -124,18 +124,25 @@ function barisSah(x: Mt2Variasi, produk: ReadonlyMap<string, Mt2Produk>): boolea
  * video gabungan yang jadi, sebagian sudah dibayar). `jenisBaru`: hanya hitung baris yang JADI TIDAK
  * COCOK bila jenis produk diganti (null = produknya dibuang, semua baris pemakai dihitung).
  */
-export async function variasiBerhasilDipakai(ws: Workspace, pid: string, produkId: string, jenisBaru: Mt2Produk['jenis'] | null): Promise<string[]> {
+export async function variasiBerhasilDipakai(ws: Workspace, deps: Mt2Deps, pid: string, produkId: string, jenisBaru: Mt2Produk['jenis'] | null): Promise<{ jadi: string[]; berjalan: string[] }> {
   const [produk, variasi, adegan, potongan, hasil] = await Promise.all([bacaProduk(ws, pid), bacaVariasi(ws, pid), bacaAdegan(ws, pid), bacaPotongan(ws, pid), bacaHasil(ws, pid)]);
   const peta = new Map(produk.map((p) => [p.produk_id, p]));
   if (jenisBaru) {
     const lama = peta.get(produkId);
     if (lama) peta.set(produkId, { ...lama, jenis: jenisBaru });
   }
-  return variasi
+  // Tugas yang masih antre/jalan (gambar adegan, gerak, QC, gabung) ikut dihitung: hasilnya akan tetap dibayar.
+  const tugasAktif = deps.antrean.daftar({ project_id: pid }).filter((t) => t.state === 'antre' || t.state === 'jalan');
+  const sedangDikerjakan = (vid: string) => tugasAktif.some((t) => t.sasaran === vid || t.sasaran.startsWith(`${vid}/`));
+  const kena = variasi
     .filter((x) => [x.atasan_id, x.bawahan_id, x.lain_id].includes(produkId))
-    .filter((x) => (jenisBaru ? !barisSah(x, peta) : true))
+    .filter((x) => (jenisBaru ? !barisSah(x, peta) : true));
+  const berjalan = kena.filter((x) => sedangDikerjakan(x.variasi_id)).map((x) => x.variasi_id);
+  const jadi = kena
+    .filter((x) => !berjalan.includes(x.variasi_id))
     .filter((x) => sudahDibuat(adegan, x.variasi_id) || potongan.some((q) => q.variasi_id === x.variasi_id && q.status === 'siap') || hasil.some((h) => h.variasi_id === x.variasi_id && h.status === 'siap'))
     .map((x) => x.variasi_id);
+  return { jadi, berjalan };
 }
 
 /**

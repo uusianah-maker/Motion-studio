@@ -95,6 +95,9 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
     void simpanVariasi(r.masuk).then((p) => p && (setManual(false), setForm({ atasan: '', bawahan: '', lain: '', lokasi: '' })));
   };
   const lokasiPakai = proyek.inti.lokasi_ids;
+  // Produk yang dipakai variasi yang gambar/videonya sedang dikerjakan (sudah ditagih): tidak boleh dibuang atau diganti jenisnya.
+  const variasiDikerjakan = new Set(proyek.variasi.filter((v) => proyek.tugas.some((t) => (t.state === 'antre' || t.state === 'jalan') && (t.sasaran === v.variasi_id || t.sasaran.startsWith(`${v.variasi_id}/`)))).map((v) => v.variasi_id));
+  const produkSedangDibuat = (pid2: string) => proyek.variasi.some((v) => variasiDikerjakan.has(v.variasi_id) && [v.atasan_id, v.bawahan_id, v.lain_id].includes(pid2));
 
   return (
     <>
@@ -108,7 +111,9 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
             <span className="mt2Tag g">{proyek.produk.length} produk</span>
           </div>
           <div className="mt2Grid g3 mt2Gap" aria-label="Daftar produk">
-            {proyek.produk.map((p) => (
+            {proyek.produk.map((p) => {
+              const dibuat = produkSedangDibuat(p.produk_id);
+              return (
               <div key={p.produk_id} className="mt2ProdCard" data-produk={p.produk_id}>
                 <div className="mt2Tile mt2Sq">
                   <GambarBlob muat={() => mt2.produkGambar(pid, p.produk_id)} versi={p.gambar.versi} aktif={p.gambar.status === 'siap'} alt={`Foto ${p.nama}`} kosong={IKON_JENIS[p.jenis]} />
@@ -120,7 +125,7 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
                   <span className="mt2Meta">
                     {IKON_JENIS[p.jenis]} {p.jenis_sumber === 'manual' ? 'diatur tim' : p.asal === 'katalog' ? 'dari Brand Kit' : `tebakan mesin ${Math.round(p.yakin * 100)}%`}
                   </span>
-                  <select aria-label={`Jenis ${p.nama}`} value={p.jenis} disabled={readOnly || busy} onChange={(e) => void pakaiProyek(() => mt2.produkAtur(pid, p.produk_id, { jenis: e.target.value as Mt2JenisProduk }))}>
+                  <select aria-label={`Jenis ${p.nama}`} value={p.jenis} disabled={readOnly || busy || dibuat} title={dibuat ? 'Gambar atau video variasi yang memakai produk ini sedang dibuat. Tunggu selesai atau batalkan dulu.' : undefined} onChange={(e) => void pakaiProyek(() => mt2.produkAtur(pid, p.produk_id, { jenis: e.target.value as Mt2JenisProduk }))}>
                     {(Object.keys(JENIS_TEKS) as Mt2JenisProduk[]).map((j) => (
                       <option key={j} value={j}>
                         {JENIS_TEKS[j]}
@@ -129,7 +134,7 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
                   </select>
                 </label>
                 {!readOnly && (
-                  <button className="btn small" aria-label={`Buang ${p.nama}`} disabled={busy} onClick={() => {
+                  <button className="btn small" aria-label={`Buang ${p.nama}`} disabled={busy || dibuat} title={dibuat ? 'Gambar atau video variasi yang memakai produk ini sedang dibuat. Tunggu selesai atau batalkan dulu.' : undefined} onClick={() => {
                       const dipakaiVariasi = proyek.variasi.filter((v) => v.aktif && [v.atasan_id, v.bawahan_id, v.lain_id].includes(p.produk_id)).length;
                       const info = dipakaiVariasi > 0 ? ` ${dipakaiVariasi} variasi yang memakainya akan ikut dimatikan.` : '';
                       if (window.confirm(`Buang produk "${p.nama}" dari proyek ini?${info} Ini tidak bisa dibatalkan.`)) void pakaiProyek(() => mt2.produkHapus(pid, p.produk_id));
@@ -138,7 +143,8 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
                   </button>
                 )}
               </div>
-            ))}
+              );
+            })}
             {!readOnly && proyek.produk.length < MT2_MAKS_PRODUK && (
               <div className="mt2Tile mt2Sq mt2Upload">
                 <TombolBerkas teks="＋ Upload produk" kecil={false} disabled={busy} onPilih={(f) => void pakaiProyek(() => mt2.produkUnggah(pid, f))} />

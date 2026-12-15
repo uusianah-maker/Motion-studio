@@ -249,4 +249,24 @@ describe('MT2 variasi: simpan daftar (suntingan tim)', () => {
     const lain = sesudah.produk.find((p) => p.jenis === 'atasan' && p.produk_id !== atasan)!;
     await t.panggil('POST', `/api/mt2/proyek/${pid}/produk/${lain.produk_id}/hapus`, {});
   });
+
+  it('produk yang variasinya sedang dibuat gambarnya (tugas antre/jalan, sudah ditagih) tidak bisa dibuang atau diganti jenisnya (409), lalu boleh sesudah tugas selesai', async () => {
+    const { t, pid } = await siapkan({ atasan: 2, bawahan: 1, terusan: 0, lokasi: 1 });
+    const a = await susun(t, pid);
+    const v1 = a.variasi[0]!;
+    const atasan = v1.atasan_id!;
+    // Belum ada hasil 'siap': hanya tugas yang sedang jalan (gambar masih dibuat dan sudah ditagih).
+    let selesai!: () => void;
+    const tahan = new Promise<void>((r) => (selesai = r));
+    t.mt2.deps.antrean.tambah({ jenis: 'adegan', jalur: 'ai', project_id: pid, brand_id: 'b1', label: 'uji', sasaran: `${v1.variasi_id}/a1`, harga: 700, jalan: () => tahan });
+    const base = `/api/mt2/proyek/${pid}/produk/${atasan}`;
+    await expect(t.panggil('POST', `${base}/hapus`, {})).rejects.toMatchObject({ status: 409, message: expect.stringContaining('masih dibuat') });
+    await expect(t.panggil('POST', `${base}/atur`, { jenis: 'bawahan' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('masih dibuat') });
+    const tengah = (await t.panggil<{ proyek: Mt2ProyekView }>('GET', `/api/mt2/proyek/${pid}`)).proyek;
+    expect(tengah.produk.some((p) => p.produk_id === atasan)).toBe(true);
+    expect(tengah.variasi.find((x) => x.variasi_id === v1.variasi_id)?.aktif).toBe(true);
+    selesai();
+    await t.diam();
+    await t.panggil('POST', `${base}/hapus`, {}); // tugas selesai tanpa hasil: tidak ada yang hilang
+  });
 });
