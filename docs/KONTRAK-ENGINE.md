@@ -1200,20 +1200,20 @@ Keputusan owner 15 Des yang dikunci di sini:
   ```
   Tepat 1 sumber `$sumber:contoh`: video 3–60 dtk **dengan suara**. `pola.lembar_hz` 2 | 4 (bawaan 4) = gambar kecil per detik untuk AI.
 - Langkah:
-  1. **Ketukan**: audio video contoh → `musik.tempo` (§31, pembaca presisi yang sama). Tanpa ketukan, atau di luar 70–170 BPM → ditolak `"sound video contoh tidak punya ketukan yang terbaca"`.
+  1. **Ketukan**: audio video contoh → `musik.tempo` (§31, pembaca presisi yang sama). Batas yang SAMA dengan Ganti Outfit (`outfit.tempo_sah`): 70–170 ketukan per menit dan minimal 8 ketukan terbaca; di luar itu → ditolak `"sound video contoh tidak punya ketukan yang terbaca"` (supaya video contoh yang lolos dibaca tidak ditolak belakangan saat dipakai sebagai sound Ganti Outfit).
   2. **Selisih antar-frame**: semua frame (fps asli, maks 60) → abu-abu 96×170 → `d[i]` = rata-rata |frame i − frame i−1| (0–255). Ditambah korelasi histogram HSV 2D (32×32) antar-frame berurutan pada gambar warna 48×85.
   3. **Bagian diam**:
      - rentang dengan `d < AMBANG_DIAM` (bawaan 1,0) selama ≥ `DIAM_MIN_DTK` (0,3 dtk);
-     - awalnya = waktu frame pertama gambar beku (frame sebelum selisih pertama yang ≈ 0);
+     - awalnya `s` = frame pertama yang selisihnya ≈ 0 terhadap frame sebelumnya (waktu `s / fps`). Gambar beku sebenarnya sudah mulai 1 frame lebih awal (frame `s − 1` = frame lonjakan terakhir); angka manual owner (1,47 · 5,43 · …) dan tes memakai `s / fps`, jadi itulah yang dicatat (selisih 1/30 dtk, jauh di bawah 1 ketukan);
      - satu frame berisik (`d` sampai 2× ambang) di tengah rentang tidak memutus rentang;
      - **gambar beku sungguhan** (ditambahkan sesudah uji video contoh asli): median `d` rentang ≤ `BEKU_MEDIAN` (0,3). Intro lambat video contoh (0,13–0,60 dtk dan 1,07–1,43 dtk, `d` 0,5–0,9) lolos ambang 1,0 tetapi bukan gambar beku; rentang seperti itu hanya dicatat sebagai peringatan `diam_lembut` (tidak jadi adegan). Kalau tidak ada satu pun gambar beku, mesin mengulang tanpa syarat median (peringatan `diam_longgar`) sebelum menolak.
-  4. **Potongan**: frame `i` dengan `d[i] > max(AMBANG_POTONG 18, 4 × median d[i−7..i+7] tanpa i)` atau korelasi histogram < 0,50. Potongan di ±2 frame dari awal bagian diam = pergantian baju itu sendiri (bukan potongan footage).
+  4. **Potongan**: frame `i` dengan `d[i] > max(AMBANG_POTONG 18, 4 × median d[i−7..i+7] tanpa i)` atau korelasi histogram < 0,50. Potongan yang jatuh ≤ 3 frame (`DEKAT_TITIK`) dari awal ATAU akhir bagian diam = titik itu sendiri (pergantian baju / ganti footage), bukan potongan semu.
   5. **Adegan**: tiap bagian diam menutup 1 adegan.
      - `ganti` = awal bagian diam;
      - `akhir` = akhir bagian diam (= potongan footage berikutnya, atau akhir video);
      - `mulai` = `akhir` adegan sebelumnya (adegan 1: 0);
      - potongan yang jatuh di bagian jalan (`mulai` + 0,15 … `ganti` − 0,15) dicatat sebagai **potongan semu** (calon; mesin tidak memecah adegan, tim/AI yang memutuskan);
-     - bagian jalan sesudah bagian diam terakhir yang tidak diikuti diam = adegan dengan `diam_ketukan: 0`;
+     - bagian jalan sesudah bagian diam terakhir yang tidak diikuti diam = adegan dengan `diam_ketukan: 0`; bila sisanya < 0,5 dtk (`JALAN_AKHIR_MIN`), diam terakhir diperpanjang sampai akhir video (tanpa titik `ganti_footage` untuk adegan yang tidak ada);
      - maks 15 adegan (`POLA_MAKS_ADEGAN`), lebih → ditolak;
      - tanpa bagian diam sama sekali → ditolak `"video contoh tidak punya bagian diam (gambar beku); pilih pola tersimpan"`.
   6. **Ke ketukan**: `k(t)` = indeks ketukan terdekat dari daftar `ketukan` (di luar daftar: diperpanjang dengan tempo rata-rata).
@@ -1221,9 +1221,9 @@ Keputusan owner 15 Des yang dikunci di sini:
      - `jalan_ketukan = ketukan_ganti − ketukan_akhir adegan sebelumnya` (adegan 1: − `ketukan_mulai`); `diam_ketukan = ketukan_akhir − ketukan_ganti`;
      - jalan < 1 → 1 dan diam < 1 (kecuali memang 0 di langkah 5) → 1, dengan menggeser tanda berikutnya; adegan itu ditandai `dibulatkan: true`.
   7. **Gambar kecil**:
-     - per titik: `sebelum` = frame terakhir sebelum titik, `sesudah` = frame titik + 0,10 dtk; JPEG 270×480 (atau sisi panjang 480), kualitas 85;
+     - per titik: `sebelum` = 4 frame sebelum titik untuk `ganti_baju` (supaya masih tampak baju lama sebelum lonjakan) dan 1 frame sebelum untuk titik lain (`ganti_footage`, potongan semu), `sesudah` = frame titik + 0,10 dtk; JPEG 270×480 (atau sisi panjang 480), kualitas 85;
      - lembar kontak untuk AI: `lembar_hz` gambar per detik, petak 180×320, 6 kolom × 4 baris per lembar, waktu (`12,25`) ditulis di pojok tiap petak.
-     - `lembar_titik.jpg`: semua pasangan sebelum/sesudah titik sistem dalam satu lembar (label id + detik), untuk AI; app tidak perlu pustaka gambar baru.
+     - `lembar_titik.jpg`: semua pasangan sebelum/sesudah titik sistem DAN potongan semu dalam satu lembar (label id + detik), untuk AI; app tidak perlu pustaka gambar baru.
 - Hasil:
   - `out/pola.json` (schema **`beatspot-pola-baca/1`**, lihat 33.2);
   - gambar di `out/pola/`: `titik_<id>_sebelum.jpg`, `titik_<id>_sesudah.jpg` (id `g1…`, `f1…`, `s1…`), `lembar_NN.jpg`, `lembar_titik.jpg`, `sampul.jpg`;
@@ -1339,7 +1339,7 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
   - Ketukan maksimum `K_maks` = ketukan terakhir yang masih ≤ panjang sound − 34 ms (diukur dari ketukan pertama).
   - Bila `akhir_adegan + N > K_maks`, `diam_ketukan` adegan terakhir dipangkas (`dipangkas_ketukan`), minimal `DIAM_AKHIR_MIN` = 1 ketukan.
   - Kalau masih lebih: sound habis sebelum video selesai → peringatan `sound` (§29, tidak diam-diam).
-  - Video contoh §4: penutup 2 ketukan, diam adegan 6 dipangkas 3 → 1, total 45 ketukan (22,5 dtk), muat di dalam sound; video tidak lebih panjang dari video contoh (23,43 dtk). Pilihan minimal 2 ketukan diam ditolak karena membuat video melewati sound; bila owner menginginkannya, minta konfirmasi dulu lalu ubah `DIAM_AKHIR_MIN`, PRD H1c, dan tes.
+  - Video contoh §4: penutup 2 ketukan, diam adegan 6 dipangkas 3 → 1, total 45 ketukan (22,5 dtk), muat di dalam sound; video tidak lebih panjang dari video contoh (23,43 dtk). `DIAM_AKHIR_MIN = 1` ini SEMENTARA, menunggu konfirmasi owner (PRD H1c belum dikonfirmasi): pilihan minimal 2 ketukan diam akan membuat video melewati sound; bila owner menginginkannya, ubah `DIAM_AKHIR_MIN`, PRD H1c, dan tes. Tanyakan juga ke owner sebelum rilis: pemangkasan 3 → 1 ketukan, serta file penutup brand (ending2) yang mulai dengan ±3 frame hitam (fade masuk) dan berakhir dengan beberapa frame diam (isi file brand sendiri; bila perlu penutup dimulai dari frame ke-3).
 - Brand tanpa penutup → tanpa penutup (diam terakhir tidak dipangkas) + peringatan `{jenis: "penutup_kosong", teks: "Brand Kit belum punya video penutup"}`. App menampilkan tautan ke Brand Kit.
 - `penutup: "katalog"` di mode pola → end card foto katalog 4 ketukan seperti §29.
 

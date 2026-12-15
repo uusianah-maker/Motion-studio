@@ -12,6 +12,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:
+    import PIL, cv2  # noqa: F401,E401
+except ImportError as _e:  # pragma: no cover
+    raise SystemExit("Tes ini butuh Pillow + OpenCV: jalankan dengan Python Batch (<TOOLS>\\demucs-venv\\Scripts\\python), bukan .venv. Lihat pipeline/batch/README.md")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pola  # noqa: E402
 
@@ -137,14 +142,15 @@ class Sintetis(unittest.TestCase):
         from PIL import Image
         for tid in ("g1", "f1", "g2", "f2", "s1"):
             for sisi in ("sebelum", "sesudah"):
-                im = Image.open(pola_dir / f"titik_{tid}_{sisi}.jpg")
-                self.assertEqual(max(im.size), 480)
+                with Image.open(pola_dir / f"titik_{tid}_{sisi}.jpg") as im:
+                    self.assertEqual(max(im.size), 480)
         self.assertTrue((pola_dir / "sampul.jpg").exists())
-        lt = Image.open(pola_dir / "lembar_titik.jpg")
-        self.assertEqual(lt.width, 180 * 2 * 3)
+        with Image.open(pola_dir / "lembar_titik.jpg") as lt:
+            self.assertEqual(lt.width, 180 * 2 * 3)
         # ±9,4 dtk x 4 per detik = 38 petak -> 2 lembar (24 petak per lembar), 6 x 4 petak 180 x 320
         self.assertEqual([x["file"] for x in self.p["lembar"]], ["pola/lembar_01.jpg", "pola/lembar_02.jpg"])
-        self.assertEqual(Image.open(pola_dir / "lembar_01.jpg").size, (1080, 1280))
+        with Image.open(pola_dir / "lembar_01.jpg") as lb:
+            self.assertEqual(lb.size, (1080, 1280))
         self.assertEqual(self.p["lembar"][0]["hz"], 4)
         for t in self.p["titik"] + self.p["potongan_semu"]:
             self.assertEqual(set(t["gambar"]), {"sebelum", "sesudah"})
@@ -276,6 +282,44 @@ class Unit(unittest.TestCase):
         self.assertTrue(adegan[0]["dibulatkan"] or adegan[1]["dibulatkan"])
         self.assertEqual(adegan[1]["ketukan_mulai"], adegan[0]["ketukan_akhir"])
         self.assertEqual(semu, [])
+
+    def test_sisa_jalan_pendek_diperpanjang_tanpa_titik_footage(self):
+        """Sisa sesudah diam terakhir < 0,5 dtk: diam diperpanjang sampai akhir video, tidak ada titik ganti footage tanpa adegan sesudahnya."""
+        fps = 30
+        d = [10.0] * 90
+        grid = pola.Grid(120.0, [0.25 + 0.5 * k for k in range(40)])
+        durasi = 3.0
+        diam = [(15, 40), (55, 80)]  # diam terakhir berakhir di 2,67 dtk; sisa 0,33 dtk
+        adegan, titik, _ = pola.susun_adegan(diam, [], d, fps, durasi, grid, [])
+        self.assertEqual(len(adegan), 2)
+        self.assertEqual(adegan[-1]["akhir"], durasi)
+        self.assertEqual(adegan[-1]["ketukan_akhir"], grid.terakhir_sampai(durasi))
+        self.assertEqual([t["id"] for t in titik], ["g1", "f1", "g2"])  # tidak ada f2
+
+    def test_sisa_jalan_cukup_jadi_adegan_tanpa_diam(self):
+        fps = 30
+        d = [10.0] * 90
+        grid = pola.Grid(120.0, [0.25 + 0.5 * k for k in range(40)])
+        adegan, titik, _ = pola.susun_adegan([(15, 40)], [], d, fps, 3.0, grid, [])  # sisa 1,67 dtk >= 0,5
+        self.assertEqual(len(adegan), 2)
+        self.assertEqual(adegan[1]["sumber_deteksi"]["ganti"], "tanpa_diam")
+        self.assertEqual([t["id"] for t in titik], ["g1", "f1"])
+
+    def test_batas_tempo_sama_dengan_ganti_outfit(self):
+        import outfit
+        ok = [0.1 * k for k in range(8)]
+        self.assertTrue(outfit.tempo_sah(70.0, ok))
+        self.assertTrue(outfit.tempo_sah(170.0, ok))
+        self.assertFalse(outfit.tempo_sah(69.5, ok))
+        self.assertFalse(outfit.tempo_sah(170.5, ok))
+        self.assertFalse(outfit.tempo_sah(120.0, ok[:7]))
+        self.assertFalse(outfit.tempo_sah(None, ok))
+
+    def test_angka_pakai_koma(self):
+        import outfit
+        self.assertEqual(outfit.koma(119.93), "119,9")
+        self.assertEqual(outfit.koma(2.6, 1), "2,6")
+        self.assertEqual(outfit.koma(0.13, 2), "0,13")
 
 
 @unittest.skipUnless(CONTOH_NYATA.exists(), "video contoh PRD §4 tidak ada di komputer ini")

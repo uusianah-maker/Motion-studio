@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np  # noqa: E402
 
 import musik as musik_mod  # noqa: E402
-from outfit import FONT, Ditolak, probe, progres, tolak, tulis_json  # noqa: E402
+from outfit import FONT, Ditolak, koma, probe, progres, tempo_sah, tolak, tulis_json  # noqa: E402
 
 SCHEMA = "beatspot-pola-baca/1"
 VERSI_DETEKSI = 1
@@ -54,7 +54,7 @@ LEMBAR_W, LEMBAR_H, LEMBAR_KOLOM, LEMBAR_BARIS = 180, 320, 6, 4
 
 # ------------------------------------------------------------------ ketukan
 
-def baca_ketukan(video: Path, durasi: float) -> tuple[float, list[float]]:
+def baca_ketukan(video: Path) -> tuple[float, list[float]]:
     """(bpm, ketukan detik dari awal video) lewat musik.tempo; tolak bila tidak terbaca."""
     try:
         y = musik_mod._decode(video)
@@ -63,8 +63,7 @@ def baca_ketukan(video: Path, durasi: float) -> tuple[float, list[float]]:
     if len(y) < musik_mod.WIN + 400 * musik_mod.HOP_PRESISI:
         raise Ditolak("sound video contoh tidak punya ketukan yang terbaca")
     bpm, beats = musik_mod.tempo(y)
-    lo, hi = musik_mod.BPM_MIN * 0.985, musik_mod.BPM_MAKS * 1.015  # tempo() mencari periode +-1,5 %
-    if bpm is None or not (lo <= bpm <= hi) or len(beats) < 4:
+    if not tempo_sah(bpm, beats):  # batas yang sama dengan Ganti Outfit (outfit.tempo_sah): 70-170, minimal 8 ketukan
         raise Ditolak("sound video contoh tidak punya ketukan yang terbaca")
     return float(bpm), [float(b) for b in beats]
 
@@ -184,11 +183,12 @@ def susun_adegan(diam: list[tuple[int, int]], potongan: list[dict], d: list[floa
                  grid: Grid, peringatan: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
     """(adegan, titik, potongan_semu). Waktu dalam detik video; ketukan = indeks grid."""
     n = len(d)
-    waktu = lambda fr: round(fr / fps, 3)  # noqa: E731
     mentah = []
     prev_akhir = 0.0
-    for s, e in diam:
+    for i, (s, e) in enumerate(diam):
         akhir = durasi if e >= n - 1 else e / fps
+        if i == len(diam) - 1 and durasi - akhir < JALAN_AKHIR_MIN:
+            akhir = durasi  # sisa terlalu pendek untuk adegan sendiri: diam terakhir diperpanjang sampai akhir video (tanpa titik ganti footage)
         mentah.append({"mulai": prev_akhir, "ganti": s / fps, "akhir": akhir, "s": s, "e": e})
         prev_akhir = akhir
     # sisa jalan sesudah diam terakhir yang tidak diikuti diam = adegan tanpa diam
@@ -283,12 +283,8 @@ def _label(im, teks: str, besar: bool = False):
     dr.text((4, 1), teks, fill=(255, 255, 255), font=f)
 
 
-def _koma(t: float) -> str:
-    return f"{t:.2f}".replace(".", ",")
-
-
 def buat_gambar(video: Path, info: dict, adegan: list[dict], titik: list[dict], semu: list[dict], lembar_hz: int,
-                out_dir: Path, grid: Grid) -> tuple[list[dict], list[str]]:
+                out_dir: Path) -> tuple[list[dict], list[str]]:
     """Satu kali baca ulang video: ambil frame yang diperlukan saja (memori kecil), tulis JPEG. Hasil: daftar lembar + file."""
     import cv2
     from PIL import Image
@@ -326,10 +322,7 @@ def buat_gambar(video: Path, info: dict, adegan: list[dict], titik: list[dict], 
             continue
         rgb = Image.fromarray(cv2.cvtColor(f, cv2.COLOR_BGR2RGB))
         for tag in perlu[i]:
-            if tag[0] == "titik":
-                tw, th = _ukuran(rgb.width, rgb.height, TARGET_SISI)
-                kecil[tag] = rgb.resize((tw, th), Image.LANCZOS)
-            elif tag[0] == "sampul":
+            if tag[0] in ("titik", "sampul"):
                 tw, th = _ukuran(rgb.width, rgb.height, TARGET_SISI)
                 kecil[tag] = rgb.resize((tw, th), Image.LANCZOS)
             else:
@@ -360,7 +353,7 @@ def buat_gambar(video: Path, info: dict, adegan: list[dict], titik: list[dict], 
             if tile is None:
                 continue
             tile = tile.copy()
-            _label(tile, _koma(waktu_lembar[k]))
+            _label(tile, koma(waktu_lembar[k], 2))
             j = k - a
             kanvas.paste(tile, ((j % LEMBAR_KOLOM) * LEMBAR_W, (j // LEMBAR_KOLOM) * LEMBAR_H))
         nama = f"lembar_{a // per + 1:02d}.jpg"
@@ -379,7 +372,7 @@ def buat_gambar(video: Path, info: dict, adegan: list[dict], titik: list[dict], 
         for q, sisi in enumerate(("sebelum", "sesudah")):
             im = kecil[("titik", tid, sisi)].resize((cw, ch), Image.LANCZOS)
             if q == 0:
-                _label(im, f"{tid} {_koma(t)}")
+                _label(im, f"{tid} {koma(t, 2)}")
             kanvas.paste(im, (x0 + q * cw, y0))
     simpan(kanvas, "lembar_titik.jpg")
     return lembar, berkas
@@ -419,12 +412,12 @@ def jalankan(job_dir: Path) -> int:
     pr = probe(video)
     durasi = pr["durasi"]
     if not (DURASI_MIN <= durasi <= DURASI_MAKS):
-        raise Ditolak(f"video contoh {durasi:.1f} dtk: harus {DURASI_MIN:.0f}-{DURASI_MAKS:.0f} dtk")
+        raise Ditolak(f"video contoh {koma(durasi)} dtk: harus {DURASI_MIN:.0f}-{DURASI_MAKS:.0f} dtk")
     if not ada_audio(video):
         raise Ditolak("video contoh tidak ada suaranya (sound dipakai untuk membaca ketukan)")
 
     progres("ketukan", 10, "membaca ketukan sound")
-    bpm, beats = baca_ketukan(video, durasi)
+    bpm, beats = baca_ketukan(video)
     grid = Grid(bpm, beats)
 
     progres("gambar", 25, "membaca selisih antar-frame")
@@ -449,11 +442,11 @@ def jalankan(job_dir: Path) -> int:
     longgar = [r for r in cari_diam(d, fps, beku=False) if r not in diam and not any(s <= r[0] < e for s, e in diam)]
     for s, e in longgar:
         peringatan.append({"jenis": "diam_lembut", "dari": round(s / fps, 2), "sampai": round(e / fps, 2),
-                           "teks": f"{s / fps:.2f}-{e / fps:.2f} dtk hampir diam tapi bukan gambar beku: tidak dihitung sebagai ganti baju"})
+                           "teks": f"{koma(s / fps, 2)}-{koma(e / fps, 2)} dtk hampir diam tapi bukan gambar beku: tidak dihitung sebagai ganti baju"})
 
     progres("gambar_kecil", 75, "menyimpan gambar kecil untuk pemeriksa")
     info = {"fps": fps, "durasi": durasi, "n_frame": n}
-    lembar, _ = buat_gambar(video, info, adegan, titik, semu, hz, out, grid)
+    lembar, _ = buat_gambar(video, info, adegan, titik, semu, hz, out)
     for t in titik + semu:
         t["gambar"] = {"sebelum": f"pola/titik_{t['id']}_sebelum.jpg", "sesudah": f"pola/titik_{t['id']}_sesudah.jpg"}
         t["detik"] = round(t["detik"], 2)
@@ -472,7 +465,7 @@ def jalankan(job_dir: Path) -> int:
     tulis_json(out / "pola.json", hasil)
     tulis_json(out / "rencana.json", {"schema": "engine-rencana/1", "status": "siap", "peringatan": peringatan,
                                       "pola": {"adegan": len(adegan), "bpm": round(bpm, 2)}})
-    progres("selesai", 100, f"{len(adegan)} adegan · {bpm:.1f} BPM · {len(semu)} potongan ragu")
+    progres("selesai", 100, f"{len(adegan)} adegan · {koma(bpm)} ketukan per menit · {len(semu)} potongan ragu")
     return 0
 
 

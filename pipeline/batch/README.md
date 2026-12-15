@@ -25,6 +25,17 @@ lalu Motion Studio merender varian yang disetujui.
 - `<TOOLS>\demucs-venv`: Demucs (`pisah.py`) + OpenCV + RapidOCR (`shotlib.py`).
   Perencana memanggil Shot Library sendiri lewat Python ini kalau `shots.json` belum ada.
 
+Tes: `test_batch.py` dijalankan dengan `.venv`. `test_pola.py` dan `test_outfit.py` butuh Pillow + OpenCV yang TIDAK ada di `.venv`,
+jadi jalankan dengan Python Batch (`<TOOLS>\demucs-venv\Scripts\python`) dan atur `MOTION_TOOLS_DIR=<TOOLS>`:
+
+```
+set MOTION_TOOLS_DIR=D:\VIBECODING\tools
+D:\VIBECODING\tools\demucs-venv\Scripts\python -m unittest pipeline/batch/test_pola.py pipeline/batch/test_outfit.py
+.venv\Scripts\python -m unittest pipeline/batch/test_batch.py
+```
+
+Bila dijalankan dengan `.venv`, kedua tes pertama berhenti dengan pesan jelas (modul Pillow/OpenCV tidak ada), bukan galat membingungkan.
+
 ## Alur
 
 ```

@@ -12,6 +12,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+try:
+    import PIL, cv2  # noqa: F401,E401
+except ImportError as _e:  # pragma: no cover
+    raise SystemExit("Tes ini butuh Pillow + OpenCV: jalankan dengan Python Batch (<TOOLS>\\demucs-venv\\Scripts\\python), bukan .venv. Lihat pipeline/batch/README.md")
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import outfit  # noqa: E402
 
@@ -313,6 +318,62 @@ class OutfitPola(unittest.TestCase):
         a1, a4 = doc["items"][0]["jalan"], doc["items"][3]["jalan"]
         tindih = max(0.0, min(a1["mulai"] + a1["detik"], a4["mulai"] + a4["detik"]) - max(a1["mulai"], a4["mulai"]))
         self.assertLessEqual(tindih, 0.1, (a1, a4))
+
+    def footage_tambahan(self, nama: str, dur: float) -> str:
+        v = self.data.d / f"{nama}.mp4"
+        if not v.exists():
+            ff("-f", "lavfi", "-i", f"testsrc2=size=1080x1920:rate=30:duration={dur}", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(v))
+        return v
+
+    def siapkan_dengan(self, nama, adegan, extra):
+        asli = self.data.vid
+        self.data.vid = asli + extra
+        try:
+            return self.siapkan(nama, adegan)
+        finally:
+            self.data.vid = asli
+
+    def test_footage_ulang_peringatan_dan_kebalikannya(self):
+        pendek = self.footage_tambahan("ulang_pendek", 2.65)   # 2 adegan jalan 5 ketukan (2,5 dtk): segmen nyaris sama
+        panjang = self.footage_tambahan("ulang_panjang", 8.0)  # 2 adegan jalan 3 ketukan: segmen berbeda
+        j, kode = self.siapkan_dengan("p_ulang", [(5, 2, "f3"), (5, 2, "f3")], [pendek])
+        self.assertEqual(kode, 0)
+        warn = [x for x in self.baca(j)["peringatan"] if x["jenis"] == "footage_ulang"]
+        self.assertEqual(len(warn), 1, warn)
+        self.assertIn("adegan 2 (f3)", warn[0]["teks"])
+        self.assertNotIn(".mp4", warn[0]["teks"])
+        j2, kode2 = self.siapkan_dengan("p_tidak_ulang", [(3, 2, "f3"), (3, 2, "f3")], [panjang])
+        self.assertEqual(kode2, 0)
+        self.assertEqual([x for x in self.baca(j2)["peringatan"] if x["jenis"] == "footage_ulang"], [])
+
+    def test_footage_terlalu_pendek_ditolak_sebelum_deteksi_orang(self):
+        panggilan = []
+
+        def deteksi_hitung(video, tmp):
+            panggilan.append(video)
+            return deteksi_palsu(video, tmp)
+
+        j = self.data.job_pola("p_pendek_dulu", [(2, 1, "f0"), (2, 1, "f2"), (8, 1, "f1")])  # f1 1,8 dtk, butuh 4,1 dtk
+        with self.assertRaises(outfit.Ditolak) as cm:
+            outfit.jalankan(j, deteksi=deteksi_hitung)
+        self.assertEqual(panggilan, [])  # tidak ada deteksi orang yang terbuang
+        pesan = str(cm.exception)
+        self.assertIn("adegan 3 (f1)", pesan)
+        self.assertIn("4,1 dtk", pesan)
+        self.assertNotIn("4.1", pesan)
+
+    def test_teks_peringatan_dan_progres_bahasa_sehari_hari(self):
+        j, kode = self.siapkan("p_teks")
+        self.assertEqual(kode, 0)
+        r, kode = self.rakit(j, "p_teks_rakit")  # gambar AI palsu = frame asli: baju tidak berubah
+        self.assertEqual(kode, 0)
+        teks = [x["teks"] for x in self.baca(r, "rencana.json")["peringatan"] if x.get("jenis") == "gambar_ai"]
+        self.assertTrue(teks, "harus ada peringatan gambar perlu dicek")
+        for t in teks:
+            self.assertRegex(t, r"^adegan \d+: gambar perlu dicek \(")
+            self.assertNotIn("baju_berubah", t)
+            self.assertNotIn("warna_bawahan", t)
+        self.assertIn("baju belum berubah", " ".join(teks))
 
     def test_alur_penuh_batas_di_ketukan(self):
         j, _ = self.siapkan("p_alur")
