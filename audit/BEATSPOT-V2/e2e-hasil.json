@@ -1,10 +1,10 @@
 {
- "dibuat": "2026-12-15T04:53:47.133Z",
+ "dibuat": "2026-12-15T06:17:57.437Z",
  "hasil": [
   {
    "id": "A0-01 katalog Aysilla tersimpan (3 produk, 29 foto)",
    "ok": true,
-   "detail": "{\"katalog\":{\"schema\":\"katalog-produk/1\",\"brand_id\":\"b-030811312e7a\",\"revision\":1,\"updated_at\":1797309706668,\"produk\":[{\""
+   "detail": "{\"katalog\":{\"schema\":\"katalog-produk/1\",\"brand_id\":\"b-3e30969483ad\",\"revision\":1,\"updated_at\":1797314649398,\"produk\":[{\""
   },
   {
    "id": "A0-02 koneksi teks (AI palsu lokal) terpasang",
@@ -19,7 +19,7 @@
   {
    "id": "A0-03 AI gambar (palsu lokal) diatur",
    "ok": true,
-   "detail": "{\"gambar\":{\"provider\":\"openai\",\"endpoint\":\"http://127.0.0.1:57276\",\"model\":\"gpt-image-1\",\"budget\":{\""
+   "detail": "{\"gambar\":{\"provider\":\"openai\",\"endpoint\":\"http://127.0.0.1:50984\",\"model\":\"gpt-image-1\",\"budget\":{\""
   },
   {
    "id": "A0-04 kunci gambar tersimpan",
@@ -242,9 +242,9 @@
    "detail": "200 {\"job\":{\"schema\":\"engine-status/1\",\"job_id\":\"AYS-20261215-007\",\"project_id\":\"p-baca\",\"mode\":\"outfit\""
   },
   {
-   "id": "A5-05 alasan jelas: \"footage terlalu pendek, butuh … dtk\"",
+   "id": "A5-05 alasan jelas: \"footage terlalu pendek (Y dtk), butuh … dtk\"",
    "ok": true,
-   "detail": "ditolak / adegan 3 (IMG_0799): footage terlalu pendek, butuh 2,6 dtk"
+   "detail": "ditolak / adegan 3 (IMG_0799): footage terlalu pendek (1,8 dtk), butuh 2,6 dtk"
   },
   {
    "id": "A5-06 tidak ada gambar AI yang dibuat (tidak ada biaya)",
@@ -339,12 +339,12 @@
   {
    "id": "A6-18 pratinjau kasar resolusi kecil tersimpan di folder uji",
    "ok": true,
-   "detail": "C:\\VIBE-hotfix\\uji-beatspot-pola\\pratinjau.mp4 6050210 byte"
+   "detail": "C:\\VIBE-hotfix\\uji-beatspot-pola\\pratinjau.mp4 6048745 byte"
   },
   {
    "id": "A6-19 pratinjau: tiap batas klip punya lonjakan gambar yang jelas di frame yang sama (± 1 frame)",
    "ok": true,
-   "detail": "30:0/8.6(latar 0.8) 90:0/46.1(latar 0.9) 150:0/10.6(latar 0.8) 195:0/59.2(latar 2.3) 270:0/25.7(latar 4) 315:0/74.2(latar 0.8) 390:0/13(latar 1.4) 435:0/63(latar 3.8) 510:0/22.7(latar 3.8) 570:0/73.5(latar 1) 630:0/11.1(latar 1.5) 645:0/164.7(latar 0.3)"
+   "detail": "30:0/8.6(latar 0.9) 90:0/46.1(latar 1) 150:0/10.5(latar 0.9) 195:0/59.2(latar 2.3) 270:0/25.8(latar 4) 315:0/74.2(latar 0.8) 390:0/13(latar 1.4) 435:0/63(latar 3.8) 510:0/22.7(latar 3.8) 570:0/73.5(latar 1) 630:0/11.2(latar 1.5) 645:0/164.7(latar 0.3)"
   },
   {
    "id": "A6-20 pratinjau: tidak ada potongan keras di luar batas klip (tidak ada potongan nyasar)",
@@ -649,27 +649,27 @@
   {
    "id": "1 3-produk terlihat utuh: Adegan 1",
    "ok": true,
-   "detail": "y=411..428/1603"
+   "detail": "y=411..428/1617"
   },
   {
    "id": "1 3-produk terlihat utuh: Adegan 2",
    "ok": true,
-   "detail": "y=411..428/1603"
+   "detail": "y=411..428/1617"
   },
   {
    "id": "1 3-produk terlihat utuh: Terkunci, tidak diganti usulan otomatis",
    "ok": true,
-   "detail": "y=665..697/1603"
+   "detail": "y=665..697/1617"
   },
   {
    "id": "1 3-produk terlihat utuh: Penutup:",
    "ok": true,
-   "detail": "y=1112..1129/1603"
+   "detail": "y=1126..1143/1617"
   },
   {
    "id": "1 3-produk terlihat utuh: Pengaturan lain",
    "ok": true,
-   "detail": "y=1414..1431/1603"
+   "detail": "y=1428..1445/1617"
   },
   {
    "id": "UI1 L4 enam kartu sebelum/sesudah",
@@ -739,7 +739,7 @@
   {
    "id": "UI1 UI1 proyek \"Beat Spot …\" dibuat oleh halaman",
    "ok": true,
-   "detail": "{\"pid\":\"p-72918d2a7fe9\",\"nama\":\"Beat Spot Aysilla Factory 2026-12-15\",\"polaJid\":\"AYS-20261215-013\",\"rakitJid\":\"AYS-20261215-016\"}"
+   "detail": "{\"pid\":\"p-08473d52bced\",\"nama\":\"Beat Spot Aysilla Factory 2026-12-15\",\"polaJid\":\"AYS-20261215-013\",\"rakitJid\":\"AYS-20261215-016\"}"
   },
   {
    "id": "UI1 UI1 draf dari halaman: semua potongan di ketukan (selisih <= 1 frame)",
@@ -754,7 +754,7 @@
   {
    "id": "UI1 UI1 adegan 2 memakai produk yang dikunci tim (Kemeja Krem, Lucy Pants Ivory)",
    "ok": true,
-   "detail": "{\"atasan\":{\"id\":\"kemeja/krem\",\"produk\":\"kemeja\",\"nama_produk\":\"Kemeja\",\"jenis\":\"atasan\",\"warna\":\"Krem\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_3f0bdd721d2d8919/v_ec7a030b0e5aab1b.png\"},\"bawahan\":{\"id\":\"lucy-pants/ivory\",\"produk\":\"lucy-pants\",\"nama_produk\":\"Lucy Pants\",\"jenis\":\"bawahan\",\"warna\":\"Ivory\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_a9e9a7f4b6835542/v_05bf16fa0e633c75.png\"},\"dipilih\":\"tim\"}"
+   "detail": "{\"atasan\":{\"id\":\"kemeja/krem\",\"produk\":\"kemeja\",\"nama_produk\":\"Kemeja\",\"jenis\":\"atasan\",\"warna\":\"Krem\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_c05fa4c384360936/v_049a208b3021cd13.png\"},\"bawahan\":{\"id\":\"lucy-pants/ivory\",\"produk\":\"lucy-pants\",\"nama_produk\":\"Lucy Pants\",\"jenis\":\"bawahan\",\"warna\":\"Ivory\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_579a857b996676bc/v_8b5bd94a914a0831.png\"},\"dipilih\":\"tim\"}"
   },
   {
    "id": "UI1 UI1 perintah gambar adegan 2 menyebut produk terkunci",
@@ -1320,7 +1320,7 @@
   }
  ],
  "ui1": {
-  "pid": "p-72918d2a7fe9",
+  "pid": "p-08473d52bced",
   "nama": "Beat Spot Aysilla Factory 2026-12-15",
   "polaJid": "AYS-20261215-013",
   "rakitJid": "AYS-20261215-016"
@@ -1331,7 +1331,7 @@
   "polaTersimpan": "p-pola-dari-editor",
   "outfitJid": "AYS-20261215-022"
  },
- "durasi_menit": 12.11,
+ "durasi_menit": 13.9,
  "ai_palsu": {
   "panggilan_gambar": 23,
   "panggilan_teks": 11

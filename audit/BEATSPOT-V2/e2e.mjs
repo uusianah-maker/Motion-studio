@@ -204,7 +204,7 @@ try {
     check('A5-04 footage terlalu pendek: job diterima lalu ditolak mesin (belum ada gambar AI)', r4.status === 200, `${r4.status} ${pesanGalat(r4).slice(0, 100)}`);
     if (r4.status === 200) {
       const t = await tungguOutfit(call, 'p-baca', r4.json.job.job_id, ['ditolak', 'gagal', 'menunggu_gambar']);
-      check('A5-05 alasan jelas: "footage terlalu pendek, butuh … dtk"', t.outfit?.tahap === 'ditolak' && /terlalu pendek, butuh [\d.,]+ dtk/.test(t.outfit?.siapkan?.alasan ?? ''), `${t.outfit?.tahap} / ${t.outfit?.siapkan?.alasan}`);
+      check('A5-05 alasan jelas: "footage terlalu pendek (Y dtk), butuh … dtk"', t.outfit?.tahap === 'ditolak' && /terlalu pendek \([\d.,]+ dtk\), butuh [\d.,]+ dtk/.test(t.outfit?.siapkan?.alasan ?? ''), `${t.outfit?.tahap} / ${t.outfit?.siapkan?.alasan}`);
       check('A5-06 tidak ada gambar AI yang dibuat (tidak ada biaya)', ai.state.gambar.length === gambarSebelum);
     }
   });
