@@ -383,13 +383,6 @@ export async function gambarKecil(file: string, st: { size: number; mtimeMs: num
 function buatKecilFfmpeg(masuk: string, keluar: string): Promise<boolean> {
   return new Promise((resolve) => {
     let selesai = false;
-    let timer: NodeJS.Timeout | undefined;
-    const fin = (v: boolean) => {
-      if (selesai) return;
-      selesai = true;
-      clearTimeout(timer);
-      resolve(v);
-    };
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn(ffmpegBin(), ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'image2pipe', '-i', 'pipe:0', '-frames:v', '1', '-vf', "scale='min(512,iw)':-2", '-q:v', '4', '-f', 'mjpeg', keluar], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
@@ -397,10 +390,16 @@ function buatKecilFfmpeg(masuk: string, keluar: string): Promise<boolean> {
       return resolve(false);
     }
     lowerPriority(child);
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       child.kill('SIGKILL');
       fin(false);
     }, 30_000);
+    const fin = (v: boolean) => {
+      if (selesai) return;
+      selesai = true;
+      clearTimeout(timer);
+      resolve(v);
+    };
     child.on('error', () => fin(false));
     child.on('close', (code) => fin(code === 0));
     child.stdin!.on('error', () => undefined);
