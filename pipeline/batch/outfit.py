@@ -54,7 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from jalur import DATA, TOOLS, venv_py  # noqa: E402
+from jalur import DATA, PEKERJA_MAKS, TOOLS, buka_video, venv_py  # noqa: E402
 import musik as musik_mod  # noqa: E402
 
 SCHEMA = "beatspot-outfit/1"
@@ -117,11 +117,12 @@ def tempo_sah(bpm, beats) -> bool:
 
 
 def _thread_env() -> int:
-    """BATCH_FFMPEG_THREADS (bawaan 2; PC server: maks 2 pekerja). Isi bukan angka atau < 1 -> 2, bukan galat teknis."""
+    """BATCH_FFMPEG_THREADS (bawaan 2; PC server: maks 2 pekerja, jadi nilai di atas 2 dipotong ke 2).
+    Isi bukan angka -> 2, kurang dari 1 -> 1, bukan galat teknis."""
     try:
-        return max(1, int(os.environ.get("BATCH_FFMPEG_THREADS", "2") or 2))
+        return min(PEKERJA_MAKS, max(1, int(os.environ.get("BATCH_FFMPEG_THREADS", "2") or 2)))
     except ValueError:
-        return 2
+        return PEKERJA_MAKS
 
 
 FFMPEG_THREADS = _thread_env()
@@ -320,7 +321,8 @@ def deteksi_orang(video: Path, tmp: Path) -> list[dict]:
         return []
     r = subprocess.run([str(VISUAL_PY), str(Path(__file__).resolve().parents[1] / "visual" / "deteksi.py"), str(video), str(keluar),
                         "--jenis", "objek", "--label", "person", "--hz", str(DETEKSI_HZ)],
-                       cwd=DATA, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+                       cwd=DATA, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                       env={**os.environ, "MOTION_VISUAL_THREAD": str(PEKERJA_MAKS)})  # PC server: maks 2 pekerja (beban.siapkan_env)
     if r.returncode != 0 or not keluar.exists():
         print(f"[outfit] deteksi {video.name} gagal: {r.stderr.strip()[-300:]}", file=sys.stderr)
         return []
@@ -1125,27 +1127,41 @@ def muat_brand(job_dir: Path, job: dict) -> dict:
         return {}
 
 
+AMBANG_GERAK_FRAME = 0.3   # selisih antar-frame berurutan (0-255): gerakan jelas
+AMBANG_GERAK_AKHIR = 0.3   # selisih dengan frame TERAKHIR file: gambar masih berubah pelan (pudar, zoom lambat)
+
+
 def waktu_aktif(path: Path) -> float | None:
-    """Detik terakhir video penutup yang masih bergerak (frame terakhir yang beda dari frame sebelumnya); None bila tak terbaca."""
+    """Detik terakhir video penutup yang masih bergerak; None bila tak terbaca. Dua ukuran, diambil yang paling akhir:
+    (1) frame terakhir yang beda jelas dari frame sebelumnya, (2) frame terakhir yang masih beda dari frame TERAKHIR file
+    (menangkap pudar/zoom pelan yang selisih antar-framenya kecil tetapi menumpuk)."""
     try:
         import cv2
-        cv2.setNumThreads(2)  # PC server: maks 2 pekerja
         import numpy as np
     except ImportError:
         return None
-    cap = cv2.VideoCapture(str(path))
+    cap = buka_video(cv2, path)  # PC server: maks 2 pekerja
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    prev, terakhir, i = None, 0, 0
+    frames: list = []
+    prev, terakhir = None, 0
     while True:
         ok, fr = cap.read()
         if not ok:
             break
         g = cv2.resize(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY), (96, 170)).astype("float32")
-        if prev is not None and float(np.abs(g - prev).mean()) > 0.3:
-            terakhir = i
-        prev, i = g, i + 1
+        if prev is not None and float(np.abs(g - prev).mean()) > AMBANG_GERAK_FRAME:
+            terakhir = len(frames)
+        frames.append(np.rint(g).astype("uint8"))  # hemat memori: 16 KB per frame
+        prev = g
     cap.release()
-    return (terakhir + 1) / fps if i else None
+    if not frames:
+        return None
+    akhir = frames[-1]
+    for i in range(len(frames) - 1, -1, -1):
+        if float(np.abs(frames[i].astype("float32") - akhir.astype("float32")).mean()) > AMBANG_GERAK_AKHIR:
+            terakhir = max(terakhir, i)
+            break
+    return (terakhir + 1) / fps
 
 
 def rencana_penutup(brand: dict, spb: float) -> dict | None:

@@ -1319,7 +1319,7 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
   - dokumen menambah:
     - `pola: {asal, bpm_pola, adegan: n, ketukan_mulai}`;
     - `potongan[]` dengan `jenis` `jalan` | `diam` | `penutup` (mode lama tetap `end`);
-    - `penutup: {jenis, aset, ketukan, detik_file, faktor, dipangkas_ketukan}`;
+    - `penutup: {jenis, aset, ketukan, detik_file, faktor, ekor_diam, file, dipangkas_ketukan}` (`ekor_diam` = detik ujung yang dibuat diam, 0 bila tidak ada; `file` = klip hasil, mis. `outfit/penutup.mp4`, kosong bila tanpa penutup);
     - `logo: {pola, posisi[]}`.
 
     Field lama tetap ada (`pola` lama `{jalan, diam, end}` hanya di mode lama).
@@ -1334,8 +1334,9 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
 **33.5 Penutup brand pas ketukan**
 - Sumber: `brand_kit.json` `visual.penutup.aset` → aset Brand Kit (path lokal). Video: panjang file dari ffprobe. Gambar: `visual.penutup.detik` (bawaan 2).
 - Jumlah ketukan `N = max(1, floor(panjang / detik_per_ketukan))`: penutup **tidak pernah melebihi** panjang file (dan panjang video contoh). Bawaannya dipotong di N ketukan, `faktor = 1` (tanpa diregang).
-  - Hanya bila gerakan file masih berlangsung sesudah N ketukan (diukur dari selisih antar-frame), file dimampatkan seperlunya: `faktor = max(0,8, N × detik_per_ketukan / waktu_gerak_terakhir)`. Faktor tidak pernah > 1, kecuali file lebih pendek dari 1 ketukan (diregang maks 1,25).
-  - Contoh: ending2 1,37 dtk di 119,93 BPM → N 2 (1,0 dtk), faktor 1,0 (ending2 sudah diam sejak ±0,83 dtk, jadi tidak ada animasi yang terpotong).
+  - Hanya bila gerakan file masih berlangsung sesudah N ketukan, file dimampatkan seperlunya: `faktor = max(0,8, N × detik_per_ketukan / waktu_gerak_terakhir)`. Faktor tidak pernah > 1, kecuali file lebih pendek dari 1 ketukan (diregang maks 1,25).
+  - Gerakan diukur dua cara dan diambil yang paling akhir: (1) frame terakhir yang beda jelas dari frame sebelumnya (selisih rata-rata > 0,3 dari 255), (2) frame terakhir yang masih beda dari frame TERAKHIR file (selisih > 0,3), supaya pudar atau zoom pelan yang selisih antar-framenya kecil tetapi menumpuk tetap terhitung (tes `WaktuAktifPenutup` memakai video pudar sintetis).
+  - Contoh: ending2 1,37 dtk di 119,93 BPM → N 2 (1,0 dtk), faktor 1,0 (ending2 terukur diam sejak ±0,75 dtk, jadi tidak ada animasi yang terpotong).
 - Mesin merender `out/outfit/penutup.mp4`:
   - video: `setpts=PTS*faktor`, crop/scale isi 1080×1920, 30 fps, tanpa suara, dipotong tepat `frame + 1` seperti klip jalan (frame terakhir diulang sebanyak perlu bila file lebih pendek dari 1 ketukan, jadi jumlah frame selalu tepat); `-map 0:v:0 -dn`: hanya satu aliran video; gambar: `klip_diam`;
   - aset_lokal `$outfit:penutup`, track `video`;
@@ -1372,14 +1373,14 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
 - Mesin:
   - `pipeline/batch/test_pola.py`: video sintetis (jalan bergerak + beku + potongan + potongan semu + klik 120 BPM) → adegan, ketukan, potongan semu, gambar kecil, lembar; tolak (tanpa suara, tanpa diam, > 15 adegan, > 60 dtk);
   - `test_outfit.py` kelas baru `OutfitPola`: pola 2/4/0 ketukan, footage dipakai ulang, kunci, penutup N = floor, tidak melebihi file (faktor, frame tepat, tanpa beku kecuali penutup < 1 ketukan (peringatan `penutup_pendek`), ekor diam dipotong), pemangkasan diam akhir, logo kiri→tengah→kanan dan posisi tengah, `validasi_ops.mjs --brand-kit`, potongan ≤ 1 frame dari ketukan, mode lama tetap sama;
-  - batas pekerja (`BATCH_FFMPEG_THREADS`, bawaan 2; `-filter_threads`/`-threads` sebelum tiap `-i` dan berkas keluaran; `cv2.setNumThreads(2)`) diuji dengan `subprocess.run` palsu (`BatasThreadFfmpeg`); peringatan `penutup_pendek`, `lewat_akhir`, dan angka tempo satu desimal berkoma ("119,9 ketukan per menit", sama di pola dan Ganti Outfit) punya tes sendiri;
+  - batas pekerja (`BATCH_FFMPEG_THREADS`, bawaan 2; `-filter_threads`/`-threads` sebelum tiap `-i` dan berkas keluaran; nilai di atas 2 dipotong ke 2; OpenCV: semua pembuka video lewat `jalur.buka_video` yang memasang `CAP_PROP_N_THREADS` = 2 karena `cv2.setNumThreads` saja TIDAK membatasi pembuka video; deteksi orang dipanggil dengan `MOTION_VISUAL_THREAD=2` (`beban.thread_dipakai`, bawaan lingkungan visual 4) diuji dengan `subprocess.run` palsu dan video sintetis (`BatasThreadFfmpeg`); peringatan `penutup_pendek`, `lewat_akhir`, dan angka tempo satu desimal berkoma ("119,9 ketukan per menit", sama di pola dan Ganti Outfit) punya tes sendiri;
   - uji nyata (prioritas Idle) pada video contoh §4 dengan angka 33.2.
 - App: lihat rancangan.
 
 **33.9 Catatan pelaksanaan Ganti Outfit membaca pola (PK-4, 15 Des 2026)**
 - Kode: `pipeline/batch/outfit.py` (`siapkan_pola`, `rakit_pola`, `baca_pola`, `rencana_penutup`, `render_penutup`, `ops_logo`); tes `OutfitPola` di `test_outfit.py`. Dokumen tahap siapkan mode pola punya `mode: "pola"` (dipakai tahap rakit untuk memilih jalur); job tanpa `outfit.pola` menghasilkan `outfit.json` dan `ops.json` tahap siapkan yang sama persis dengan sebelum §33 (rujukan dibuat dari commit `c5569d7`, dibandingkan di tes); teks keterangan QC dan peringatan tahap rakit kini berkoma dan berkalimat sehari-hari (lihat 33.7).
 - Tahap siapkan memutuskan semuanya (ketukan, pemangkasan diam akhir, penutup, posisi logo) dan merender `out/outfit/penutup.mp4`; tahap rakit hanya menyalin, membuat gambar diam, dan menyusun ops. Posisi logo per adegan disimpan di `items[].logo_posisi` dan `logo.posisi[]`; ukuran/opasitas logo dibaca dari Brand Kit job rakit.
-- Penutup: `N = floor(panjang / detik_per_ketukan)` (aturan "tidak melebihi"), `faktor` ≤ 1 seperti di 33.5; +1 frame cadangan (tidak tampil). Penutup gambar memakai `klip_diam`. `penutup.jenis` di `outfit.json` = `brand` | `katalog` | `tanpa`; jenis potongan = `penutup` | `end`.
+- Penutup: `N = floor(panjang / detik_per_ketukan)` (aturan "tidak melebihi"), `faktor` ≤ 1, kecuali file lebih pendek dari 1 ketukan (diregang maks 1,25, sisanya ekor diam + peringatan `penutup_pendek`, lihat 33.5); +1 frame cadangan (tidak tampil). Penutup gambar memakai `klip_diam`. `penutup.jenis` di `outfit.json` = `brand` | `katalog` | `tanpa`; jenis potongan = `penutup` | `end`.
 - Pemangkasan diam akhir hanya untuk penutup `brand` dan hanya bila sound terbaca; `peringatan` `diam_dipangkas` (info) ikut tercatat. Sound yang tetap kurang → peringatan `sound` (§29).
 - Footage dipakai ulang: skor kandidat dikurangi sebanding tumpang tindih (penuh ≥ 90 % → ×0,2, selain itu −50 % × bagian tumpang tindih); di antara kandidat yang skornya masih dalam 30 % dari terbaik dipilih yang tumpang tindihnya paling kecil. Tanpa deteksi orang dipilih akhir segmen dengan tumpang tindih paling kecil (sama → paling akhir), jadi klip jalan tidak persis sama.
 - Footage lebih pendek dari `jalan_ketukan × detik_per_ketukan + 0,1 dtk` → ditolak `adegan N (<nama footage dari app>): footage terlalu pendek (Y dtk), butuh X dtk` (Y = panjang footage).

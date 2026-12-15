@@ -479,7 +479,6 @@ class OutfitPola(unittest.TestCase):
 
     def test_penutup_sangat_pendek_tetap_cukup_frame(self):
         """Penutup 0,3 dtk (lebih pendek dari 1 ketukan / 1,25): klip tetap frame + 1 cadangan, tidak kurang."""
-        import unittest.mock as mock
         pen = self.data.d / "penutup_0_3.mp4"
         ff("-f", "lavfi", "-i", "mandelbrot=size=540x960:rate=30:start_scale=3:end_scale=0.05", "-t", "0.3", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(pen))
         brand = {"penutup": {"aset": "$p", "detik": 2}, "aset": [{"kunci": "$p", "path": str(pen)}]}
@@ -493,10 +492,9 @@ class OutfitPola(unittest.TestCase):
             self.assertEqual(jenis_aliran(keluar), ["video"])
 
     def test_faktor_penutup_dalam_rentang(self):
-        import unittest.mock as mock
         brand = {"penutup": {"aset": "$p", "detik": 2}, "aset": [{"kunci": "$p", "path": str(self.data.penutup)}]}
         for dur in (0.4, 1.0, 1.2, 1.37, 1.74, 2.0, 2.6, 3.9):
-            with mock.patch.object(outfit, "durasi_media", return_value=dur):
+            with unittest.mock.patch.object(outfit, "durasi_media", return_value=dur):
                 info = outfit.rencana_penutup(brand, 0.5)
             self.assertEqual(info["ketukan"], max(1, int(dur / 0.5 + 1e-9)), (dur, info))
             if dur >= 0.5:
@@ -629,19 +627,16 @@ class OutfitPola(unittest.TestCase):
 
     def test_tempo_sama_dengan_pembaca_pola(self):
         """Angka tempo di teks tim: 1 angka desimal berkoma, sama dengan pola.py ("119,9", bukan "120")."""
-        import io
-        import unittest.mock as mock
         baris = []
         asli = outfit.progres
-        with mock.patch.object(outfit, "progres", lambda *a, **k: (baris.append(a), asli(*a, **k))[1]):
+        with unittest.mock.patch.object(outfit, "progres", lambda *a, **k: (baris.append(a), asli(*a, **k))[1]):
             j, kode = self.siapkan("p_tempo_koma", pola_extra={"bpm": 119.93})
         self.assertEqual(kode, 0)
         akhir = [a for a in baris if a[0] == "selesai"][-1][2]
         self.assertRegex(akhir, r"\d+,\d ketukan per menit")
         self.assertNotRegex(akhir, r"· \d+ ketukan per menit")
-        for p in self.baca(j)["peringatan"]:
-            if p["jenis"] == "tempo_beda":
-                self.assertRegex(p["teks"], r"\d+,\d ketukan per menit, pola dibaca dari 119,9 ketukan per menit")
+        # 119,93 vs sound 120 selisih 0,06 % (< 2 %): tidak ada peringatan tempo_beda yang dibuat-buat
+        self.assertNotIn("tempo_beda", [p["jenis"] for p in self.baca(j)["peringatan"]])
 
     def test_penutup_katalog(self):
         j, kode = self.siapkan("p_katalog", penutup="katalog")
@@ -753,7 +748,10 @@ class OutfitPola(unittest.TestCase):
     def test_tempo_beda_diperingatkan(self):
         j, kode = self.siapkan("p_tempo", pola_extra={"bpm": 100})
         self.assertEqual(kode, 0)
-        self.assertIn("tempo_beda", [p["jenis"] for p in self.baca(j)["peringatan"]])
+        ada = [p for p in self.baca(j)["peringatan"] if p["jenis"] == "tempo_beda"]
+        self.assertEqual(len(ada), 1, ada)
+        # angka satu desimal berkoma, sama dengan pembaca pola
+        self.assertRegex(ada[0]["teks"], r"sound ini \d+,\d ketukan per menit, pola dibaca dari 100,0 ketukan per menit")
 
     def test_mode_lama_sama_dengan_rujukan(self):
         """Job tanpa pola: outfit.json (siapkan) dan ops.json (rakit) sama persis dengan hasil rujukan yang dibuat dari kode
@@ -814,14 +812,13 @@ class BatasThreadFfmpeg(unittest.TestCase):
     """Aturan PC server (PRD H4): maks 2 pekerja. Helper ffmpeg() harus selalu mengirim -filter_threads dan -threads."""
 
     def jalankan_palsu(self, args, threads="2"):
-        import unittest.mock as mock
         tangkap = []
 
         def palsu(cmd, **kw):
             tangkap.append(cmd)
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
-        with mock.patch.object(outfit, "FFMPEG_THREADS", int(threads)), mock.patch.object(outfit.subprocess, "run", palsu):
+        with unittest.mock.patch.object(outfit, "FFMPEG_THREADS", int(threads)), unittest.mock.patch.object(outfit.subprocess, "run", palsu):
             outfit.ffmpeg(args)
         return tangkap[0]
 
@@ -840,14 +837,93 @@ class BatasThreadFfmpeg(unittest.TestCase):
         self.assertEqual(cmd[-3:], ["-threads", "1", "k.mp4"])
 
     def test_env_bukan_angka_jatuh_ke_2(self):
-        for nilai, harapan in (("dua", 2), ("", 2), ("0", 1), ("-3", 1), ("1", 1), ("2", 2)):
+        for nilai, harapan in (("dua", 2), ("", 2), ("0", 1), ("-3", 1), ("1", 1), ("2", 2), ("8", 2), ("16", 2)):
             with unittest.mock.patch.dict(os.environ, {"BATCH_FFMPEG_THREADS": nilai}):
                 self.assertEqual(outfit._thread_env(), harapan, nilai)
 
-    def test_opencv_dibatasi_2(self):
-        import inspect
-        sumber = inspect.getsource(outfit)
-        self.assertEqual(sumber.count("import cv2\n"), sumber.count("cv2.setNumThreads(2)"))
+    def test_nilai_lebih_dari_2_dipotong(self):
+        """README/PRD H4: maks 2 pekerja, jadi BATCH_FFMPEG_THREADS=8 tidak boleh menjalankan ffmpeg dengan 8 thread."""
+        with unittest.mock.patch.dict(os.environ, {"BATCH_FFMPEG_THREADS": "8"}):
+            self.assertEqual(outfit._thread_env(), 2)
+
+    def test_pembuka_video_dibatasi_2(self):
+        """cv2.setNumThreads TIDAK membatasi pembuka video: bukti lewat CAP_PROP_N_THREADS pada video sintetis."""
+        import cv2
+        from jalur import buka_video
+        with tempfile.TemporaryDirectory() as d:
+            v = Path(d) / "u.mp4"
+            ff("-f", "lavfi", "-i", "testsrc2=size=320x568:rate=30:duration=0.5", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(v))
+            cap = buka_video(cv2, v)
+            try:
+                self.assertTrue(cap.isOpened())
+                n = cap.get(cv2.CAP_PROP_N_THREADS)
+                self.assertLessEqual(n, 2, f"pembaca video memakai {n} thread")
+                ok, _ = cap.read()
+                self.assertTrue(ok)
+            finally:
+                cap.release()
+
+    def test_semua_pembuka_video_lewat_pembantu(self):
+        """Tidak ada cv2.VideoCapture langsung di kode Beat Spot / Ganti Outfit / deteksi: semuanya lewat buka_video."""
+        akar = Path(__file__).resolve().parents[1]
+        for f in (akar / "batch" / "outfit.py", akar / "batch" / "pola.py", akar / "visual" / "deteksi.py"):
+            kode = [b for b in f.read_text(encoding="utf-8").splitlines() if "VideoCapture(" in b and not b.lstrip().startswith("#")]
+            self.assertEqual(kode, [], f"{f.name}: {kode}")
+
+    def test_deteksi_orang_membatasi_thread_ke_2(self):
+        """deteksi.py (beban.siapkan_env memakai 4 thread) dipanggil dengan MOTION_VISUAL_THREAD=2."""
+        tangkap = []
+
+        def palsu(cmd, **kw):
+            tangkap.append(kw.get("env") or {})
+            return subprocess.CompletedProcess(cmd, 1, "", "")
+
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(outfit, "VISUAL_PY", Path(sys.executable)), \
+                unittest.mock.patch.object(outfit.subprocess, "run", palsu):
+            self.assertEqual(outfit.deteksi_orang(Path(d) / "x.mp4", Path(d)), [])
+        self.assertEqual(tangkap[0].get("MOTION_VISUAL_THREAD"), "2")
+
+    def test_beban_thread_dipotong_sesuai_permintaan(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "visual"))
+        import beban
+        for minta, harapan in (("2", 2), ("1", 1), ("9", beban.MAKS_THREAD), ("dua", beban.MAKS_THREAD), ("", beban.MAKS_THREAD), ("0", 1)):
+            with unittest.mock.patch.dict(os.environ, {"MOTION_VISUAL_THREAD": minta}):
+                self.assertEqual(beban.thread_dipakai(), harapan, minta)
+
+
+class WaktuAktifPenutup(unittest.TestCase):
+    """waktu_aktif menangkap gerakan pelan (pudar) yang selisih antar-framenya kecil tetapi menumpuk."""
+
+    def pudar(self, d: str, nama: str, total: float, lama_pudar: float) -> Path:
+        """Abu-abu sangat gelap (0x0a) yang memudar dari hitam: selisih per frame ~0,17 (< 0,3) tetapi total ~10."""
+        v = Path(d) / nama
+        ff("-f", "lavfi", "-i", f"color=c=0x0a0a0a:s=320x568:r=30:d={total}", "-vf", f"fade=in:st=0:d={lama_pudar},format=yuv420p",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "10", str(v))
+        return v
+
+    def test_pudar_pelan_terhitung(self):
+        with tempfile.TemporaryDirectory() as d:
+            aktif = outfit.waktu_aktif(self.pudar(d, "pudar.mp4", 3.0, 2.0))
+            self.assertIsNotNone(aktif)
+            self.assertGreater(aktif, 1.5, f"gerakan pelan terlewat: {aktif}")
+            self.assertLessEqual(aktif, 2.6)
+
+    def test_gambar_diam_langsung_selesai(self):
+        with tempfile.TemporaryDirectory() as d:
+            v = Path(d) / "diam.mp4"
+            ff("-f", "lavfi", "-i", "color=c=0x303030:s=320x568:r=30:d=1.5", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(v))
+            self.assertLessEqual(outfit.waktu_aktif(v), 0.1)
+
+    def test_penutup_pudar_dimampatkan_bukan_dipotong(self):
+        """Animasi pelan yang berlangsung lebih lama dari N ketukan: faktor < 1 (dimampatkan), bukan dipotong diam-diam."""
+        with tempfile.TemporaryDirectory() as d:
+            v = self.pudar(d, "pudar2.mp4", 2.4, 2.4)
+            brand = {"penutup": {"aset": "$p", "detik": 2}, "aset": [{"kunci": "$p", "path": str(v), "lisensi_iklan": True}]}
+            r = outfit.rencana_penutup(brand, 0.5)  # 4 ketukan = 2,0 dtk dari file 2,4 dtk
+            self.assertIsNotNone(r)
+            self.assertEqual(r["ketukan"], 4)
+            self.assertLess(r["faktor"], 1.0)
+            self.assertGreaterEqual(r["faktor"], outfit.FAKTOR_MIN)
 
 
 if __name__ == "__main__":

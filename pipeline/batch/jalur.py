@@ -75,3 +75,16 @@ def nama_unik(stems: list[str], maks: int = 40) -> dict[str, str]:
         hasil[s] = nama
         dipakai.add(nama.lower())
     return hasil
+
+
+PEKERJA_MAKS = 2  # aturan PC server: maks 2 pekerja untuk proses berat
+
+
+def buka_video(cv2, path):
+    """cv2.VideoCapture dengan pembaca video dibatasi PEKERJA_MAKS thread (cv2.setNumThreads TIDAK membatasi pembuka video).
+    OpenCV lama yang tak mengenal parameter ini jatuh ke pembuka biasa."""
+    cv2.setNumThreads(PEKERJA_MAKS)
+    try:
+        return cv2.VideoCapture(str(path), cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, PEKERJA_MAKS])
+    except (TypeError, cv2.error):
+        return cv2.VideoCapture(str(path))

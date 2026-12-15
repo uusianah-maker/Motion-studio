@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np  # noqa: E402
 
 import musik as musik_mod  # noqa: E402
+from jalur import buka_video  # noqa: E402
 from outfit import FONT, Ditolak, koma, probe, progres, tempo_sah, tolak, tulis_json  # noqa: E402
 
 SCHEMA = "beatspot-pola-baca/1"
@@ -90,8 +91,7 @@ class Grid:
 
 def baca_selisih(video: Path) -> dict:
     import cv2
-    cv2.setNumThreads(2)
-    cap = cv2.VideoCapture(str(video))
+    cap = buka_video(cv2, video)
     if not cap.isOpened():
         raise Ditolak("video contoh tidak bisa dibuka")
     fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
@@ -313,7 +313,7 @@ def buat_gambar(video: Path, info: dict, adegan: list[dict], titik: list[dict], 
     minta(int(round(tengah * fps)), "sampul")
 
     kecil: dict[tuple, Image.Image] = {}
-    cap = cv2.VideoCapture(str(video))
+    cap = buka_video(cv2, video)
     maks = max(perlu)
     for i in range(maks + 1):
         ok, f = cap.read()

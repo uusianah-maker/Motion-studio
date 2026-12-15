@@ -54,6 +54,14 @@ def model_latar(nama: str | None) -> str:
     return n
 
 
+def thread_dipakai() -> int:
+    """MAKS_THREAD, atau lebih sedikit bila pemanggil minta (MOTION_VISUAL_THREAD; Beat Spot / Ganti Outfit meminta 2). Tidak pernah lebih dari MAKS_THREAD."""
+    try:
+        return max(1, min(MAKS_THREAD, int(os.environ.get("MOTION_VISUAL_THREAD") or MAKS_THREAD)))
+    except ValueError:
+        return MAKS_THREAD
+
+
 def siapkan_env() -> None:
     """Dipanggil PALING AWAL (sebelum import numpy/onnxruntime/cv2/mediapipe)."""
     FOLDER_MODEL.mkdir(parents=True, exist_ok=True)
@@ -61,7 +69,7 @@ def siapkan_env() -> None:
     os.environ["HF_HOME"] = str(FOLDER_MODEL / "hf")
     os.environ.setdefault("MEDIAPIPE_DISABLE_GPU", "1")
     for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS", "ORT_NUM_THREADS"):
-        os.environ[k] = str(MAKS_THREAD)
+        os.environ[k] = str(thread_dipakai())
     prioritas_idle()
 
 

@@ -42,8 +42,10 @@ lalu folder `vm-*` dengan build paling baru. Folder yang dipakai selalu ditulis 
 ## Batas pekerja (PC server)
 
 PC kantor juga server situs live, jadi job berat dibatasi 2 pekerja: ffmpeg di `outfit.py` selalu dikirimi `-filter_threads` dan `-threads`
-(sebelum tiap `-i` dan sebelum berkas keluaran), OpenCV memakai `cv2.setNumThreads(2)`. Jumlahnya bisa diatur lewat variabel lingkungan
-`BATCH_FFMPEG_THREADS` (bawaan 2; isi yang bukan angka dianggap 2, angka di bawah 1 dianggap 1). Jalankan job berat dengan prioritas rendah (Idle).
+(sebelum tiap `-i` dan sebelum berkas keluaran). OpenCV membuka video lewat `jalur.buka_video` (pembaca video dibatasi 2 thread;
+`cv2.setNumThreads(2)` saja tidak membatasi pembuka video), dan deteksi orang dipanggil dengan `MOTION_VISUAL_THREAD=2`.
+FFmpeg bisa diatur lewat variabel lingkungan `BATCH_FFMPEG_THREADS` (bawaan 2, maksimum 2: angka lebih besar dipotong ke 2;
+isi yang bukan angka dianggap 2, angka di bawah 1 dianggap 1). Jalankan job berat dengan prioritas rendah (Idle).
 
 Bila dijalankan dengan `.venv`, kedua tes pertama berhenti dengan pesan jelas (modul Pillow/OpenCV tidak ada), bukan galat membingungkan.
 
