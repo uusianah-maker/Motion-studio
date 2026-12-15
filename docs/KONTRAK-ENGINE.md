@@ -1259,6 +1259,7 @@ Keputusan owner 15 Des yang dikunci di sini:
 - Adegan dengan jalan atau diam > 16 ketukan (batas yang sama dengan `baca_pola` dan aplikasi) **ditolak** (kode keluar 2): "adegan N terlalu panjang (jalan M ketukan, batas 16); pilih pola tersimpan". Tidak ada lagi peringatan `panjang_adegan` yang tetap menulis pola.json.
 - Gambar `sebelum`: titik `ganti_baju` = 4 frame sebelum awal diam (melewati transisi), `ganti_footage` dan potongan semu = 1 frame sebelum; `sesudah` = titik + 0,10 dtk.
 - Hasil yang diharapkan dari video contoh PRD §4 (uji PK-1): 119,93 ± 0,1 BPM, ketukan pertama 0,54 ± 0,02, **6 adegan**.
+- **Belum diukur (menunggu owner, PRD §7 no. 8):** ambang pembaca (gambar beku, bingkai kembar, lonjakan) baru dicoba pada SATU video contoh (potongan semu 11,67 dtk hanya tertangkap lewat `bingkai_ganda`, dan ada 2 peringatan `diam_lembut`); ukuran "sistem dan AI sepakat di ≥ 5 dari 6 titik" baru diuji dengan AI palsu. Catat hasil uji video contoh kedua dan satu uji AI sungguhan di sini sebelum rilis.
 
   | Adegan | ganti (± 0,07 dtk) | akhir (± 0,07 dtk) | jalan / diam (ketukan) |
   |---|---|---|---|
