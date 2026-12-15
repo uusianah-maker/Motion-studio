@@ -192,7 +192,7 @@ async function tentukanItem(ws: Workspace, deps: Mt2Deps, k: Konteks, p: Mt2Adeg
       if (!aktifIds.has(it.variasi_id)) throw new ApiError(404, 'NOT_FOUND', `Variasi ${it.variasi_id} tidak aktif atau tidak ada`);
       if (!kunciScene.has(it.kunci)) throw new ApiError(404, 'NOT_FOUND', `Adegan ${it.kunci} tidak ada di video contoh`);
       const s = sasaranItem(it.variasi_id, it.kunci);
-      if (sedangDibuatDi(deps, k.inti.project_id, s)) throw new ApiError(409, 'CONFLICT', `${s} sedang dibuat. Tunggu selesai atau batalkan dulu.`);
+      if (sedangDibuatDi(deps, k.inti.project_id, s)) throw new ApiError(409, 'CONFLICT', pesanSedangDibuat(it.variasi_id, it.kunci));
       out.set(s, { variasi_id: it.variasi_id, kunci: it.kunci });
     }
   } else {
@@ -233,6 +233,7 @@ function bacaPilihan(body: Record<string, unknown>, bolehToken = false): Mt2Adeg
 }
 
 /** Is a picture task of THIS project still waiting or running for the item? */
+const pesanSedangDibuat = (variasiId: string, kunci: string) => `Gambar adegan ${kunci.slice(1)} untuk V${variasiId.slice(1)} sedang dibuat. Tunggu selesai atau batalkan dulu.`;
 const sedangDibuatDi = (deps: Mt2Deps, pid: string, sasaran: string) => deps.antrean.daftar({ project_id: pid, jenis: 'adegan' }).some((t) => (t.state === 'antre' || t.state === 'jalan') && t.sasaran === sasaran);
 
 const lingkupDari = (items: readonly Mt2ItemAdegan[]) => items.map((i) => sasaranItem(i.variasi_id, i.kunci));
@@ -440,7 +441,7 @@ export const adeganRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         if (!scene) throw new ApiError(404, 'NOT_FOUND', 'Adegan ini tidak ada di video contoh');
         if (!k.aktif.some((x) => x.variasi_id === variasiId)) throw new ApiError(404, 'NOT_FOUND', 'Variasi tidak aktif atau tidak ada');
         const s = sasaranItem(variasiId, kunci);
-        if (sedangDibuatDi(deps, pid, s)) throw new ApiError(409, 'CONFLICT', `${s} sedang dibuat. Tunggu selesai atau batalkan dulu.`);
+        if (sedangDibuatDi(deps, pid, s)) throw new ApiError(409, 'CONFLICT', pesanSedangDibuat(variasiId, kunci));
         const up = await bacaUnggahanGambar(ctx.req, deps.maxUploadBytes);
         await simpanBerkas(file, up.bytes);
         let dari: Pick<Mt2GambarAdegan, 'gambar' | 'keputusan'> | null = null;

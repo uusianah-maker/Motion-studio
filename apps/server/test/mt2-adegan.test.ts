@@ -310,7 +310,7 @@ describe('MT2 gambar adegan: gagal, batal, mulai ulang, syarat', () => {
     expect(rek.dimulai()).toBe(2);
     // While they run (or wait), the same items cannot be ordered again.
     await expect(perkiraan()).rejects.toMatchObject({ status: 422 });
-    await expect(perkiraan({ item: [{ variasi_id: 'v1', kunci: 'a1' }] })).rejects.toMatchObject({ status: 409 });
+    await expect(perkiraan({ item: [{ variasi_id: 'v1', kunci: 'a1' }] })).rejects.toMatchObject({ status: 409, message: 'Gambar adegan 1 untuk V1 sedang dibuat. Tunggu selesai atau batalkan dulu.' });
     expect((await lihat()).langkah.adegan).toBe('berjalan');
 
     const b = await t.panggil<{ proyek: Mt2ProyekView; dibatalkan: number }>('POST', `${base}/batal`, {});

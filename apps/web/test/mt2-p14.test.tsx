@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { LangkahAdegan } from '../src/views/mt2/LangkahAdegan';
 import { LangkahGabung } from '../src/views/mt2/LangkahGabung';
 import { LangkahGerak } from '../src/views/mt2/LangkahGerak';
 import { LangkahProduk } from '../src/views/mt2/LangkahProduk';
@@ -112,5 +113,21 @@ describe('langkah 4: produk yang variasinya sudah punya hasil jadi', () => {
     expect(tag(html, 'Buang x1')).toContain('disabled');
     expect(html).toMatch(/<option value="atasan" disabled=""/);
     expect(html).not.toMatch(/<option value="terusan" disabled=""/);
+  });
+});
+
+describe('langkah 5: Ganti dan alasan buat ulang gagal', () => {
+  const tagGanti = (html: string, n: number) => new RegExp(`<[^>]*aria-label="Ganti gambar adegan ${n} dengan file sendiri"[^>]*>`).exec(html)?.[0] ?? '';
+  const ag = (kunci: string, status: string, alasan: string | null = null) => ({ ...adegan('v1', kunci), gambar: { status, versi: 1, sumber: 'mesin', mesin: null, alasan } });
+  const proyek5 = (adg: unknown[]) => ({ variasi: [variasi('v1', null, null)], adegan: adg });
+  it('tombol Ganti mati selagi gambar antre atau dibuat, hidup saat siap', () => {
+    const html = renderToStaticMarkup(<LangkahAdegan ctx={ctx(proyek5([ag('a1', 'antre'), ag('a2', 'membuat'), ag('a3', 'siap')]))} />);
+    expect(tagGanti(html, 1)).toContain('disabled');
+    expect(tagGanti(html, 2)).toContain('disabled');
+    expect(tagGanti(html, 3)).not.toContain('disabled');
+  });
+  it('gambar lama masih dipakai: alasan buat ulang gagal tampil di kartu', () => {
+    const html = renderToStaticMarkup(<LangkahAdegan ctx={ctx(proyek5([ag('a1', 'siap', 'Buat ulang gagal, gambar lama masih dipakai. Kunci ditolak.')]))} />);
+    expect(html).toContain('gambar lama masih dipakai');
   });
 });

@@ -94,7 +94,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
                       {s.sampai ? ` · ${detik(s.sampai - s.dari)}` : ''}
                     </div>
                     <span className={`mt2Tag ${st.kelas}`}>{st.teks}</span>
-                    {a?.gambar.status === 'gagal' && a.gambar.alasan && <div className="mt2Meta mt2Warn">{a.gambar.alasan}</div>}
+                    {a?.gambar.alasan && (a.gambar.status === 'gagal' || a.gambar.status === 'siap') && <div className="mt2Meta mt2Warn">{a.gambar.alasan}</div>}
                     {a?.gambar.sumber === 'manual' && <span className="mt2Meta"> · diganti manual</span>}
                     {a?.prompt && (
                       <details className="small">
@@ -113,7 +113,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
                         <button className="btn small" title="Buat ulang gambar ini" aria-label={`Buat ulang adegan ${i + 1}`} disabled={busy || !a || a.gambar.status === 'antre' || a.gambar.status === 'membuat'} onClick={() => setUlang({ variasi_id: vid, kunci: s.kunci })}>
                           ↻
                         </button>
-                        <TombolBerkas teks="⬆ Ganti" aria={`Ganti gambar adegan ${i + 1} dengan file sendiri`} disabled={busy || !a} onPilih={(f) => void jalankan(() => mt2.adeganGanti(pid, vid, s.kunci, f)).then((p) => p && ctx.setProyek(p))} />
+                        <TombolBerkas teks="⬆ Ganti" aria={`Ganti gambar adegan ${i + 1} dengan file sendiri`} disabled={busy || !a || a.gambar.status === 'antre' || a.gambar.status === 'membuat'} onPilih={(f) => void jalankan(() => mt2.adeganGanti(pid, vid, s.kunci, f)).then((p) => p && ctx.setProyek(p))} />
                       </div>
                     )}
                   </div>
