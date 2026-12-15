@@ -607,7 +607,7 @@ class OutfitPola(unittest.TestCase):
 
     def test_tolak_footage_terlalu_pendek_dan_adegan_tak_cocok(self):
         j = self.data.job_pola("p_pendek", [(2, 2, "f0"), (4, 2, "f1")])  # f1 = 1,8 dtk, butuh 4 x 0,5 + 0,1 = 2,1
-        with self.assertRaisesRegex(outfit.Ditolak, r"adegan 2 \(f1\.mp4\): footage terlalu pendek, butuh 2\.1 dtk"):
+        with self.assertRaisesRegex(outfit.Ditolak, r"adegan 2 \(f1\): footage terlalu pendek, butuh 2,1 dtk"):
             outfit.jalankan(j, deteksi=deteksi_palsu)
         j = self.data.job_pola("p_adegan_beda", [(2, 2, "f0"), (2, 2, "f2")])
         d = json.loads((j / "job.json").read_text(encoding="utf-8"))
