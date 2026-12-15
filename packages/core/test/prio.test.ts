@@ -27,4 +27,21 @@ describe('lowerPriority', () => {
       child.kill();
     }
   });
+
+  it("tingkat 'idle' (baca video contoh, Ganti Outfit) memakai prioritas paling rendah", () => {
+    const calls: [number, number][] = [];
+    expect(lowerPriority({ pid: 77 }, (pid, pr) => calls.push([pid, pr]), 'idle')).toBe(true);
+    expect(calls).toEqual([[77, os.constants.priority.PRIORITY_LOW]]);
+  });
+
+  it('a real child process can be put to idle priority', async () => {
+    const { spawn } = await import('node:child_process');
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 3000)'], { windowsHide: true });
+    try {
+      expect(lowerPriority(child, undefined, 'idle')).toBe(true);
+      expect(os.getPriority(child.pid!)).toBe(os.constants.priority.PRIORITY_LOW);
+    } finally {
+      child.kill();
+    }
+  });
 });

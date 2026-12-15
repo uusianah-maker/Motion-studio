@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { brandFiles, brandReferences, listBrands } from './brand.js';
 import { katalogFiles, katalogReferences } from './katalog.js';
+import { polaFiles, polaReferences } from './polaSimpan.js';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { audit } from './audit.js';
@@ -172,7 +173,7 @@ export async function releaseOrphanLeases(ws: Workspace, opts: { selfPid?: numbe
 export type Holder =
   | { kind: 'project'; project_id: string; status: 'active' | 'archived'; source: 'timeline' | 'snapshot' | 'undo'; detail: string }
   | { kind: 'lease'; lease_id: string; job: JobKind; status: LeaseStatus }
-  | { kind: 'brand'; brand_id: string; slot: 'font' | 'font_caption' | 'logo' | 'logo_light' | 'outro' | 'aset' | 'katalog' };
+  | { kind: 'brand'; brand_id: string; slot: 'font' | 'font_caption' | 'logo' | 'logo_light' | 'outro' | 'aset' | 'katalog' | 'pola' };
 
 export interface DependencyIndex {
   schema_version: 1;
@@ -204,6 +205,11 @@ async function inputsFingerprint(ws: Workspace, projectIds: string[]): Promise<s
   // §29: foto Katalog Produk dirujuk seperti aset Brand Kit.
   for (const f of await katalogFiles(ws)) {
     h.update(`katalog:${path.basename(f)}\n`);
+    h.update(await fsp.readFile(f));
+  }
+  // Pola tersimpan Beat Spot: sound & sampul dirujuk seperti foto katalog.
+  for (const f of await polaFiles(ws)) {
+    h.update(`pola:${path.basename(f)}\n`);
     h.update(await fsp.readFile(f));
   }
   return h.digest('hex');
@@ -269,6 +275,14 @@ export async function buildIndex(ws: Workspace): Promise<IndexResult> {
     }
   } catch (e) {
     errors.push(`Katalog Produk: ${isStorageError(e) ? e.message : String(e)}`);
+  }
+  try {
+    for (const k of await polaReferences(ws)) {
+      checkRef(k.ref, `Pola tersimpan (${k.detail})`);
+      add(k.ref.version_id, { kind: 'brand', brand_id: k.brand_id, slot: 'pola' });
+    }
+  } catch (e) {
+    errors.push(`Pola tersimpan: ${isStorageError(e) ? e.message : String(e)}`);
   }
   for (const l of leases.leases) {
     for (const r of l.media) {

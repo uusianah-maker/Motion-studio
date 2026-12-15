@@ -1,0 +1,1340 @@
+{
+ "dibuat": "2026-12-15T08:38:09.222Z",
+ "hasil": [
+  {
+   "id": "A0-01 katalog Aysilla tersimpan (3 produk, 29 foto)",
+   "ok": true,
+   "detail": "{\"katalog\":{\"schema\":\"katalog-produk/1\",\"brand_id\":\"b-9f8927cbbebd\",\"revision\":1,\"updated_at\":1797323273487,\"produk\":[{\""
+  },
+  {
+   "id": "A0-02 koneksi teks (AI palsu lokal) terpasang",
+   "ok": true,
+   "detail": "{\"connection\":{\"provider\":\"openai\",\"label\":\"Copilot palsu\",\"model\":\"model-uji\",\"capabilities\":[\"plan"
+  },
+  {
+   "id": "A0-02b jeda koneksi AI 0 (uji)",
+   "ok": true,
+   "detail": "{\"settings\":{\"mode\":\"local\",\"failover\":true,\"max_retries\":2,\"timeout_ms\":60000,\""
+  },
+  {
+   "id": "A0-03 AI gambar (palsu lokal) diatur",
+   "ok": true,
+   "detail": "{\"gambar\":{\"provider\":\"openai\",\"endpoint\":\"http://127.0.0.1:54240\",\"model\":\"gpt-image-1\",\"budget\":{\""
+  },
+  {
+   "id": "A0-04 kunci gambar tersimpan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "A0-05 daftar Pola tersimpan: \"Pola 4-4-4 (lama)\" paling atas",
+   "ok": true,
+   "detail": "{\"daftar\":[{\"id\":\"lama-444\",\"nama\":\"Pola 4-4-4 (lama)\",\"catatan\":\"\",\"bawaan\":true,\"pola\":null,\"adegan\":[],\"ketukan\":0,\"detik\":0,\"sound\":null,\"nama_sound\":null,\""
+  },
+  {
+   "id": "A1-01 mesin selesai (job siap) dan pola sah",
+   "ok": true,
+   "detail": "siap "
+  },
+  {
+   "id": "A1-02 tempo 119,93 ± 0,1 BPM, ketukan pertama 0,54 ± 0,02 dtk",
+   "ok": true,
+   "detail": "119.93 / 0.543"
+  },
+  {
+   "id": "A1-03 enam adegan",
+   "ok": true,
+   "detail": "6"
+  },
+  {
+   "id": "A1-04 ketukan ganti 2/10/18/26/34/42",
+   "ok": true,
+   "detail": "[2,10,18,26,34,42]"
+  },
+  {
+   "id": "A1-05 batas adegan 6/13/21/29/38/45",
+   "ok": true,
+   "detail": "[6,13,21,29,38,45]"
+  },
+  {
+   "id": "A1-06 jalan 2-4-5-5-5-4 dan diam 4-3-3-3-4-3",
+   "ok": true,
+   "detail": "[[2,4],[4,3],[5,3],[5,3],[5,4],[4,3]]"
+  },
+  {
+   "id": "A1-07 titik ganti baju cocok ukur manual (<= 0,07 dtk)",
+   "ok": true,
+   "detail": "maks 0.000"
+  },
+  {
+   "id": "A1-08 titik ganti footage cocok ukur manual (<= 0,07 dtk)",
+   "ok": true,
+   "detail": "maks 0.000"
+  },
+  {
+   "id": "A1-09 potongan semu s1 di ±11,67 dtk (ketukan 22, adegan 4) dan tidak memecah adegan",
+   "ok": true,
+   "detail": "[[\"s1\",11.67,22,4]]"
+  },
+  {
+   "id": "A1-10 gambar kecil (sampul, lembar kontak, sebelum/sesudah) tersimpan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "A1-11 AI pemeriksa: status selesai, biaya tercatat",
+   "ok": true,
+   "detail": "selesai $0.044"
+  },
+  {
+   "id": "A1-12 AI hanya menerima gambar kecil (1-8 gambar), satu kali panggil",
+   "ok": true,
+   "detail": "[{\"jumlah_gambar\":5}]"
+  },
+  {
+   "id": "A1-13 banding: sepakat di 6 titik ganti baju, 1 potongan lain perlu dipilih",
+   "ok": true,
+   "detail": "{\"sepakat\":6,\"perlu_dipilih\":1,\"total_titik_ganti\":6} Sepakat di 6 titik ganti baju · 1 potongan lain perlu dipilih"
+  },
+  {
+   "id": "A1-14 potongan semu berwarna kuning dan bawaannya ikut AI (tetap 6 adegan)",
+   "ok": true,
+   "detail": "kuning/ai/6"
+  },
+  {
+   "id": "A1-15 pola akhir = 6 adegan jalan/diam seperti hasil mesin",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "A1-16 gambar bisa diambil lewat rute (nama dibatasi daftar)",
+   "ok": true,
+   "detail": "{\"bytes\":500920,\"type\":\"image/jpeg\"}"
+  },
+  {
+   "id": "A1-17 nama gambar di luar daftar ditolak",
+   "ok": true,
+   "detail": "404,404,404,404,404"
+  },
+  {
+   "id": "A1-18 kunci API tidak pernah ada di jawaban server",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "A2-01 ganti baju ke-2 ditandai beda waktu (kuning), bawaan ikut sistem",
+   "ok": true,
+   "detail": "{\"s\":\"beda_waktu\",\"w\":\"kuning\",\"b\":\"sistem\",\"ai\":{\"detik\":6.63,\"k\":12,\"alasan\":\"baju berubah, gambar berhenti\"}}"
+  },
+  {
+   "id": "A2-02 ringkasan: ada butir yang perlu dipilih tim",
+   "ok": true,
+   "detail": "{\"sepakat\":5,\"perlu_dipilih\":1,\"total_titik_ganti\":6}"
+  },
+  {
+   "id": "A2-03 tim memilih \"ikut AI\" untuk g2 -> pola akhir berubah",
+   "ok": true,
+   "detail": "200 {\"pola\":{\"job\":{\"schema\":\"engine-status/1\",\"job_id\":\"AYS-20261215-002\",\"project_id\":\"p-baca\",\"mode\":"
+  },
+  {
+   "id": "A2-04 tim memilih kembali \"ikut sistem\" -> pola akhir kembali",
+   "ok": true,
+   "detail": "{\"pola\":{\"job\":{\"schema\":\"engine-status/1\",\"job_id\":\"AYS-20261215-002\",\"project_id\":\"p-baca\",\"mode\":"
+  },
+  {
+   "id": "A2-05 pilihan dengan revisi basi ditolak (409), tidak menimpa",
+   "ok": true,
+   "detail": "409 Pilihan sudah diubah orang lain; muat ulang dulu"
+  },
+  {
+   "id": "A2-06 geser titik +1 ketukan sah; angka bebas dari browser ditolak",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "A2-07 periksa ulang 2 kali jalan, ke-3 ditolak (hemat biaya)",
+   "ok": true,
+   "detail": "200/200/409 panggilan=2"
+  },
+  {
+   "id": "A2-08 sesudah AI sepakat lagi, g2 hijau",
+   "ok": true,
+   "detail": "hijau"
+  },
+  {
+   "id": "A2-09 biaya AI terakumulasi di job (3 pemeriksaan)",
+   "ok": true,
+   "detail": "0.132"
+  },
+  {
+   "id": "A3-01 \"tanpa AI\": status mati, tidak ada panggilan AI, semua butir abu",
+   "ok": true,
+   "detail": "mati 0"
+  },
+  {
+   "id": "A3-02 tanpa AI pola tetap sah dan lengkap (6 adegan)",
+   "ok": true,
+   "detail": "AI tidak memeriksa; memakai hasil sistem"
+  },
+  {
+   "id": "A3-03 AI galat: status gagal dengan pesan, pola sistem tetap sah",
+   "ok": true,
+   "detail": "gagal / AI tidak memeriksa: Semua koneksi AI gagal, tidak ada perubahan yang dibuat. Copilot palsu: HTTP 500"
+  },
+  {
+   "id": "A3-04 jawaban AI bukan JSON: gagal, tidak menghentikan alur",
+   "ok": true,
+   "detail": "gagal / AI tidak memeriksa: jawaban AI tidak bisa dipakai (Jawaban model bukan JSON)"
+  },
+  {
+   "id": "A3-05 koneksi AI bisa dinonaktifkan (uji)",
+   "ok": true,
+   "detail": "{\"connection\":{\"provider\":\"openai\",\"label\":\"Copilot palsu\",\"model\":\"model-uji\",\""
+  },
+  {
+   "id": "A3-06 AI nonaktif: tidak ada panggilan, tampilan abu dengan alasan, pola sah",
+   "ok": true,
+   "detail": "mati / AI tidak memeriksa: Tidak ada koneksi AI yang siap: Copilot palsu (openai): nonaktif"
+  },
+  {
+   "id": "A3-07 \"periksa dengan AI\" saat AI mati: ditolak jelas (503)",
+   "ok": true,
+   "detail": "503 Tidak ada koneksi AI yang siap: Copilot palsu (openai): nonaktif"
+  },
+  {
+   "id": "A3-08 koneksi AI diaktifkan lagi",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "A4-01 model_sendiri: false -> ditolak dengan alasan",
+   "ok": true,
+   "detail": "422 AI ganti pakaian hanya untuk footage model/kreator sendiri: centang \"model sendiri\""
+  },
+  {
+   "id": "A4-02 tanpa isian model_sendiri -> ditolak",
+   "ok": true,
+   "detail": "422 AI ganti pakaian hanya untuk footage model/kreator sendiri: centang \"model sendiri\""
+  },
+  {
+   "id": "A4-03 tidak ada job mesin baru dan tidak ada panggilan gambar AI",
+   "ok": true,
+   "detail": "job 6 -> 6; gambar 0"
+  },
+  {
+   "id": "A5-01 footage kurang satu (5 dari 6 adegan) -> ditolak",
+   "ok": true,
+   "detail": "422 Adegan tidak sama dengan pola yang dipilih: muat ulang halaman"
+  },
+  {
+   "id": "A5-02 adegan memakai footage yang tidak diunggah -> ditolak",
+   "ok": true,
+   "detail": "422 Adegan 1: footage IMG_0799 tidak ada di sumber"
+  },
+  {
+   "id": "A5-03 id footage asing -> ditolak",
+   "ok": true,
+   "detail": "422 Adegan 1: footage tidak_ada tidak ada di sumber"
+  },
+  {
+   "id": "A5-04 footage terlalu pendek: job diterima lalu ditolak mesin (belum ada gambar AI)",
+   "ok": true,
+   "detail": "200 {\"job\":{\"schema\":\"engine-status/1\",\"job_id\":\"AYS-20261215-007\",\"project_id\":\"p-baca\",\"mode\":\"outfit\""
+  },
+  {
+   "id": "A5-05 alasan jelas: \"footage terlalu pendek (Y dtk), butuh … dtk\"",
+   "ok": true,
+   "detail": "ditolak / adegan 3 (IMG_0799): footage terlalu pendek (1,8 dtk), butuh 2,6 dtk"
+  },
+  {
+   "id": "A5-06 tidak ada gambar AI yang dibuat (tidak ada biaya)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "A6-01 Ganti Outfit dari pola: siapkan selesai, gambar ditahan sampai \"Buat gambar\"",
+   "ok": true,
+   "detail": "menunggu_gambar gambar sebelum Buat gambar=0"
+  },
+  {
+   "id": "A6-02 6 adegan, footage ulang di adegan 5-6, jalan sesuai pola (2-4-5-5-5-4)",
+   "ok": true,
+   "detail": "[[\"a1\",\"IMG_0799\",2,4],[\"a2\",\"IMG_0795\",4,3],[\"a3\",\"konten-ai-1\",5,3],[\"a4\",\"DJI_0023\",5,3],[\"a5\",\"konten-ai-1\",5,4],[\"a6\",\"DJI_0023\",4,1]]"
+  },
+  {
+   "id": "A6-03 produk adegan 2 terkunci = pilihan tim (Kemeja Biru + Lucy Pants Black)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "A6-04 usulan otomatis tidak memakai atasan yang sama di adegan berurutan",
+   "ok": true,
+   "detail": "kemeja/krem > kemeja/biru > kemeja/coklat > kemeja/pink > kemeja/krem > kemeja/coklat"
+  },
+  {
+   "id": "A6-05 logo pindah: kiri, tengah, kanan, kiri, tengah, kanan",
+   "ok": true,
+   "detail": "[\"kiri\",\"tengah\",\"kanan\",\"kiri\",\"tengah\",\"kanan\"]"
+  },
+  {
+   "id": "A6-06 penutup = video penutup brand 2 ketukan, tidak melebihi video",
+   "ok": true,
+   "detail": "{\"jenis\":\"brand\",\"ketukan\":2,\"detik\":1.37,\"peringatan\":[\"diam adegan terakhir dipangkas 2 ketukan supaya penutup muat di dalam sound\"]}"
+  },
+  {
+   "id": "A6-07 gambar AI dibuat: satu per adegan yang ganti baju (6)",
+   "ok": true,
+   "detail": "siap dibuat=6"
+  },
+  {
+   "id": "A6-08 perintah gambar adegan 2 menyebut produk terkunci (Kemeja Biru, Lucy Pants Black)",
+   "ok": true,
+   "detail": "EDIT image 1 (a real photo). Keep EVERYTHING else identical: same people, faces, hijabs or hair, bags, shoes, hands, pose, background, lighting, camera angle, framing and size. The blurred strips on t"
+  },
+  {
+   "id": "A6-09 tiap gambar dikirim bersama foto produk katalog (>= 2 gambar masuk)",
+   "ok": true,
+   "detail": "3,3,3,3,3,3"
+  },
+  {
+   "id": "A6-10 tiap panggilan gambar = 1 foto model + foto produk adegan itu; biaya = 6 gambar",
+   "ok": true,
+   "detail": "dikirim=3,3,3,3,3,3 harap=3,3,3,3,3,3 biaya={\"jumlah_gambar\":6,\"harga_per_gambar\":0.1,\"total\":0.6,\"mata_uang\":\"IDR\",\"batas\":null,\"terpakai\":0.6}"
+  },
+  {
+   "id": "A6-11 draf (rencana) dibuat dan diterapkan ke timeline",
+   "ok": true,
+   "detail": "200 200 {\"project\":{\"schema_version\":1,\"project_id\":\"p-baca\",\"name\":\"Uji baca video contoh\",\"status\":\"active"
+  },
+  {
+   "id": "A6-12 nama draf berbunyi \"Beat Spot\" (tidak pernah \"Beat Spot Spot\")",
+   "ok": true,
+   "detail": "Draf Beat Spot AYS-20261215-009"
+  },
+  {
+   "id": "A6-13 setiap potongan video jatuh di ketukan: selisih terbesar <= 1 frame (33,3 ms)",
+   "ok": true,
+   "detail": "maks 13 ms dari 19 titik"
+  },
+  {
+   "id": "A6-14 6 titik ganti baju tepat di ketukan video contoh (2, 10, 18, 26, 34, 42)",
+   "ok": true,
+   "detail": "[[2,0],[10,-3],[18,-5],[26,-8],[34,-10],[42,-13]]"
+  },
+  {
+   "id": "A6-15 musik mulai dari ketukan pertama video contoh",
+   "ok": true,
+   "detail": "543 vs 543"
+  },
+  {
+   "id": "A6-16 logo pindah tepat di batas adegan (<= 1 frame) dan posisinya benar",
+   "ok": true,
+   "detail": "{\"mulai\":[0,3000,6500,10500,14500,19000],\"batas_adegan\":[3000,6500,10500,14500,19000,21500],\"posisi\":[\"kiri\",\"tengah\",\"kanan\",\"kiri\",\"tengah\",\"kanan\"]}"
+  },
+  {
+   "id": "A6-17 video selesai di dalam panjang sound (22,5 dtk <= 23,43 dtk)",
+   "ok": true,
+   "detail": "22500 ms <= 23430 ms"
+  },
+  {
+   "id": "A6-18 pratinjau kasar resolusi kecil tersimpan di folder uji",
+   "ok": true,
+   "detail": "C:\\VIBE-hotfix\\uji-beatspot-pola\\pratinjau.mp4 6048745 byte"
+  },
+  {
+   "id": "A6-19 pratinjau: tiap batas klip punya lonjakan gambar yang jelas di frame yang sama (± 1 frame)",
+   "ok": true,
+   "detail": "30:0/8.6(latar 0.9) 90:0/46.1(latar 1) 150:0/10.5(latar 0.9) 195:0/59.2(latar 2.3) 270:0/25.8(latar 4) 315:0/74.2(latar 0.8) 390:0/13(latar 1.4) 435:0/63(latar 3.8) 510:0/22.7(latar 3.8) 570:0/73.5(latar 1) 630:0/11.2(latar 1.5) 645:0/164.7(latar 0.3)"
+  },
+  {
+   "id": "A6-20 pratinjau: tidak ada potongan keras di luar batas klip (tidak ada potongan nyasar)",
+   "ok": true,
+   "detail": "nyasar frame "
+  },
+  {
+   "id": "A7-01 simpan pola dari hasil baca (nama, sound ikut tersimpan)",
+   "ok": true,
+   "detail": "200 {\"id\":\"p-video-contoh-aysilla\",\"peringatan\":[],\"daftar\":[{\"id\":\"lama-444\",\"nama\":\"Pola 4-4-4 (lama)\",\"catatan\":\"\",\"bawaa"
+  },
+  {
+   "id": "A7-02 daftar: \"Pola 4-4-4 (lama)\" paling atas, lalu pola tersimpan",
+   "ok": true,
+   "detail": "[\"Pola 4-4-4 (lama)\",\"Video contoh Aysilla\"]"
+  },
+  {
+   "id": "A7-03 nama kembar ditolak",
+   "ok": true,
+   "detail": "422 Nama pola \"Video contoh Aysilla\" sudah dipakai di brand ini"
+  },
+  {
+   "id": "A7-04 ganti nama",
+   "ok": true,
+   "detail": "200 {\"id\":\"p-video-contoh-aysilla\",\"peringatan\":[],\"daftar\":[{\"id\":\"lama-444\",\"nama\""
+  },
+  {
+   "id": "A7-05 \"Pola 4-4-4 (lama)\" tidak bisa diubah atau dihapus",
+   "ok": true,
+   "detail": "422/422"
+  },
+  {
+   "id": "A7-06 Ganti Outfit memakai pola tersimpan (tanpa video contoh baru)",
+   "ok": true,
+   "detail": "200 {\"job\":{\"schema\":\"engine-status/1\",\"job_id\":\"AYS-20261215-010\",\"project_id\":\"p-simpan\",\"mode\":\"outfit\",\"state\":\"menunggu"
+  },
+  {
+   "id": "A7-07 siap: 6 adegan dengan pola yang sama, asal \"tersimpan\", gambar belum dibuat",
+   "ok": true,
+   "detail": "menunggu_gambar tersimpan"
+  },
+  {
+   "id": "A7-08 hapus pola tersimpan",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "id": "A8-01 pola lama diterima (tanpa pola_dari)",
+   "ok": true,
+   "detail": "200 {\"job\":{\"schema\":\"engine-status/1\",\"job_id\":\"AYS-20261215-011\",\"project_id\":\"p-lama\",\"mode\":\"outfit\",\"state\":\"menunggu\","
+  },
+  {
+   "id": "A8-02 selesai: 3 footage = 3 adegan, bukan mode pola, gambar langsung dibuat",
+   "ok": true,
+   "detail": "siap items=3 gambar=3"
+  },
+  {
+   "id": "A8-03 setiap footage jalan 4 ketukan (pola 4-4-4 jalur lama)",
+   "ok": true,
+   "detail": "4,4,4"
+  },
+  {
+   "id": "A8-04 batas lama maks 5 footage tetap berlaku di jalur lama (8 footage ditolak)",
+   "ok": true,
+   "detail": "422 Ganti Outfit butuh 1–5 footage + 1 sound template"
+  },
+  {
+   "id": "A8-05 draf jalur lama dibuat dan diterapkan",
+   "ok": true,
+   "detail": "200/200"
+  },
+  {
+   "id": "A8-06 nama draf tetap \"Beat Spot\" tanpa pengulangan",
+   "ok": true,
+   "detail": "Draf Beat Spot Ganti Outfit AYS-20261215-012"
+  },
+  {
+   "id": "UI1 dua tab: ganti baju ikut video contoh + potong di ketukan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 nama fitur \"Beat Spot\" tanpa pengulangan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 \"Cek juga dengan AI\" aktif sejak awal",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L1 enam baris adegan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L1 butir kuning potongan semu",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L1 teks: sistem dan AI sepakat di 6 titik, 1 potongan lain dipilih tim",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 1-video-contoh semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 1-video-contoh seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 1-video-contoh terlihat utuh: Waktu ganti baju",
+   "ok": true,
+   "detail": "y=1346..1362/1501"
+  },
+  {
+   "id": "1 1-video-contoh terlihat utuh: Sepakat di 6 titik ganti baju",
+   "ok": true,
+   "detail": "y=506..522/1501"
+  },
+  {
+   "id": "UI1 L1 pilih \"ikut sistem\" -> 7 adegan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L1 pilih kembali \"ikut AI\" -> 6 adegan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L1 geser ±1 ketukan dan kembali",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L1 simpan sebagai pola tersimpan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L2 enam kotak adegan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L2 footage kurang (5 dari 6 kotak): tombol lanjut mati",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 2a-footage-kurang semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 2a-footage-kurang seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 2a-footage-kurang terlihat utuh: Adegan 6",
+   "ok": true,
+   "detail": "y=634..651/1234"
+  },
+  {
+   "id": "1 2a-footage-kurang terlihat utuh: Belum diisi",
+   "ok": true,
+   "detail": "y=816..832/1234"
+  },
+  {
+   "id": "UI1 L2 urutan polos: tepat 2 kotak merah (adegan 3 dan 4), peringatan tampil, tombol lanjut mati",
+   "ok": true,
+   "detail": "[3,4]"
+  },
+  {
+   "id": "UI1 L2 adegan 4 (IMG_0795 2,48 dtk, jalan 5 ketukan) tertulis butuh 2,6 dtk, bukan cukup",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 2b-urutan-polos semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 2b-urutan-polos seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 2b-urutan-polos terlihat utuh: Adegan 1",
+   "ok": true,
+   "detail": "y=346..363/1169"
+  },
+  {
+   "id": "UI1 L2 kotak pinjaman: adegan 5 meminjam footage 1,8 dtk -> tepat 1 kotak merah (adegan 5), lanjut mati",
+   "ok": true,
+   "detail": "[5]"
+  },
+  {
+   "id": "1 2b2-pinjaman-pendek semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 2b2-pinjaman-pendek seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 2b2-pinjaman-pendek terlihat utuh: Adegan 5",
+   "ok": true,
+   "detail": "y=346..363/1169"
+  },
+  {
+   "id": "1 2b2-pinjaman-pendek terlihat utuh: Terlalu pendek",
+   "ok": true,
+   "detail": "y=528..560/1169"
+  },
+  {
+   "id": "UI1 L2 semua kotak bisa dikosongkan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L2 tanpa centang \"model sendiri\": tombol lanjut mati (ditolak)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L2 6 kotak terisi + model sendiri dicentang: tombol lanjut hidup",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 2c-footage-lengkap semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 2c-footage-lengkap seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 2c-footage-lengkap terlihat utuh: Adegan 1",
+   "ok": true,
+   "detail": "y=346..363/1118"
+  },
+  {
+   "id": "1 2c-footage-lengkap terlihat utuh: Adegan 6",
+   "ok": true,
+   "detail": "y=634..651/1118"
+  },
+  {
+   "id": "1 2c-footage-lengkap terlihat utuh: model / kreator sendiri",
+   "ok": true,
+   "detail": "y=951..967/1118"
+  },
+  {
+   "id": "UI1 L3 kartu produk per adegan (6)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L3 gembok adegan 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L3 sesudah \"Usulkan ulang\" produk adegan 2 (terkunci) tetap Kemeja Krem + Lucy Pants Ivory",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI1 L3 teks penutup: video penutup 1,37 dtk dipakai 2 ketukan",
+   "ok": true,
+   "detail": "Penutup: video penutup brand\nDari Brand Kit Aysilla Factory · video penutup 1,37 dtk · mulai tepat di ketukan sesudah adegan 6 · dipakai 2 ketukan (1,0 dtk)"
+  },
+  {
+   "id": "UI1 L3 logo kiri ↔ kanan: posisi per adegan tampil bergantian",
+   "ok": true,
+   "detail": "1kiri,2kanan,3kiri,4kanan,5kiri,6kanan"
+  },
+  {
+   "id": "1 3-produk semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 3-produk seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 3-produk terlihat utuh: Adegan 1",
+   "ok": true,
+   "detail": "y=411..428/1617"
+  },
+  {
+   "id": "1 3-produk terlihat utuh: Adegan 2",
+   "ok": true,
+   "detail": "y=411..428/1617"
+  },
+  {
+   "id": "1 3-produk terlihat utuh: Terkunci, tidak diganti usulan otomatis",
+   "ok": true,
+   "detail": "y=665..697/1617"
+  },
+  {
+   "id": "1 3-produk terlihat utuh: Penutup:",
+   "ok": true,
+   "detail": "y=1126..1143/1617"
+  },
+  {
+   "id": "1 3-produk terlihat utuh: Pengaturan lain",
+   "ok": true,
+   "detail": "y=1428..1445/1617"
+  },
+  {
+   "id": "UI1 L4 enam kartu sebelum/sesudah",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 4-cek-hasil semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 4-cek-hasil seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 4-cek-hasil terlihat utuh: Adegan 1",
+   "ok": true,
+   "detail": "y=641..658/1589"
+  },
+  {
+   "id": "1 4-cek-hasil terlihat utuh: Adegan 6",
+   "ok": true,
+   "detail": "y=377..396/1589"
+  },
+  {
+   "id": "UI1 L5 durasi draf tidak melebihi video contoh (23,43 dtk)",
+   "ok": true,
+   "detail": "Durasi = \"22,5 dtk\""
+  },
+  {
+   "id": "1 5-setujui semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 5-setujui seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 5-setujui terlihat utuh: Setujui & buka di Edit",
+   "ok": true,
+   "detail": "y=469..506/900"
+  },
+  {
+   "id": "UI1 L5 setujui: draf masuk ke Edit",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 5b-sudah-disetujui semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1 5b-sudah-disetujui seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "1 5b-sudah-disetujui terlihat utuh: Draf sudah masuk ke Edit",
+   "ok": true,
+   "detail": "y=446..535/900"
+  },
+  {
+   "id": "UI1 UI1 proyek \"Beat Spot …\" dibuat oleh halaman",
+   "ok": true,
+   "detail": "{\"pid\":\"p-148ca4319069\",\"nama\":\"Beat Spot Aysilla Factory 2026-12-15\",\"polaJid\":\"AYS-20261215-013\",\"rakitJid\":\"AYS-20261215-016\"}"
+  },
+  {
+   "id": "UI1 UI1 draf dari halaman: semua potongan di ketukan (selisih <= 1 frame)",
+   "ok": true,
+   "detail": "maks 13 ms / 19 titik"
+  },
+  {
+   "id": "UI1 UI1 logo kiri ↔ kanan: posisi per adegan bergantian",
+   "ok": true,
+   "detail": "[\"kiri\",\"kanan\",\"kiri\",\"kanan\",\"kiri\",\"kanan\"]"
+  },
+  {
+   "id": "UI1 UI1 adegan 2 memakai produk yang dikunci tim (Kemeja Krem, Lucy Pants Ivory)",
+   "ok": true,
+   "detail": "{\"atasan\":{\"id\":\"kemeja/krem\",\"produk\":\"kemeja\",\"nama_produk\":\"Kemeja\",\"jenis\":\"atasan\",\"warna\":\"Krem\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_779830985a3dd161/v_d6b736c0c13c9ba8.png\"},\"bawahan\":{\"id\":\"lucy-pants/ivory\",\"produk\":\"lucy-pants\",\"nama_produk\":\"Lucy Pants\",\"jenis\":\"bawahan\",\"warna\":\"Ivory\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_9cb7183f0124265d/v_02fdc8884311cc0f.png\"},\"dipilih\":\"tim\"}"
+  },
+  {
+   "id": "UI1 UI1 perintah gambar adegan 2 menyebut produk terkunci",
+   "ok": true,
+   "detail": "EDIT image 1 (a real photo). Keep EVERYTHING else identical: same people, faces, hijabs or hair, bags, shoes, hands, pose, background, lighting, camera angle, f"
+  },
+  {
+   "id": "UI1 UI1 gambar AI dibuat sebanyak 6 (satu per adegan ganti baju)",
+   "ok": true,
+   "detail": "6"
+  },
+  {
+   "id": "UI1 UI1 Edit: timeline berisi 13 klip video dan 6 klip logo",
+   "ok": true,
+   "detail": "13 / 6"
+  },
+  {
+   "id": "UI1 UI1 tidak ada galat konsol / permintaan gagal tak terduga",
+   "ok": true,
+   "detail": " "
+  },
+  {
+   "id": "UI2 tanpa AI: enam adegan tetap terbaca",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI2 tanpa AI: tidak ada panggilan ke AI",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "id": "2 2-tanpa-ai semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "2 2-tanpa-ai seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "2 2-tanpa-ai terlihat utuh: AI tidak memeriksa",
+   "ok": true,
+   "detail": "y=488..506/1415"
+  },
+  {
+   "id": "UI2 tanpa AI: tombol lanjut hidup, alur jalan ke langkah 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI2 langkah 2 terbuka (enam kotak adegan)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI2 tanpa galat konsol",
+   "ok": true,
+   "detail": " "
+  },
+  {
+   "id": "UI3 pola lama: sound dipakai, 2 footage",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "3 1-pola-lama semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "3 1-pola-lama seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "3 1-pola-lama terlihat utuh: Pola 4-4-4 (lama):",
+   "ok": true,
+   "detail": "y=438..454/972"
+  },
+  {
+   "id": "UI3 pola lama: dua kotak footage",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "3 2-produk-lama semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "3 2-produk-lama seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "3 2-produk-lama terlihat utuh: Pola lama 4-4-4",
+   "ok": true,
+   "detail": "y=302..319/900"
+  },
+  {
+   "id": "UI3 pola lama: dua kartu sebelum/sesudah, dua gambar AI",
+   "ok": true,
+   "detail": "2 kartu, 2 gambar"
+  },
+  {
+   "id": "3 3-cek-hasil-lama semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "3 3-cek-hasil-lama seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "3 3-cek-hasil-lama terlihat utuh: Siap dicek",
+   "ok": true,
+   "detail": "y=379..401/1785"
+  },
+  {
+   "id": "UI3 pola lama: draf masuk ke timeline",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UI3 tanpa galat konsol",
+   "ok": true,
+   "detail": " "
+  },
+  {
+   "id": "TIM-E01 Editor: tombol \"Baca video contoh\" tersedia (tidak read-only)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "editor 1-editor-baca semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "editor 1-editor-baca seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "editor 1-editor-baca terlihat utuh: Sepakat di 6 titik ganti baju",
+   "ok": true,
+   "detail": "y=506..522/1501"
+  },
+  {
+   "id": "TIM-E02 Editor membaca video contoh + AI memeriksa: 6 adegan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "TIM-E03 Editor: tidak ada permintaan yang ditolak server di halaman",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "TIM-E04 Editor boleh membaca video contoh (job mesin) lewat API",
+   "ok": true,
+   "detail": "siap"
+  },
+  {
+   "id": "TIM-E05 Editor: Ganti Outfit -> buat gambar -> draf diterapkan (alur utuh)",
+   "ok": true,
+   "detail": "menunggu_gambar/siap/200 {\"project\":{\"schema_version\":1,\"project_id\":\"p-tim\",\"name\":\"Uji tim\",\"status\":\"a"
+  },
+  {
+   "id": "TIM-E06 draf Editor: potongan di ketukan (<= 1 frame)",
+   "ok": true,
+   "detail": "maks 13 ms"
+  },
+  {
+   "id": "TIM-E07 Editor boleh menyimpan pola tersimpan",
+   "ok": true,
+   "detail": "200 {\"id\":\"p-pola-dari-editor\",\"peringatan\":[],\"daftar\":[{\"id\":\"lama-444\",\"nama\":\"Po"
+  },
+  {
+   "id": "TIM-E08 Editor tidak boleh mengubah kunci AI, melihat setelan AI gambar, atau halaman Tim (403)",
+   "ok": true,
+   "detail": "403/403/403/403"
+  },
+  {
+   "id": "TIM-E09 Editor tidak melihat daftar koneksi/kunci AI",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "TIM-E10 kunci API tidak pernah ada di jawaban untuk Editor",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "TIM-R01 Reviewer boleh MELIHAT: hasil baca, katalog, pola tersimpan, hasil Ganti Outfit (200)",
+   "ok": true,
+   "detail": "200/200/200/200"
+  },
+  {
+   "id": "TIM-R07 Reviewer tidak melihat batas bulanan dan pemakaian AI gambar milik owner (hanya harga dan total)",
+   "ok": true,
+   "detail": "{\"jumlah_gambar\":6,\"harga_per_gambar\":0.1,\"total\":0.6,\"mata_uang\":\"IDR\"}"
+  },
+  {
+   "id": "TIM-R02 Reviewer boleh melihat gambar kecil hasil baca",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "id": "TIM-R03 Reviewer TIDAK boleh menulis: baca video, pilih, periksa AI, Ganti Outfit, buat gambar, ulang, simpan/hapus pola, ubah katalog, kunci AI (semua 403)",
+   "ok": true,
+   "detail": "403/403/403/403/403/403/403/403/403/403"
+  },
+  {
+   "id": "TIM-R04 tidak ada job mesin baru dari Reviewer dan tidak ada panggilan AI baru",
+   "ok": true,
+   "detail": "job 3 -> 3"
+  },
+  {
+   "id": "TIM-R05 Reviewer: halaman menampilkan \"Peran Reviewer: bisa melihat\" dan tombol baca mati",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "reviewer 1-reviewer semua foto termuat",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "reviewer 1-reviewer seluruh isi ada di gambar",
+   "ok": true,
+   "detail": "sisa gulir 0px"
+  },
+  {
+   "id": "reviewer 1-reviewer terlihat utuh: Peran Reviewer: bisa melihat. Membaca video c",
+   "ok": true,
+   "detail": "y=151..194/900"
+  },
+  {
+   "id": "TIM-R08 Reviewer: halaman Katalog tidak punya tombol tambah produk",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "TIM-R06 Reviewer tanpa galat konsol tak terduga",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "TIM-E11 Editor tanpa galat konsol tak terduga",
+   "ok": true,
+   "detail": " "
+  },
+  {
+   "id": "Z-01 kunci API tidak ada di job.json, status, log, audit, atau proyek",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "Z-02 AI palsu: hanya jalur /v1/images/edits dan /v1/chat/completions (/v1/models boleh) yang dipakai, tanpa 404",
+   "ok": true,
+   "detail": "gambar=23 teks=11 asing=[]"
+  }
+ ],
+ "ketepatan": {
+  "baca_video_contoh": {
+   "maks_selisih_ganti_baju_dtk": 0,
+   "maks_selisih_ganti_footage_dtk": 0
+  },
+  "timeline": {
+   "maks_selisih_ms": 13,
+   "batas_ms": 33.33,
+   "jumlah_titik": 19
+  },
+  "pratinjau": {
+   "frame_per_detik": 30,
+   "batas": 12,
+   "maks_geser_frame": 0,
+   "potongan_nyasar": 0,
+   "lonjakan_keras": 7
+  },
+  "ui_timeline": {
+   "maks_selisih_ms": 13,
+   "batas_ms": 33.33,
+   "jumlah_titik": 19
+  },
+  "editor": {
+   "maks_selisih_ms": 13,
+   "jumlah_titik": 19
+  }
+ },
+ "catatan": [],
+ "pola_a1": {
+  "job": "AYS-20261215-001",
+  "bpm": 119.93,
+  "ketukan_pertama": 0.543,
+  "adegan": [
+   {
+    "no": 1,
+    "ganti": 1.47,
+    "ketukan_ganti": 2,
+    "ketukan_akhir": 6,
+    "jalan": 2,
+    "diam": 4
+   },
+   {
+    "no": 2,
+    "ganti": 5.43,
+    "ketukan_ganti": 10,
+    "ketukan_akhir": 13,
+    "jalan": 4,
+    "diam": 3
+   },
+   {
+    "no": 3,
+    "ganti": 9.47,
+    "ketukan_ganti": 18,
+    "ketukan_akhir": 21,
+    "jalan": 5,
+    "diam": 3
+   },
+   {
+    "no": 4,
+    "ganti": 13.4,
+    "ketukan_ganti": 26,
+    "ketukan_akhir": 29,
+    "jalan": 5,
+    "diam": 3
+   },
+   {
+    "no": 5,
+    "ganti": 17.43,
+    "ketukan_ganti": 34,
+    "ketukan_akhir": 38,
+    "jalan": 5,
+    "diam": 4
+   },
+   {
+    "no": 6,
+    "ganti": 21.5,
+    "ketukan_ganti": 42,
+    "ketukan_akhir": 45,
+    "jalan": 4,
+    "diam": 3
+   }
+  ]
+ },
+ "draf_a6": {
+  "frame_ms": 33.33,
+  "klip_video": 13,
+  "klip_logo": 6,
+  "mulai_musik_ms": 543,
+  "ketukan_pertama_ms": 543,
+  "maks_selisih_ms": 13,
+  "jumlah_titik": 19,
+  "ganti_baju": [
+   {
+    "adegan": 1,
+    "ketukan": 2,
+    "harap_ms": 1000,
+    "start_ms": 1000,
+    "selisih_ms": 0
+   },
+   {
+    "adegan": 2,
+    "ketukan": 10,
+    "harap_ms": 5003,
+    "start_ms": 5000,
+    "selisih_ms": -3
+   },
+   {
+    "adegan": 3,
+    "ketukan": 18,
+    "harap_ms": 9005,
+    "start_ms": 9000,
+    "selisih_ms": -5
+   },
+   {
+    "adegan": 4,
+    "ketukan": 26,
+    "harap_ms": 13008,
+    "start_ms": 13000,
+    "selisih_ms": -8
+   },
+   {
+    "adegan": 5,
+    "ketukan": 34,
+    "harap_ms": 17010,
+    "start_ms": 17000,
+    "selisih_ms": -10
+   },
+   {
+    "adegan": 6,
+    "ketukan": 42,
+    "harap_ms": 21013,
+    "start_ms": 21000,
+    "selisih_ms": -13
+   }
+  ],
+  "logo": {
+   "mulai": [
+    0,
+    3000,
+    6500,
+    10500,
+    14500,
+    19000
+   ],
+   "batas_adegan": [
+    3000,
+    6500,
+    10500,
+    14500,
+    19000,
+    21500
+   ],
+   "posisi": [
+    "kiri",
+    "tengah",
+    "kanan",
+    "kiri",
+    "tengah",
+    "kanan"
+   ]
+  },
+  "akhir_ms": 22500,
+  "durasi_sound_ms": 23430,
+  "peringatan": [
+   {
+    "level": "warn",
+    "jenis": "footage_ulang",
+    "teks": "adegan 6 (DJI_0023): gerakan jalan sama dengan adegan sebelumnya dari footage ini; pilih footage lain bila ingin beda"
+   },
+   {
+    "level": "info",
+    "jenis": "diam_dipangkas",
+    "teks": "diam adegan terakhir dipangkas 2 ketukan supaya penutup muat di dalam sound"
+   },
+   {
+    "level": "warn",
+    "jenis": "gambar_ai",
+    "detik": 13,
+    "teks": "adegan 4: gambar perlu dicek (warna celana belum sesuai)"
+   }
+  ],
+  "penutup": {
+   "jenis": "brand",
+   "aset": "$penutup",
+   "ketukan": 2,
+   "detik_file": 1.37,
+   "faktor": 1,
+   "ekor_diam": 0,
+   "dipangkas_ketukan": 2,
+   "file": "outfit/penutup.mp4"
+  }
+ },
+ "draf_a6_titik": [
+  {
+   "jenis": "jalan",
+   "adegan": "a1",
+   "ketukan": 0,
+   "harap_ms": 0,
+   "start_ms": 0,
+   "selisih_ms": 0
+  },
+  {
+   "jenis": "diam",
+   "adegan": "a1",
+   "ketukan": 2,
+   "harap_ms": 1000,
+   "start_ms": 1000,
+   "selisih_ms": 0
+  },
+  {
+   "jenis": "jalan",
+   "adegan": "a2",
+   "ketukan": 6,
+   "harap_ms": 3002,
+   "start_ms": 3000,
+   "selisih_ms": -2
+  },
+  {
+   "jenis": "diam",
+   "adegan": "a2",
+   "ketukan": 10,
+   "harap_ms": 5003,
+   "start_ms": 5000,
+   "selisih_ms": -3
+  },
+  {
+   "jenis": "jalan",
+   "adegan": "a3",
+   "ketukan": 13,
+   "harap_ms": 6504,
+   "start_ms": 6500,
+   "selisih_ms": -4
+  },
+  {
+   "jenis": "diam",
+   "adegan": "a3",
+   "ketukan": 18,
+   "harap_ms": 9005,
+   "start_ms": 9000,
+   "selisih_ms": -5
+  },
+  {
+   "jenis": "jalan",
+   "adegan": "a4",
+   "ketukan": 21,
+   "harap_ms": 10506,
+   "start_ms": 10500,
+   "selisih_ms": -6
+  },
+  {
+   "jenis": "diam",
+   "adegan": "a4",
+   "ketukan": 26,
+   "harap_ms": 13008,
+   "start_ms": 13000,
+   "selisih_ms": -8
+  },
+  {
+   "jenis": "jalan",
+   "adegan": "a5",
+   "ketukan": 29,
+   "harap_ms": 14509,
+   "start_ms": 14500,
+   "selisih_ms": -9
+  },
+  {
+   "jenis": "diam",
+   "adegan": "a5",
+   "ketukan": 34,
+   "harap_ms": 17010,
+   "start_ms": 17000,
+   "selisih_ms": -10
+  },
+  {
+   "jenis": "jalan",
+   "adegan": "a6",
+   "ketukan": 38,
+   "harap_ms": 19011,
+   "start_ms": 19000,
+   "selisih_ms": -11
+  },
+  {
+   "jenis": "diam",
+   "adegan": "a6",
+   "ketukan": 42,
+   "harap_ms": 21013,
+   "start_ms": 21000,
+   "selisih_ms": -13
+  },
+  {
+   "jenis": "penutup",
+   "adegan": null,
+   "ketukan": 43,
+   "harap_ms": 21513,
+   "start_ms": 21500,
+   "selisih_ms": -13
+  }
+ ],
+ "ui1": {
+  "pid": "p-148ca4319069",
+  "nama": "Beat Spot Aysilla Factory 2026-12-15",
+  "polaJid": "AYS-20261215-013",
+  "rakitJid": "AYS-20261215-016"
+ },
+ "tim": {
+  "polaJid": "AYS-20261215-021",
+  "pid": "p-tim",
+  "polaTersimpan": "p-pola-dari-editor",
+  "outfitJid": "AYS-20261215-022"
+ },
+ "durasi_menit": 10.35,
+ "ai_palsu": {
+  "panggilan_gambar": 23,
+  "panggilan_teks": 11
+ }
+}

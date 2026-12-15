@@ -54,10 +54,18 @@ export interface CallTarget {
   api_key: string | null;
 }
 
+/** A picture sent with the question (PK-2: contact sheets of a sample video). Base64, never a path. */
+export interface JsonImage {
+  mime: 'image/jpeg' | 'image/png';
+  base64: string;
+}
+
 export interface JsonRequest {
   system: string;
   user: string;
   max_output_tokens: number;
+  /** Pictures before the text; absent / empty = the plain text request every older caller sends. */
+  images?: JsonImage[];
 }
 
 export interface TranscribeRequest {
@@ -170,7 +178,7 @@ export async function completeJson(t: CallTarget, req: JsonRequest, signal: Abor
   if (t.provider === 'anthropic') {
     const r = await send(
       join(t.base_url, '/v1/messages'),
-      { method: 'POST', headers: h, body: JSON.stringify({ model: t.model, max_tokens: req.max_output_tokens, system: req.system, messages: [{ role: 'user', content: req.user }] }) },
+      { method: 'POST', headers: h, body: JSON.stringify({ model: t.model, max_tokens: req.max_output_tokens, system: req.system, messages: [{ role: 'user', content: req.images?.length ? [...req.images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.base64 } })), { type: 'text', text: req.user }] : req.user }] }) },
       signal,
       fetchImpl,
     );
@@ -189,7 +197,7 @@ export async function completeJson(t: CallTarget, req: JsonRequest, signal: Abor
         headers: h,
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: req.system }] },
-          contents: [{ role: 'user', parts: [{ text: req.user }] }],
+          contents: [{ role: 'user', parts: [...(req.images ?? []).map((i) => ({ inline_data: { mime_type: i.mime, data: i.base64 } })), { text: req.user }] }],
           generationConfig: { responseMimeType: 'application/json', maxOutputTokens: req.max_output_tokens },
         }),
       },
@@ -212,7 +220,7 @@ export async function completeJson(t: CallTarget, req: JsonRequest, signal: Abor
       stream: false,
       messages: [
         { role: 'system', content: req.system },
-        { role: 'user', content: req.user },
+        { role: 'user', content: req.images?.length ? [...req.images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.base64}` } })), { type: 'text', text: req.user }] : req.user },
       ],
       // Resellers (apimart …) route Claude/Gemini through this format: some refuse the OpenAI-only
       // fields, so a 400 is retried once with the plain, widely supported ones (nothing was billed).

@@ -2,6 +2,11 @@ import type { TextStyle } from '../../../packages/core/dist/storage/textStyle.js
 import type { Adjust, ClipExtras, Denoise, Depan, FitMode, LookId, Transition } from '../../../packages/core/dist/storage/clipLook.js';
 import type { Keyframe } from '../../../packages/core/dist/storage/keyframes.js';
 import type { Overlay } from '../../../packages/core/dist/storage/overlay.js';
+import type { PolaView } from '../../../packages/core/dist/storage/polaApp.js';
+import type { ButirBanding } from '../../../packages/core/dist/storage/polaBanding.js';
+import type { Pola, PolaUbah } from '../../../packages/core/dist/storage/pola.js';
+import type { PolaDaftarItem } from '../../../packages/core/dist/storage/polaSimpan.js';
+export type { ButirBanding, Pola, PolaDaftarItem, PolaUbah, PolaView };
 import { createMt2Api } from './mt2Api';
 /**
  * Typed client for the server API (apps/server). Local mode: URL token (memory/sessionStorage only).
@@ -442,7 +447,8 @@ export interface Katalog {
 }
 /** §29 Beat Spot Ganti Outfit settings (tahap siapkan is set by the server). */
 export interface OutfitSettingsInput {
-  sound: string;
+  /** Wajib di jalur lama (4-4-4); di mode pola sound = video contoh, diisi server. */
+  sound?: string;
   model_sendiri: true;
   teks_atas?: string | null;
   judul_akhir?: string | null;
@@ -450,7 +456,17 @@ export interface OutfitSettingsInput {
   look?: Record<string, { atasan?: string | null; bawahan?: string | null }>;
   target?: Record<string, 'utama' | 'semua'>;
   seed?: number;
+  /** §33.4 mode pola: pola diambil SERVER (job pola yang sah atau Pola tersimpan); browser tidak pernah mengirim angka pola. */
+  pola_dari?: { job_id: string } | { tersimpan: string };
+  /** id adegan (a1, a2, …) → id footage sumber; look / target / kunci memakai id adegan. */
+  adegan?: { id: string; footage: string }[];
+  kunci?: string[];
+  logo_pola?: LogoPola;
+  penutup?: 'brand' | 'katalog' | 'tanpa';
+  /** `false` = gambar AI baru dibuat sesudah "Buat gambar" (langkah 3). */
+  mulai_gambar?: boolean;
 }
+export type LogoPola = 'kiri_tengah_kanan' | 'kiri_kanan' | 'tetap_kanan' | 'mati';
 export interface OutfitLook {
   id: string;
   produk: string;
@@ -466,6 +482,20 @@ export interface OutfitItem {
   look: { atasan: OutfitLook | null; bawahan: OutfitLook | null; dipilih: 'tim' | 'otomatis' };
   gambar: { status: 'menunggu' | 'membuat' | 'siap' | 'gagal'; ulang: number; ulang_sisa: number; alasan: string | null; dipakai_ulang: boolean };
   qc: { lulus: boolean; cek: { cek: string; lulus: boolean; ket: string }[] } | null;
+  adegan: string | null;
+  sumber_footage: string;
+  diam_ketukan: number | null;
+  perlu_gambar: boolean;
+  terkunci: boolean;
+  logo_posisi: 'kiri' | 'tengah' | 'kanan' | null;
+}
+export interface OutfitPerkiraanBiaya {
+  jumlah_gambar: number;
+  harga_per_gambar: number | null;
+  total: number | null;
+  mata_uang: 'IDR' | 'USD';
+  batas: number | null;
+  terpakai: number;
 }
 export interface OutfitView {
   job_id: string;
@@ -476,8 +506,14 @@ export interface OutfitView {
   teks_atas: string | null;
   peringatan: string[];
   items: OutfitItem[];
-  tahap: 'menyiapkan' | 'membuat_gambar' | 'merakit' | 'siap' | 'ditolak' | 'gagal' | 'berhenti';
+  tahap: 'menyiapkan' | 'menunggu_gambar' | 'membuat_gambar' | 'merakit' | 'siap' | 'ditolak' | 'gagal' | 'berhenti';
   pengaturan: (OutfitSettingsInput & { look: Record<string, { atasan?: string | null; bawahan?: string | null }>; target: Record<string, 'utama' | 'semua'> }) | null;
+  pola: { asal: string | null; adegan: number; bpm: number | null } | null;
+  penutup: { jenis: 'brand' | 'katalog' | 'tanpa'; ketukan: number; detik: number | null; peringatan: string[] } | null;
+  logo: { pola: LogoPola; posisi: ('kiri' | 'tengah' | 'kanan' | null)[] } | null;
+  mulai_gambar: boolean;
+  perkiraan_gambar: number;
+  perkiraan_biaya?: OutfitPerkiraanBiaya;
 }
 export interface ImageAiUsage {
   bulan: string;
@@ -796,7 +832,7 @@ export interface TtsView {
 export interface EngineJob {
   job_id: string;
   project_id: string;
-  mode: 'generate' | 'batch' | 'ulang' | 'pisah' | 'transfer' | 'beatspot' | 'outfit' | 'tts' | 'visual' | 'suara_profil';
+  mode: 'generate' | 'batch' | 'ulang' | 'pisah' | 'transfer' | 'beatspot' | 'outfit' | 'pola' | 'tts' | 'visual' | 'suara_profil';
   state: EngineState;
   tahap: string;
   persen: number;
@@ -1252,12 +1288,42 @@ export function createApi(token: string | null, base = '') {
     katalog: (brandId: string) => call<{ katalog: Katalog }>('GET', `/api/katalog/${encodeURIComponent(brandId)}`).then((r) => r.katalog),
     saveKatalog: (brandId: string, produk: KatalogProduk[], expected_revision: number) =>
       call<{ katalog: Katalog }>('POST', `/api/katalog/${encodeURIComponent(brandId)}`, { json: { produk, expected_revision } }).then((r) => r.katalog),
+    // Beat Spot "ganti baju ikut video contoh" (KONTRAK-ENGINE §33; PK-2/PK-3): baca video contoh, banding dengan AI, Pola tersimpan.
+    polaStart: (id: string, sources: { kunci: string; ref: { media_id: string; version_id: string } }[], opts: { ai?: boolean } = {}) =>
+      call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/pola`, { json: { sources, ...(opts.ai === false ? { ai: false } : {}) } }).then((r) => r.job),
+    polaView: (id: string, jobId: string) => call<{ pola: PolaView }>('GET', `/api/projects/${encodeURIComponent(id)}/pola/${encodeURIComponent(jobId)}`).then((r) => r.pola),
+    polaPilih: (id: string, jobId: string, body: { pilihan?: Record<string, 'sistem' | 'ai'>; geser?: Record<string, -1 | 0 | 1>; hapus?: string[]; tambah?: number; expected_revisi: number }) =>
+      call<{ pola: PolaView }>('POST', `/api/projects/${encodeURIComponent(id)}/pola/${encodeURIComponent(jobId)}/pilih`, { json: body }).then((r) => r.pola),
+    polaPeriksaAi: (id: string, jobId: string) => call<{ pola: PolaView }>('POST', `/api/projects/${encodeURIComponent(id)}/pola/${encodeURIComponent(jobId)}/periksa-ai`, { json: {} }).then((r) => r.pola),
+    /** Gambar kecil hasil baca (titik_g1_sebelum, lembar_01, sampul …) sebagai Blob. */
+    polaGambar: async (id: string, jobId: string, nama: string): Promise<Blob> => {
+      let res: Response;
+      try {
+        res = await fetch(`${base}/api/projects/${encodeURIComponent(id)}/pola/${encodeURIComponent(jobId)}/gambar/${encodeURIComponent(nama)}`, { headers: authHeaders() });
+      } catch {
+        throw new ApiError(0, 'NETWORK', 'Server tidak bisa dihubungi. Pastikan server masih jalan.');
+      }
+      if (!res.ok) throw new ApiError(res.status, 'NOT_FOUND', 'Gambar tidak bisa dimuat');
+      return res.blob();
+    },
+    polaDaftar: (brandId: string) => call<{ daftar: PolaDaftarItem[]; revision: number }>('GET', `/api/beatspot-pola/${encodeURIComponent(brandId)}`),
+    polaSimpan: (brandId: string, body: { dari_job: { project_id: string; job_id: string }; nama: string; catatan?: string; pakai_pilihan?: boolean; expected_revision: number }) =>
+      call<{ id: string; peringatan: string[]; daftar: PolaDaftarItem[]; revision: number }>('POST', `/api/beatspot-pola/${encodeURIComponent(brandId)}`, { json: body }),
+    polaUbahTersimpan: (brandId: string, id: string, body: { nama?: string; catatan?: string; ubah?: PolaUbah; expected_revision: number }) =>
+      call<{ id: string; peringatan: string[]; daftar: PolaDaftarItem[]; revision: number }>('POST', `/api/beatspot-pola/${encodeURIComponent(brandId)}/${encodeURIComponent(id)}`, { json: body }),
+    polaHapus: (brandId: string, id: string, expected_revision: number) =>
+      call<{ daftar: PolaDaftarItem[]; revision: number }>('DELETE', `/api/beatspot-pola/${encodeURIComponent(brandId)}/${encodeURIComponent(id)}?expected_revision=${expected_revision}`),
     outfitStart: (id: string, sources: { kunci: string; ref: { media_id: string; version_id: string } }[], outfit: OutfitSettingsInput) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit`, { json: { sources, outfit } }).then((r) => r.job),
     outfit: (id: string, jobId: string) => call<{ outfit: OutfitView; ulang_maks: number }>('GET', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}`),
     outfitUlang: (id: string, jobId: string, footage: string) => call<{ outfit: OutfitView }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ulang`, { json: { footage } }).then((r) => r.outfit),
-    outfitUbah: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; target?: OutfitSettingsInput['target']; teks_atas?: string | null; judul_akhir?: string | null; sub_akhir?: string | null }) =>
+    outfitUbah: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; target?: OutfitSettingsInput['target']; teks_atas?: string | null; judul_akhir?: string | null; sub_akhir?: string | null; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa' }) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ubah`, { json: change }).then((r) => r.job),
+    /** §33.4 langkah 3: mulai membuat gambar AI (isi sama = job ini jalan; beda = job siapkan baru). */
+    outfitBuatGambar: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa'; teks_atas?: string | null } = {}) =>
+      call<{ job: EngineJob; baru: boolean }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/buat-gambar`, { json: change }),
+    /** Alamat klip jalan satu adegan (pratinjau kasar). */
+    outfitKlipUrl: (id: string, jobId: string, adegan: string) => `${base}/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/klip/${encodeURIComponent(adegan)}`,
     outfitBerhenti: (id: string, jobId: string) => call<{ outfit: OutfitView }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/berhenti`, { json: {} }).then((r) => r.outfit),
     /** A Ganti Outfit picture as a Blob (frame | hasil | diam | end). */
     outfitImage: async (id: string, jobId: string, footage: string, jenis: 'frame' | 'hasil' | 'diam' | 'end'): Promise<Blob> => {
@@ -1318,7 +1384,7 @@ export function createApi(token: string | null, base = '') {
     decideReview: (id: string, expected_revision: number, status: 'lulus' | 'revisi', note?: string) =>
       call<{ state: ReviewInfo['state']; variant_approved?: boolean }>('POST', `/api/projects/${encodeURIComponent(id)}/review`, { json: { expected_revision, status, ...(note ? { note } : {}) } }),
     // U6 engine runner
-    engineInfo: () => call<{ installed: boolean; running: number; waiting: number }>('GET', '/api/engine'),
+    engineInfo: () => call<{ installed: boolean; running: number; waiting: number; demo?: boolean }>('GET', '/api/engine'),
     /** R34 Suara dari Teks: the engine's voices, a tts job, its voice over, a VO's known text. */
     engineSuara: () => call<{ tersedia: boolean; suara: TtsVoice[]; model?: TtsModelInfo[]; gaya?: TtsGayaInfo[] }>('GET', '/api/engine/suara'),
     engineTts: (id: string, tts: TtsRequest) => call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs`, { json: { mode: 'tts', tts } }).then((r) => r.job),

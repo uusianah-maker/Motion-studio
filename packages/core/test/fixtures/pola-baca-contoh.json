@@ -1,0 +1,334 @@
+{
+ "schema": "beatspot-pola-baca/1",
+ "versi_deteksi": 1,
+ "job_id": "AYS-20261215-001",
+ "video": {
+  "durasi": 23.43,
+  "fps": 30,
+  "lebar": 720,
+  "tinggi": 1280
+ },
+ "tempo": {
+  "bpm": 119.93,
+  "detik_per_ketukan": 0.5003,
+  "ketukan_pertama": 0.54,
+  "ketukan": [
+   0.54,
+   1.04,
+   1.541,
+   2.041,
+   2.541,
+   3.042,
+   3.542,
+   4.042,
+   4.542,
+   5.043,
+   5.543,
+   6.043,
+   6.544,
+   7.044,
+   7.544,
+   8.044,
+   8.545,
+   9.045,
+   9.545,
+   10.046,
+   10.546,
+   11.046,
+   11.547,
+   12.047,
+   12.547,
+   13.048,
+   13.548,
+   14.048,
+   14.548,
+   15.049,
+   15.549,
+   16.049,
+   16.55,
+   17.05,
+   17.55,
+   18.051,
+   18.551,
+   19.051,
+   19.551,
+   20.052,
+   20.552,
+   21.052,
+   21.553,
+   22.053,
+   22.553,
+   23.053
+  ]
+ },
+ "ketukan_mulai": 0,
+ "ketukan_akhir": 45,
+ "adegan": [
+  {
+   "no": 1,
+   "mulai": 0,
+   "ganti": 1.47,
+   "akhir": 3.7,
+   "ketukan_mulai": 0,
+   "ketukan_ganti": 2,
+   "ketukan_akhir": 6,
+   "jalan_ketukan": 2,
+   "diam_ketukan": 4,
+   "dibulatkan": false,
+   "potongan_dalam": []
+  },
+  {
+   "no": 2,
+   "mulai": 3.7,
+   "ganti": 5.43,
+   "akhir": 7.2,
+   "ketukan_mulai": 6,
+   "ketukan_ganti": 10,
+   "ketukan_akhir": 13,
+   "jalan_ketukan": 4,
+   "diam_ketukan": 3,
+   "dibulatkan": false,
+   "potongan_dalam": []
+  },
+  {
+   "no": 3,
+   "mulai": 7.2,
+   "ganti": 9.47,
+   "akhir": 10.9,
+   "ketukan_mulai": 13,
+   "ketukan_ganti": 18,
+   "ketukan_akhir": 21,
+   "jalan_ketukan": 5,
+   "diam_ketukan": 3,
+   "dibulatkan": false,
+   "potongan_dalam": []
+  },
+  {
+   "no": 4,
+   "mulai": 10.9,
+   "ganti": 13.4,
+   "akhir": 15.07,
+   "ketukan_mulai": 21,
+   "ketukan_ganti": 26,
+   "ketukan_akhir": 29,
+   "jalan_ketukan": 5,
+   "diam_ketukan": 3,
+   "dibulatkan": false,
+   "potongan_dalam": []
+  },
+  {
+   "no": 5,
+   "mulai": 15.07,
+   "ganti": 17.43,
+   "akhir": 19.73,
+   "ketukan_mulai": 29,
+   "ketukan_ganti": 34,
+   "ketukan_akhir": 38,
+   "jalan_ketukan": 5,
+   "diam_ketukan": 4,
+   "dibulatkan": false,
+   "potongan_dalam": []
+  },
+  {
+   "no": 6,
+   "mulai": 19.73,
+   "ganti": 21.5,
+   "akhir": 23.43,
+   "ketukan_mulai": 38,
+   "ketukan_ganti": 42,
+   "ketukan_akhir": 45,
+   "jalan_ketukan": 4,
+   "diam_ketukan": 3,
+   "dibulatkan": false,
+   "potongan_dalam": []
+  }
+ ],
+ "titik": [
+  {
+   "id": "g1",
+   "jenis": "ganti_baju",
+   "detik": 1.47,
+   "ketukan": 2,
+   "adegan": 1,
+   "beda": 30,
+   "gambar": {
+    "sebelum": "pola/titik_g1_sebelum.jpg",
+    "sesudah": "pola/titik_g1_sesudah.jpg"
+   }
+  },
+  {
+   "id": "g2",
+   "jenis": "ganti_baju",
+   "detik": 5.43,
+   "ketukan": 10,
+   "adegan": 2,
+   "beda": 30,
+   "gambar": {
+    "sebelum": "pola/titik_g2_sebelum.jpg",
+    "sesudah": "pola/titik_g2_sesudah.jpg"
+   }
+  },
+  {
+   "id": "g3",
+   "jenis": "ganti_baju",
+   "detik": 9.47,
+   "ketukan": 18,
+   "adegan": 3,
+   "beda": 30,
+   "gambar": {
+    "sebelum": "pola/titik_g3_sebelum.jpg",
+    "sesudah": "pola/titik_g3_sesudah.jpg"
+   }
+  },
+  {
+   "id": "g4",
+   "jenis": "ganti_baju",
+   "detik": 13.4,
+   "ketukan": 26,
+   "adegan": 4,
+   "beda": 30,
+   "gambar": {
+    "sebelum": "pola/titik_g4_sebelum.jpg",
+    "sesudah": "pola/titik_g4_sesudah.jpg"
+   }
+  },
+  {
+   "id": "g5",
+   "jenis": "ganti_baju",
+   "detik": 17.43,
+   "ketukan": 34,
+   "adegan": 5,
+   "beda": 30,
+   "gambar": {
+    "sebelum": "pola/titik_g5_sebelum.jpg",
+    "sesudah": "pola/titik_g5_sesudah.jpg"
+   }
+  },
+  {
+   "id": "g6",
+   "jenis": "ganti_baju",
+   "detik": 21.5,
+   "ketukan": 42,
+   "adegan": 6,
+   "beda": 30,
+   "gambar": {
+    "sebelum": "pola/titik_g6_sebelum.jpg",
+    "sesudah": "pola/titik_g6_sesudah.jpg"
+   }
+  },
+  {
+   "id": "f1",
+   "jenis": "ganti_footage",
+   "detik": 3.7,
+   "ketukan": 6,
+   "adegan": 1,
+   "beda": 50,
+   "gambar": {
+    "sebelum": "pola/titik_f1_sebelum.jpg",
+    "sesudah": "pola/titik_f1_sesudah.jpg"
+   }
+  },
+  {
+   "id": "f2",
+   "jenis": "ganti_footage",
+   "detik": 7.2,
+   "ketukan": 13,
+   "adegan": 2,
+   "beda": 50,
+   "gambar": {
+    "sebelum": "pola/titik_f2_sebelum.jpg",
+    "sesudah": "pola/titik_f2_sesudah.jpg"
+   }
+  },
+  {
+   "id": "f3",
+   "jenis": "ganti_footage",
+   "detik": 10.9,
+   "ketukan": 21,
+   "adegan": 3,
+   "beda": 50,
+   "gambar": {
+    "sebelum": "pola/titik_f3_sebelum.jpg",
+    "sesudah": "pola/titik_f3_sesudah.jpg"
+   }
+  },
+  {
+   "id": "f4",
+   "jenis": "ganti_footage",
+   "detik": 15.07,
+   "ketukan": 29,
+   "adegan": 4,
+   "beda": 50,
+   "gambar": {
+    "sebelum": "pola/titik_f4_sebelum.jpg",
+    "sesudah": "pola/titik_f4_sesudah.jpg"
+   }
+  },
+  {
+   "id": "f5",
+   "jenis": "ganti_footage",
+   "detik": 19.73,
+   "ketukan": 38,
+   "adegan": 5,
+   "beda": 50,
+   "gambar": {
+    "sebelum": "pola/titik_f5_sebelum.jpg",
+    "sesudah": "pola/titik_f5_sesudah.jpg"
+   }
+  }
+ ],
+ "potongan_semu": [
+  {
+   "id": "s1",
+   "detik": 11.67,
+   "ketukan": 22,
+   "adegan": 4,
+   "deteksi": "bingkai_ganda",
+   "gambar": {
+    "sebelum": "pola/titik_s1_sebelum.jpg",
+    "sesudah": "pola/titik_s1_sesudah.jpg"
+   }
+  }
+ ],
+ "diam": [
+  {
+   "dari": 1.47,
+   "sampai": 3.7
+  }
+ ],
+ "lembar": [
+  {
+   "file": "pola/lembar_01.jpg",
+   "dari": 0,
+   "sampai": 6,
+   "hz": 4,
+   "kolom": 6,
+   "baris": 4
+  },
+  {
+   "file": "pola/lembar_02.jpg",
+   "dari": 6,
+   "sampai": 12,
+   "hz": 4,
+   "kolom": 6,
+   "baris": 4
+  },
+  {
+   "file": "pola/lembar_03.jpg",
+   "dari": 12,
+   "sampai": 18,
+   "hz": 4,
+   "kolom": 6,
+   "baris": 4
+  },
+  {
+   "file": "pola/lembar_04.jpg",
+   "dari": 18,
+   "sampai": 23.43,
+   "hz": 4,
+   "kolom": 6,
+   "baris": 4
+  }
+ ],
+ "peringatan": []
+}

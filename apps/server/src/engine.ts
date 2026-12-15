@@ -10,6 +10,7 @@ import {
   editTransfer,
   isBatchName,
   isJobId,
+  labelDrafMesin,
   listEngineBatches,
   listProjectIds,
   listEngineJobs,
@@ -327,6 +328,10 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
         needEngine();
         if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin');
         const body = await readJsonBody(req);
+        // Ganti Outfit dan Beat Spot ikut video contoh punya rute sendiri (kunci AI, perkiraan biaya, penahan gambar, pola dari server):
+        // lewat rute umum angka pola dari browser dan gambar AI berbayar bisa lolos, jadi ditolak di sini.
+        const modeMinta = (body as { mode?: unknown } | null)?.mode;
+        if (modeMinta === 'outfit' || modeMinta === 'pola') throw new ApiError(400, 'BAD_REQUEST', 'Pakai halaman Ganti Outfit atau Beat Spot untuk pekerjaan ini');
         const input = validateEngineJob({ ...(body as object), project_id: params.project_id });
         // The team's shot exclusions live here (app side); the engine gets them in job.json.
         if (input.batch) {
@@ -439,7 +444,7 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
         const out = await opts.copilot.propose({
           project_id: params.project_id!,
           source: 'engine',
-          prompt: `Draf ${s.mode === 'batch' ? 'Batch Remix' : s.mode === 'beatspot' ? 'Beat Spot' : s.mode === 'outfit' ? 'Beat Spot Ganti Outfit' : 'Generate Otomatis'} ${job}${variant ? ` ${variant}` : ''}`,
+          prompt: `Draf ${await labelDrafMesin(ws, params.project_id!, job, s.mode)} ${job}${variant ? ` ${variant}` : ''}`,
           ops: p.ops,
           rationale: `${hook}${dur}. Disusun mesin; render ditahan sampai disetujui.`,
           warnings,

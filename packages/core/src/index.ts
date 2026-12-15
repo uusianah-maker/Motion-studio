@@ -83,9 +83,15 @@ export {
   validateOutfitSettings,
   outfitSiapkanDir,
   OUTFIT_MAKS_FOOTAGE,
+  OUTFIT_MAKS_FOOTAGE_POLA,
+  LOGO_POLA,
+  PENUTUP_POLA,
+  type LogoPola,
+  type PenutupPola,
   engineJobDir,
   AUDIO_PILIHAN,
   type AudioPilihan,
+  scrubPaths,
 } from './storage/engine.js';
 export {
   type EngineBatchInfo,
@@ -183,7 +189,11 @@ export {
 export { type Workspace, type WorkspaceOptions, createProject, initWorkspace, listProjectIds, openWorkspace, readProject } from './storage/workspace.js';
 export { MAX_TRANSFER_SCENES, type TransferScene, type TransferView, editTransfer, readTransferImage, readTransferView } from './storage/transfer.js';
 export { KATALOG_JENIS, KATALOG_LIMITS, type Katalog, type KatalogJenis, type KatalogProduk, type KatalogWarna, katalogId, readKatalog, saveKatalog, validateKatalogInput } from './storage/katalog.js';
-export { type GambarStatus, type OutfitAppState, type OutfitItem, type OutfitView, ULANG_MAKS, isOutfitSiapkan, outfitChangeInput, outfitFingerprint, outfitRakitInput, outfitRequest, readOutfitImage, readOutfitState, readOutfitView, readSiapkanDoc, updateOutfitState } from './storage/outfit.js';
+export { type AdeganTampil, POLA_ASAL, POLA_LAMA_444, POLA_LIMITS, type Pola, type PolaAdegan, type PolaAsal, type PolaSemu, type PolaUbah, type Tanda, adaUbah, polaDariBaca, polaDetik, polaKetukan, polaKeTanda, polaTampil, terapkanUbah, validatePola, validateUbah } from './storage/pola.js';
+export { POLA_SIMPAN_LIMITS, type PolaDaftarItem, type PolaSimpanFile, type PolaTersimpan, type SimpanInput, bacaPolaTersimpan, cekSimpanPola, daftarPola, hapusPolaTersimpan, jadikanMediaBersama, readPolaSimpan, simpanPola, ubahPolaTersimpan } from './storage/polaSimpan.js';
+export { type PolaDariJob, polaDariJob, samaBrand, sampulDariJob } from './storage/polaJob.js';
+export { type PolaDari, type PolaUntukOutfit, polaUntukOutfit, validatePolaDari } from './storage/outfitPola.js';
+export { type GambarStatus, type OutfitAppState, type OutfitItem, type OutfitView, ULANG_MAKS, isOutfitSiapkan, labelDrafMesin, outfitChangeInput, type OutfitChange, outfitSama, outfitFingerprint, outfitRakitInput, outfitRequest, readOutfitImage, readOutfitState, readOutfitView, readSiapkanDoc, updateOutfitState } from './storage/outfit.js';
 export { type BeatspotCandidate, type BeatspotCut, type BeatspotView, readBeatspotView, rerunBeatspot } from './storage/beatspot.js';
 export { type BackupLocation, listBackupLocations, registerBackupLocation, verifyBackupLocation } from './storage/backup.js';
 export { PRESET_JENIS, examplePresets } from './storage/brand.js';
@@ -195,3 +205,30 @@ export { DEPAN_FPS, DEPAN_MAX_MS, type DepanSource, depanSource } from './storag
 export { STABIL_LEVELS, STABIL_MAX_S, type StabilLevel, makeStabil, stabilArgs, stabilPath, stabilReady } from './storage/stabil.js';
 export { CHROMA_DEFAULT, CHROMA_LIMITS, CHROMA_PRESETS, type Chroma, chromaAlpha, chromaFilter, validateChroma } from './storage/chroma.js';
 export { readMediaBytes } from './storage/mediaBytes.js';
+export {
+  type AiPola,
+  type AiTemuan,
+  type BacaAdegan,
+  type BacaSemu,
+  type BacaTitik,
+  type ButirBanding,
+  type JenisButir,
+  POLA_BANDING,
+  POLA_GAMBAR_RE,
+  type Pihak,
+  type PolaAkhir,
+  type PolaBaca,
+  type PolaGabungan,
+  type StatusButir,
+  type TandaK,
+  bandingkanPola,
+  bersihkanTeks,
+  ketukanTerdekat,
+  polaAkhir,
+  tandaDariGabungan,
+  tandaKeAdegan,
+  validateAiPola,
+  validatePolaBaca,
+} from './storage/polaBanding.js';
+export { POLA_AI_ULANG_MAKS, POLA_AI_STATUS, type PolaApp, type PolaAppAi, type PolaAiStatus, type PolaPilih, type PolaView, type PolaAdeganView, hitungPola, pilihPola, polaGambarFile, readPolaApp, readPolaBaca, readPolaView, ubahDariApp, updatePolaApp } from './storage/polaApp.js';
+export { POLA_KUNCI_SUMBER, POLA_LEMBAR_HZ, validatePolaJob } from './storage/polaMesin.js';

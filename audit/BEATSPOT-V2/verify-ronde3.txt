@@ -1,0 +1,542 @@
+
+> motion-studio-copilot@0.1.0 verify
+> npm run build && npm run typecheck && npm run lint && npm test && npm run smoke
+
+
+> motion-studio-copilot@0.1.0 build
+> tsc -b apps/server && vite build apps/web --logLevel warn
+
+[33m
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+
+> motion-studio-copilot@0.1.0 typecheck
+> tsc -p packages/core/tsconfig.test.json && tsc -p apps/server/tsconfig.test.json && tsc -p apps/web/tsconfig.json
+
+
+> motion-studio-copilot@0.1.0 lint
+> eslint .
+
+
+> motion-studio-copilot@0.1.0 test
+> tsc -b apps/server && vitest run --root packages/core && vitest run --root apps/server && vitest run --root apps/web
+
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/VIBE-hotfix/vm-beatspot-pola/packages/core[39m
+
+ [32m✓[39m test/pk2-pola-banding.test.ts [2m([22m[2m17 tests[22m[2m)[22m[90m 40[2mms[22m[39m
+ [32m✓[39m test/st01-workspace.test.ts [2m([22m[2m35 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[33m 1545[2mms[22m[39m
+ [32m✓[39m test/w06-timeline.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 2600[2mms[22m[39m
+   [33m[2m✓[22m[39m W06 service: edits commit server-side[2m > [22medit/undo/redo bump the revision, mark media referenced, reject stale revisions and AI [33m903[2mms[22m[39m
+   [33m[2m✓[22m[39m W06 service: edits commit server-side[2m > [22ma clip removed from the timeline is still held by its undo step: never eligible for Auto Trash [33m518[2mms[22m[39m
+   [33m[2m✓[22m[39m PC-10 (A): damaged media in undo history never locks the project[2m > [22mediting continues; undoing back to the damaged step is refused with a clear error [33m1149[2mms[22m[39m
+ [32m✓[39m test/u3b-word-captions.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 2780[2mms[22m[39m
+   [33m[2m✓[22m[39m U3b per-word captions (libass)[2m > [22mreal render: the keyword appears (red) only once it is spoken; ASS text is as big as drawtext text [33m2752[2mms[22m[39m
+ [32m✓[39m test/r26-overlay.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 4186[2mms[22m[39m
+   [33m[2m✓[22m[39m R26 render nyata FFmpeg (kecil)[2m > [22ma red PNG in the top right for the whole video, a green one in the centre for 1–2 s only [33m4131[2mms[22m[39m
+ [32m✓[39m test/u1-multi-brand.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4816[2mms[22m[39m
+   [33m[2m✓[22m[39m U1 Brand Kit per brand[2m > [22mseveral brands: unique kode, default brand, per-project brand, delete only when unused [33m1481[2mms[22m[39m
+   [33m[2m✓[22m[39m U1 Brand Kit per brand[2m > [22mthe brand guard and render use the PROJECT brand, not the default [33m1016[2mms[22m[39m
+   [33m[2m✓[22m[39m U1 Brand Kit per brand[2m > [22mfiles: two fonts + logo + outro are checked, held per brand, exported as placeholders (paths only for the runner) [33m2127[2mms[22m[39m
+ [32m✓[39m test/x06-brand-kit.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 4948[2mms[22m[39m
+   [33m[2m✓[22m[39m X06 Brand Kit[2m > [22msave: revision check, font must be a real .ttf/.otf, logo must be an image; kit holds them (never trashed) [33m1415[2mms[22m[39m
+   [33m[2m✓[22m[39m X06 Brand Kit[2m > [22mreal render: logo lands in its corner, brand-font text renders, logo + font leased with the clip [33m3496[2mms[22m[39m
+ [32m✓[39m test/r38a-aset.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 5443[2mms[22m[39m
+   [33m[2m✓[22m[39m R38a Brand Kit: jenis aset baru, preset teks, semua brand[2m > [22mfiles must match their kind; shared library across brands; export as `lainnya` + tag [33m2778[2mms[22m[39m
+   [33m[2m✓[22m[39m R38a render nyata: teks dengan font Aset[2m > [22mdrawtext + libass use the uploaded font file (copied into the job, leased); a clip LUT is leased and never probed as video [33m2631[2mms[22m[39m
+ [32m✓[39m test/st02-registry.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 5013[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-02 import[2m > [22mimports shared media: stable IDs, sha256, read-only file, new-protected state, audit [33m492[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-02 import[2m > [22mimports into a project 01_INPUT; unknown project is rejected [33m426[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-02 import[2m > [22mduplicate bytes return the existing version (also under concurrent imports) [33m963[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-02 import[2m > [22mrejects bad sources and non-user actors [33m373[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-02 immutable versions[2m > [22maddVersion creates a new version; old bytes untouched; duplicate of same media is reused [33m1010[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-02 immutable versions[2m > [22msetCurrentVersion and setProtection are user-only and audited [33m738[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-02 immutable versions[2m > [22mGC-11: replaced bytes without a new version → CHANGED alert, recorded hash never updated [33m514[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-02 immutable versions[2m > [22mcorrupt registry fails closed with INDEX_INVALID [33m491[2mms[22m[39m
+ [32m✓[39m test/pk4-outfit-pola.test.ts [2m([22m[2m7 tests[22m[2m)[22m[90m 294[2mms[22m[39m
+ [32m✓[39m test/pk3-pola.test.ts [2m([22m[2m11 tests[22m[2m)[22m[90m 23[2mms[22m[39m
+ [32m✓[39m test/r23a-motion.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 8102[2mms[22m[39m
+   [33m[2m✓[22m[39m R23a render nyata FFmpeg (kecil)[2m > [22mspeed 2× / reverse / freeze: right frames at the right time, total length kept, sound follows [33m5569[2mms[22m[39m
+   [33m[2m✓[22m[39m R23a render nyata FFmpeg (kecil)[2m > [22mrotate 90° and flip turn the picture like the preview [33m2496[2mms[22m[39m
+ [32m✓[39m test/u3c-zoom-glass.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 5807[2mms[22m[39m
+   [33m[2m✓[22m[39m U3c zoom effects + glass boxes[2m > [22mreal render: a 2× zoom makes the centre square 4× bigger only during the effect; glass smooths only under the box [33m5779[2mms[22m[39m
+ [32m✓[39m test/u8-batch-library.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 8335[2mms[22m[39m
+   [33m[2m✓[22m[39m U8 Batch Remix library[2m > [22mPisah Audio: uploads → engine konten/ → result + Shot Library; batch list; thumbnails only from the batch folder [33m5073[2mms[22m[39m
+   [33m[2m✓[22m[39m U8 Batch Remix library[2m > [22mbatch table view: kalimat per variant (engine or ops fallback), exclusions passed in job.json, no media map [33m3039[2mms[22m[39m
+ [32m✓[39m test/r23b-audio.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 4824[2mms[22m[39m
+   [33m[2m✓[22m[39m R23b render nyata[2m > [22msound clip at 2×: twice as fast, same pitch; EQ bass / radio; "Perjelas suara" lifts a quiet voice [33m4791[2mms[22m[39m
+ [32m✓[39m test/w02-backend.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 4856[2mms[22m[39m
+   [33m[2m✓[22m[39m W02 storage core uses the injected backend[2m > [22mimport → Auto Trash → restore → Trash → purge all go through the backend [33m2594[2mms[22m[39m
+   [33m[2m✓[22m[39m W02 storage core uses the injected backend[2m > [22mfails closed: a backend that cannot hash blocks Auto Trash (nothing moved) [33m882[2mms[22m[39m
+ [32m✓[39m test/x07-silence-scenes.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3044[2mms[22m[39m
+   [33m[2m✓[22m[39m X07 silence & scene detection → review cuts[2m > [22mreal media: finds the pause and the scene change; approved cuts render shorter; result cached [33m3027[2mms[22m[39m
+ [32m✓[39m test/u3d-crop-blur.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 3418[2mms[22m[39m
+   [33m[2m✓[22m[39m U3d crop + blur areas (Batch Remix)[2m > [22mreal render: crop shows only the cropped part; blur only in its area and source time [33m3392[2mms[22m[39m
+ [32m✓[39m test/r11-transfer.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4094[2mms[22m[39m
+   [33m[2m✓[22m[39m R11 Motion Transfer[2m > [22mruns the engine, shows the scenes; delete / merge / restore are the team’s, kept apart and logged [33m2642[2mms[22m[39m
+   [33m[2m✓[22m[39m R11 Motion Transfer[2m > [22ma refused reference video is a refusal (no scenes); other job kinds are not a transfer [33m1441[2mms[22m[39m
+ [32m✓[39m test/r18-preset.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 1965[2mms[22m[39m
+   [33m[2m✓[22m[39m R18 presets, tagline, watermark, audio choice[2m > [22mtagline + watermark: validated, exported as teks.tagline / visual.watermark (absent = not exported) [33m439[2mms[22m[39m
+   [33m[2m✓[22m[39m R18 presets, tagline, watermark, audio choice[2m > [22mBeat Spot job.json: preset + audio_pilihan written, "auto" / empty BPM left out for the preset; kept on re-run [33m1506[2mms[22m[39m
+ [32m✓[39m test/x04-audio.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3835[2mms[22m[39m
+   [33m[2m✓[22m[39m X04 audio volume & mute[2m > [22mreal render: half volume is ~6 dB quieter, a muted track is silent [33m3798[2mms[22m[39m
+ [32m✓[39m test/w08-render.test.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 11952[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render MP4 (FFmpeg nyata)[2m > [22mtools check passes on this machine (FFmpeg ≥7, libx264, drawtext, ffprobe) [33m406[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render MP4 (FFmpeg nyata)[2m > [22mrenders the timeline like the preview; output has NO metadata, originals untouched [33m4819[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render MP4 (FFmpeg nyata)[2m > [22mfailed metadata verification = failed render: nothing saved, lease released, temp removed [33m2034[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render MP4 (FFmpeg nyata)[2m > [22mcancel stops FFmpeg; no output, lease released [33m1501[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render MP4 (FFmpeg nyata)[2m > [22mverifier flags metadata on a normal (unstripped) FFmpeg output [33m439[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render guards[2m > [22mchanged media → blocked (no lease, no output) [33m912[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render guards[2m > [22mmissing FFmpeg → RENDER_UNAVAILABLE before any lease [33m334[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render guards[2m > [22mserver start releases leases of dead workers only (never CLI/no-pid or live ones) [33m631[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render guards[2m > [22mimport of real media still never trashes leased render inputs (GC unchanged) [33m469[2mms[22m[39m
+ [32m✓[39m test/pk3-pola-simpan.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 12158[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola tersimpan per brand[2m > [22mdaftar kosong = hanya pola bawaan "Pola 4-4-4 (lama)"; simpan → muncul; bertahan setelah workspace dibuka ulang [33m895[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola tersimpan per brand[2m > [22mvalidasi: nama wajib / ≤60 huruf / unik tanpa beda huruf besar, pola tidak sah, sound tak dikenal, brand tak ada [33m836[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola tersimpan per brand[2m > [22mkunci revisi: simpan / ubah / hapus dengan revisi lama → CONFLICT (409) [33m861[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola tersimpan per brand[2m > [22mmaksimal 30 pola per brand [33m2937[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola tersimpan per brand[2m > [22mganti nama / catatan, geser ±1 ketukan, hapus & tambah adegan pada pola tersimpan; bertahan setelah dibuka ulang [33m722[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola tersimpan per brand[2m > [22mhapus pola; "Pola 4-4-4 (lama)" tidak bisa diubah, dihapus, atau dibaca sebagai pola ketukan [33m735[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola tersimpan per brand[2m > [22msound pola dilindungi Auto Trash (indeks dependensi: brand, slot pola); media proyek disalin ke media bersama [33m1308[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola tersimpan per brand[2m > [22mfile pola rusak ditolak (tidak dipercaya diam-diam) [33m685[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola dari job pola mesin[2m > [22mpolaDariJob membaca out/pola.json (video contoh asli: 2-4 4-3 5-3 5-3 5-4 4-3) dan menyimpan pola + sound + sampul [33m1218[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 pola dari job pola mesin[2m > [22mtolak: job bukan mode pola, belum selesai, tanpa hasil, id tidak sah, proyek/job tidak ada [33m1955[2mms[22m[39m
+ [32m✓[39m test/x01-text-style.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 2356[2mms[22m[39m
+   [33m[2m✓[22m[39m X01 text style[2m > [22mreal render: the text box lands where the style puts it, in its colour [33m2333[2mms[22m[39m
+ [32m✓[39m test/checkpointD-regressions.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 3878[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint D F1: recovery can never delete live media[2m > [22mrestore refuses hidden/temp-looking names and destinations outside the media scope [33m1317[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint D F1: recovery can never delete live media[2m > [22mproject media can only be restored into its own project input [33m1369[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint D F1: recovery can never delete live media[2m > [22ma registered file is never swept, even when its name looks like an import temp [33m432[2mms[22m[39m
+ [32m✓[39m test/m15-capcut-fitur.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 14722[2mms[22m[39m
+   [33m[2m✓[22m[39m render nyata FFmpeg (kecil)[2m > [22mfade in/out, ducking under speech, noise reduction [33m3988[2mms[22m[39m
+   [33m[2m✓[22m[39m render nyata FFmpeg (kecil)[2m > [22mfit isi / blur / warna, looks + adjust on the picture [33m4399[2mms[22m[39m
+   [33m[2m✓[22m[39m render nyata FFmpeg (kecil)[2m > [22mtransisi dissolve / flash di titik potong; durasi total tetap [33m3627[2mms[22m[39m
+   [33m[2m✓[22m[39m keyframe posisi / skala / opacity (fitur 13)[2m > [22mrender nyata: video mengecil + bergeser + memudar, teks muncul pelan; sama dengan kurva pratinjau [33m2661[2mms[22m[39m
+ [32m✓[39m test/w11-copilot.test.ts [2m([22m[2m8 tests[22m[2m)[22m[90m 51[2mms[22m[39m
+ [32m✓[39m test/w07-preview.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 2404[2mms[22m[39m
+   [33m[2m✓[22m[39m W07 probe (ffprobe)[2m > [22mreads duration, size and codecs of a real MP4; text files are not media [33m329[2mms[22m[39m
+   [33m[2m✓[22m[39m W07 probe (ffprobe)[2m > [22mimport stores the probe; a version without probe is backfilled once [33m574[2mms[22m[39m
+   [33m[2m✓[22m[39m W07 probe (ffprobe)[2m > [22medits never run past the end of the source video [33m614[2mms[22m[39m
+   [33m[2m✓[22m[39m W07 / Checkpoint D F6: dashboard is read-only[2m > [22ma dashboard view writes no audit entry and hashes nothing [33m368[2mms[22m[39m
+ [32m✓[39m test/st09-recovery-scheduler.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 16447[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 crash recovery[2m > [22mcrash after the move, before the registry update → rolled back to the original state [33m1182[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 crash recovery[2m > [22mcrash before the move → nothing to undo; unproven destination is never deleted [33m1400[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 crash recovery[2m > [22mcrash after completion (journal left behind) → just cleared; bytes gone → flagged missing [33m2215[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 crash recovery[2m > [22minterrupted restore is rolled back into Trash [33m1667[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 crash recovery[2m > [22mcorrupt journal blocks Auto Trash (fail closed) and is reported, not guessed [33m955[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 crash recovery[2m > [22msweeps temp files, reports (never deletes) orphan media files; idempotent [33m517[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 scheduler[2m > [22mlaunch: recovery → immediate cycle → interval from policy; ticks run later cycles [33m1274[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 scheduler[2m > [22mcycles never overlap; locked workspace skips; errors never escape [33m6081[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-09 scheduler[2m > [22mbusy provider protects the live player/project; autoTrash:false only scans [33m1151[2mms[22m[39m
+ [32m✓[39m test/r16-beatspot.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 5615[2mms[22m[39m
+   [33m[2m✓[22m[39m R16 Beat Spot[2m > [22mruns, reports cuts + candidates, re-runs with the team’s choices, plan maps every file [33m2950[2mms[22m[39m
+   [33m[2m✓[22m[39m R16 Beat Spot[2m > [22ma refused job has no report; a non-Beat-Spot job is refused [33m2656[2mms[22m[39m
+ [32m✓[39m test/r23d-transisi.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 7230[2mms[22m[39m
+   [33m[2m✓[22m[39m R23d transisi[2m > [22mreal render: all four keep the total length; black at the fade-to-black cut; pull out mixes then lands on B [33m3949[2mms[22m[39m
+   [33m[2m✓[22m[39m R23d transisi[2m > [22mreal render: Spin shrinks + turns the picture at the cut (black corners), Glitch shifts bands; length kept [33m3272[2mms[22m[39m
+ [32m✓[39m test/x09-variants.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1685[2mms[22m[39m
+   [33m[2m✓[22m[39m X09 variants[2m > [22mcreate: one project per brief, master untouched, approval tied to the revision, render list = approved & unchanged [33m1673[2mms[22m[39m
+ [32m✓[39m test/st03-deps.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4643[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-03 reverse index[2m > [22mcollects holders across active, archived, retained snapshot/undo and job leases [33m1477[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-03 reverse index[2m > [22mrebuild from manifests is deterministic and independent of deps.json [33m700[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-03 reverse index[2m > [22mfails closed: corrupt manifest, dangling ref, folder without manifest, junction, bad leases [33m1016[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-03 commits & leases[2m > [22moptimistic concurrency, unknown/changed refs rejected, AI cannot commit [33m972[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-03 commits & leases[2m > [22mlease lifecycle pins exact hashes and stops holding on release [33m475[2mms[22m[39m
+ [32m✓[39m test/st08-purge.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 11952[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-08 manual permanent delete[2m > [22mGC-08: prepare shows full details; execute needs token + typed phrase; fresh locked audit; deletes [33m1896[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-08 manual permanent delete[2m > [22mwrong token, wrong phrase, expired, replayed or unknown requests are refused and audited [33m1628[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-08 manual permanent delete[2m > [22mGC-12 / Option A: AI and scheduler can never purge (prepare or execute) [33m1055[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-08 manual permanent delete[2m > [22mprotection added after prepare, or an invalid index, blocks at execute (fresh locked audit) [33m2535[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-08 manual permanent delete[2m > [22mnon-trashed, tampered or hard-linked items are blocked [33m1984[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-08 manual permanent delete[2m > [22mdesign checks: Trash item held 365 days is never auto-purged by scans or Auto Trash [33m1618[2mms[22m[39m
+   [33m[2m✓[22m[39m manual backup verification (shown in purge dialog)[2m > [22monly a hash-verified copy counts as backed up; folder must be outside the workspace [33m1233[2mms[22m[39m
+ [32m✓[39m test/x05-project-admin.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 6044[2mms[22m[39m
+   [33m[2m✓[22m[39m X05 project management[2m > [22mrename + archive keep history; archived is read-only until activated [33m1297[2mms[22m[39m
+   [33m[2m✓[22m[39m X05 project management[2m > [22marchived projects still protect their media (references unchanged) [33m531[2mms[22m[39m
+   [33m[2m✓[22m[39m X05 project management[2m > [22mduplicate: new id, "(salinan)" name, same timeline, empty history, independent edits [33m905[2mms[22m[39m
+   [33m[2m✓[22m[39m X05 project management[2m > [22mexport → import round trip: no paths or history in the file; same workspace keeps ids [33m667[2mms[22m[39m
+   [33m[2m✓[22m[39m X05 project management[2m > [22mimport on another workspace: media matched by content hash, else refused with the missing names — nothing left behind [33m1939[2mms[22m[39m
+   [33m[2m✓[22m[39m X05 project management[2m > [22mimport refuses junk: wrong format/version, invalid timeline, oversize name [33m704[2mms[22m[39m
+ [32m✓[39m test/st04-eligibility.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 9502[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-04 eligibility & 30-day clock[2m > [22mGC-01: never-referenced media aged 60 days stays protected, clock never starts [33m703[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-04 eligibility & 30-day clock[2m > [22mGC-02 / GC-03: 29d23h not eligible, 30d eligible (old non-current previously referenced) [33m1031[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-04 eligibility & 30-day clock[2m > [22mGC-04: archived project or retained undo/snapshot keeps it referenced forever [33m1516[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-04 eligibility & 30-day clock[2m > [22mGC-05: a queued/running job lease holds the version; release restarts the clock [33m1170[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-04 eligibility & 30-day clock[2m > [22mGC-06: re-referenced on day 29 resets the clock; not moved on the old schedule [33m1209[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-04 eligibility & 30-day clock[2m > [22mCURRENT, KEEP, PIN and LEGAL_HOLD protect and reset the clock [33m1904[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-04 eligibility & 30-day clock[2m > [22mGC-07 (engine): invalid index → FAILED_AUDIT for everything, clocks untouched, audited [33m949[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-04 eligibility & 30-day clock[2m > [22mintegrity, lifecycle, busy and path gates [33m1018[2mms[22m[39m
+ [32m✓[39m test/checkpointB-regressions.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 11478[2mms[22m[39m
+   [33m[2m✓[22m[39m H1: references made while the index is invalid still reset the clock[2m > [22mreviewer scenario: no early trash after a reference during a broken-index window [33m1390[2mms[22m[39m
+   [33m[2m✓[22m[39m M1: direct module APIs reset the clock at the mutation point[2m > [22mlease and KEEP via module functions block trash on the old schedule [33m1908[2mms[22m[39m
+   [33m[2m✓[22m[39m M2: failure after the move rolls back and stops the run[2m > [22mregistry write failure → file returns to original path, registry unchanged, journal cleared [33m2916[2mms[22m[39m
+   [33m[2m✓[22m[39m M3: versions with an unfinished move cannot be referenced or leased[2m > [22mjournal-busy version is rejected by commit and createLease [33m1144[2mms[22m[39m
+   [33m[2m✓[22m[39m M5: duplicate detection respects lifecycle and scope[2m > [22mbytes in Trash are reported; other-project input is not shared; shared media is reused [33m2136[2mms[22m[39m
+   [33m[2m✓[22m[39m L1/L3: verify safety and audited denials[2m > [22mAI verify never writes the registry [33m1156[2mms[22m[39m
+   [33m[2m✓[22m[39m L1/L3: verify safety and audited denials[2m > [22mevery denied AI operation leaves an audit entry [33m824[2mms[22m[39m
+ [32m✓[39m test/pk2-pola-job.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 1770[2mms[22m[39m
+   [33m[2m✓[22m[39m job pola: siapkan, jalan (mesin palsu), tampilan, pilihan[2m > [22mjob.json memuat pola.lembar_hz; hasil pola.json diterima; tanpa AI semua abu dan pola = sistem [33m1581[2mms[22m[39m
+ [32m✓[39m test/r37-vo-library.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2643[2mms[22m[39m
+   [33m[2m✓[22m[39m R37 VO dari Library[2m > [22mjob folder: vo in job.json, index copied, VO in sumber (Generate) + brand_kit.json; clear refusals [33m2631[2mms[22m[39m
+ [32m✓[39m test/t15-render-preflight.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 6081[2mms[22m[39m
+   [33m[2m✓[22m[39m T15 render preflight & dependency snapshot[2m > [22mok path: exact snapshot with hashes, versioned output path in 05_OUTPUT, audited [33m974[2mms[22m[39m
+   [33m[2m✓[22m[39m T15 render preflight & dependency snapshot[2m > [22mmissing / changed media → explicit failure + relink proposal, never a silent replacement [33m699[2mms[22m[39m
+   [33m[2m✓[22m[39m T15 render preflight & dependency snapshot[2m > [22mnewer version available is reported but NOT used (no automatic upgrade) [33m758[2mms[22m[39m
+   [33m[2m✓[22m[39m T15 render preflight & dependency snapshot[2m > [22mtrashed media, low disk, empty timeline and bad output names are caught [33m1734[2mms[22m[39m
+   [33m[2m✓[22m[39m T15 render preflight & dependency snapshot[2m > [22mGC-05: a queued/running render lease is never trashed; snapshot stays verifiable; release restarts clock [33m1319[2mms[22m[39m
+   [33m[2m✓[22m[39m T15 render preflight & dependency snapshot[2m > [22msnapshot check catches bytes changed after the lease was taken [33m594[2mms[22m[39m
+ [32m✓[39m test/checkpointC-regressions.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 9880[2mms[22m[39m
+   [33m[2m✓[22m[39m C-H1: recovery never deletes the only copy of a trashed version[2m > [22mcompleted trash + user put a file back at the original path → both kept [33m1233[2mms[22m[39m
+   [33m[2m✓[22m[39m C-H2: recovery never deletes a user file and ignores out-of-area journal paths[2m > [22mrestore crashed before the link; user later put a file at the destination → untouched [33m1000[2mms[22m[39m
+   [33m[2m✓[22m[39m C-H2: recovery never deletes a user file and ignores out-of-area journal paths[2m > [22ma tampered journal pointing at outputs/metadata is kept for review and touches nothing [33m1379[2mms[22m[39m
+   [33m[2m✓[22m[39m C-M1/M2: purge vs corrupt journals and crashes[2m > [22man unreadable journal blocks every purge item [33m1333[2mms[22m[39m
+   [33m[2m✓[22m[39m C-M1/M2: purge vs corrupt journals and crashes[2m > [22mpurge logs "started" before deleting; a crash after the delete is recorded by recovery [33m3679[2mms[22m[39m
+   [33m[2m✓[22m[39m C-M3/M4: render overwrite approval and output reservation[2m > [22monly the user may approve overwriting a final [33m508[2mms[22m[39m
+   [33m[2m✓[22m[39m C-M3/M4: render overwrite approval and output reservation[2m > [22mtwo queued renders never get the same output name (also concurrently) [33m745[2mms[22m[39m
+ [32m✓[39m test/paket1-visuals.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 4386[2mms[22m[39m
+   [33m[2m✓[22m[39m paket 1: timeline waveform + thumbnails[2m > [22mwaveform shows the pause, thumbnails follow the video, result cached; audio-only has no thumbs [33m1738[2mms[22m[39m
+   [33m[2m✓[22m[39m paket 1: timeline waveform + thumbnails[2m > [22mone-keyframe clips (the W05 MP4s) get a real thumbnail strip, frames follow the video [33m2647[2mms[22m[39m
+ [32m✓[39m test/x08-brand-guard.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1157[2mms[22m[39m
+   [33m[2m✓[22m[39m X08 Brand guard[2m > [22mrender preflight: block issues stop the render; warn issues need the USER to accept (recorded); AI cannot accept [33m1129[2mms[22m[39m
+ [32m✓[39m test/r34-tts.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 44[2mms[22m[39m
+ [32m✓[39m test/u3a-sfx-loudness.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4817[2mms[22m[39m
+   [33m[2m✓[22m[39m U3a: sfx track, volume on add_clip, final loudness[2m > [22mreal render: quiet music + SFX together, final mix measured at -14 LUFS [33m4795[2mms[22m[39m
+ [32m✓[39m test/st01-hardening.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 10376[2mms[22m[39m
+   [33m[2m✓[22m[39m H2/M1/M2/M3 lock safety[2m > [22mH2: many contenders breaking one stale lock never overlap [33m372[2mms[22m[39m
+   [33m[2m✓[22m[39m H2/M1/M2/M3 lock safety[2m > [22mH2b: repeated rounds of 8 contenders racing to break a stale lock never overlap (U3 regression) [33m7900[2mms[22m[39m
+   [33m[2m✓[22m[39m H2/M1/M2/M3 lock safety[2m > [22matomic write cleans its temp file when the target cannot be written [33m1040[2mms[22m[39m
+ [32m✓[39m test/r39-multi-footage.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 6770[2mms[22m[39m
+   [33m[2m✓[22m[39m §26 Video Iklan: several footage[2m > [22mjob.json lists the footage in order; the joined video is imported once as project media; refused job continues with the same list [33m3880[2mms[22m[39m
+   [33m[2m✓[22m[39m §26 Video Iklan: several footage[2m > [22mthe joined video must be inside THIS job out/ folder [33m2883[2mms[22m[39m
+ [32m✓[39m test/u2-asset-library.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2034[2mms[22m[39m
+   [33m[2m✓[22m[39m U2 asset library per brand[2m > [22mreal files: kinds checked, held by the brand, exported with duration/orientation/licence (paths only for the runner) [33m2024[2mms[22m[39m
+ [32m✓[39m test/r20-engine-code.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 145[2mms[22m[39m
+ [32m✓[39m test/r38b-blend-stinger.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 5875[2mms[22m[39m
+   [33m[2m✓[22m[39m R38b blend + stinger[2m > [22mreal render: Screen lightens only where the effect is bright; Multiply darkens; a stinger flashes at the cut [33m5869[2mms[22m[39m
+ [32m✓[39m test/w14-transcript.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 485[2mms[22m[39m
+   [33m[2m✓[22m[39m W14 transcripts (core)[2m > [22msave / read / list / edit with revision check; per project [33m471[2mms[22m[39m
+ [32m✓[39m test/st10-quota-dashboard.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 6614[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-10 disk quota[2m > [22mreports usage per area and real free space [33m991[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-10 disk quota[2m > [22mdesign check: disk full / quotas only warn — never trash or purge anything [33m1164[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-10 disk quota[2m > [22mcache cleanup: only 04_CACHE, oldest first, skips in-use files, never originals; AI denied [33m1012[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-10 storage dashboard + CLI[2m > [22mdashboard shows GC summary, upcoming eligibility, Trash with backup status, recent audit [33m2925[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-10 storage dashboard + CLI[2m > [22mCLI: init → dashboard → scan → recover; bad usage returns 2 [33m402[2mms[22m[39m
+ [32m✓[39m test/r9-learning.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1754[2mms[22m[39m
+   [33m[2m✓[22m[39m R9 learning notes[2m > [22mthe PIC's Revisi note lands in the project's brand log; engine origin is a marker on the project [33m1743[2mms[22m[39m
+ [32m✓[39m test/r23e-chroma.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4008[2mms[22m[39m
+   [33m[2m✓[22m[39m R23e chroma key[2m > [22mreal render: a green-screen video on the overlay track — green gone (main video shows), subject stays [33m3990[2mms[22m[39m
+ [32m✓[39m test/st07-restore.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 7136[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-07 restore[2m > [22mrestores to the original path, references work again, eligibility restarts from zero [33m1354[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-07 restore[2m > [22mGC-09: occupied destination is never overwritten; user picks alternate or explicit path [33m1243[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-07 restore[2m > [22mexplicit destination must stay inside a media area [33m1424[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-07 restore[2m > [22mcorrupt or missing Trash file → explicit failure, never claimed as restored [33m1923[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-07 restore[2m > [22mrestore is user-only and only for trashed versions [33m1190[2mms[22m[39m
+ [32m✓[39m test/r33-multi.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 20[2mms[22m[39m
+ [32m✓[39m test/r22-fitur.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 2438[2mms[22m[39m
+   [33m[2m✓[22m[39m R22 project feature[2m > [22mcreateProject stores the feature; an unknown one is refused; no feature = field absent [33m610[2mms[22m[39m
+   [33m[2m✓[22m[39m R22 project feature[2m > [22mresolveFitur reads engine jobs and origin marks, variants follow their master, files untouched [33m973[2mms[22m[39m
+   [33m[2m✓[22m[39m R22 project feature[2m > [22mvariants, duplicates keep the stored feature; updateProjectMeta can set it by hand (hybrid) [33m852[2mms[22m[39m
+ [32m✓[39m test/x03-presets.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 19[2mms[22m[39m
+ [32m✓[39m test/iklan-gerak-halus.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 27[2mms[22m[39m
+ [32m✓[39m test/checkpointE-regressions.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 2239[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint E regressions[2m > [22mE5: a cancel that lands while the output is being staged still saves nothing [33m2167[2mms[22m[39m
+ [32m✓[39m test/r25b-proxy-otomatis.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 4697[2mms[22m[39m
+   [33m[2m✓[22m[39m R25b aturan proxy otomatis[2m > [22mHEVC 10-bit 60 fps: import records pix_fmt/fps → 8-bit H.264 30 fps proxy; render reads the ORIGINAL [33m4689[2mms[22m[39m
+ [32m✓[39m test/cetakan.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 35[2mms[22m[39m
+ [32m✓[39m test/r30-kamus-belajar.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 18[2mms[22m[39m
+ [32m✓[39m test/u7-review.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2817[2mms[22m[39m
+   [33m[2m✓[22m[39m U7 comments at a timecode + review Lulus / Revisi[2m > [22mcomments: validated, sorted by time, resolve / reopen; not an edit (no new revision) [33m1257[2mms[22m[39m
+   [33m[2m✓[22m[39m U7 comments at a timecode + review Lulus / Revisi[2m > [22mLulus is tied to the revision; open comments, empty project, stale revision and UJI variants are refused [33m1557[2mms[22m[39m
+ [32m✓[39m test/r23c-look.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4072[2mms[22m[39m
+   [33m[2m✓[22m[39m R23c preset look[2m > [22mreal render: Vintage warms + grains a gray picture; Cinematic darkens the corners [33m4058[2mms[22m[39m
+ [32m✓[39m test/r38b2-lut.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4959[2mms[22m[39m
+   [33m[2m✓[22m[39m R38b(2) LUT render[2m > [22mreal render: clip LUT inverts, Brand LUT applies to the rest, look "none" switches it off [33m4946[2mms[22m[39m
+ [32m✓[39m test/r35c-follow.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 13[2mms[22m[39m
+ [32m✓[39m test/iklan-depan.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 6736[2mms[22m[39m
+   [33m[2m✓[22m[39m objek di depan teks: render sungguhan[2m > [22mpicture source has no text; the subject is drawn in front of the text [33m6717[2mms[22m[39m
+ [32m✓[39m test/r28-penutup.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 4410[2mms[22m[39m
+   [33m[2m✓[22m[39m R28 video penutup per job[2m > [22mbrand_kit.json of the job: brand default / chosen file / none — never in job.json [33m4403[2mms[22m[39m
+ [32m✓[39m test/r36-kamus-brand.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2027[2mms[22m[39m
+   [33m[2m✓[22m[39m R36 kamus belajar per brand[2m > [22mlist for the Brand page + next job: kamus wins, ignored words are gone everywhere [33m2015[2mms[22m[39m
+ [32m✓[39m test/st06-trash.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 15088[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-06 Auto Trash[2m > [22mGC-03: eligible version moves to Trash with manifest, registry and audit all accurate [33m1160[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-06 Auto Trash[2m > [22mGC-10: Trash on the same disk reports freed space = 0 [33m1047[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-06 Auto Trash[2m > [22mnever moves: never-used, waiting, current, referenced archived/undo, leased (GC-01/02/04/05) [33m4073[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-06 Auto Trash[2m > [22mGC-07: invalid dependency data → nothing moved, blocked + logged [33m940[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-06 Auto Trash[2m > [22mGC-12: AI cannot trigger Auto Trash; the attempt is audited [33m1221[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-06 Auto Trash[2m > [22mre-validates right before moving: changed bytes and hard links are skipped [33m1781[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-06 Auto Trash[2m > [22mbusy (live player/project) versions are not moved; rerun is idempotent [33m3496[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-06 Auto Trash[2m > [22ma trashed version cannot be committed into a project until restored [33m1364[2mms[22m[39m
+ [32m✓[39m test/r25-rencana-tertunda.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 6[2mms[22m[39m
+ [32m✓[39m test/exfat-link-fallback.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 226[2mms[22m[39m
+ [32m✓[39m test/r23g-reframe.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 12[2mms[22m[39m
+ [32m✓[39m test/clock.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 7[2mms[22m[39m
+ [32m✓[39m test/r13-duplicate-brand.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 913[2mms[22m[39m
+   [33m[2m✓[22m[39m R13 duplicate brand[2m > [22mcopies the Brand Kit and presets under a new name and code; the source is untouched [33m903[2mms[22m[39m
+ [32m✓[39m test/prio.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 155[2mms[22m[39m
+ [32m✓[39m test/hasil-render.test.ts [2m([22m[2m1 test[22m[2m)[22m[90m 5[2mms[22m[39m
+ [32m✓[39m test/r14-proxy.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 4149[2mms[22m[39m
+   [33m[2m✓[22m[39m R14 preview proxy[2m > [22mmakes a 540p, 1 s-keyframe H.264/AAC copy once; the original version stays as it was [33m4145[2mms[22m[39m
+ [32m✓[39m test/checkpointG-regressions.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 3442[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint G regressions (X01–X05 review)[2m > [22mG-1: a damaged media file does not block rename/archive (timeline unchanged), but still blocks edits [33m2389[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint G regressions (X01–X05 review)[2m > [22mG-2: import remaps a known-but-trashed version to another active copy with the same bytes [33m1043[2mms[22m[39m
+ [32m✓[39m test/u6-engine-runner.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 33145[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine runner[2m > [22mgenerate: job folder + exports, lease while running, progress, plan with MediaRefs [33m3149[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine runner[2m > [22mrefused (2), failed (1), timeout; unknown placeholders and outside paths are refused [33m7646[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine runner[2m > [22ma brand without a source in Trash / unknown source is refused before anything runs [33m1901[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine runner[2m > [22mBatch Remix: table → approve / strike → variant projects (approved = ready to render), footage shared [33m3847[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine runner[2m > [22mBatch Remix: one broken variant is marked "rusak" with the reason; the other approved rows are still saved (owner, 15 Nov) [33m3851[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine runner[2m > [22mcontract v0.3.3 §10: a row the engine marked "rusak" is never approved; the other rows are saved [33m3380[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine runner[2m > [22mR4 (G4): job numbers are unique per brand per day over ALL projects, also when started at once [33m5058[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine runner[2m > [22mR1 (hybrid): a job refused as a song can "tetap lanjut" — a new job with the same inputs skips the song check [33m4304[2mms[22m[39m
+ [32m✓[39m test/r23f-stabil.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 6010[2mms[22m[39m
+   [33m[2m✓[22m[39m R23f stabilisasi[2m > [22ma shaky clip gets steadier; render refuses before the copy exists, then uses it [33m5998[2mms[22m[39m
+ [32m✓[39m test/service.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2040[2mms[22m[39m
+   [33m[2m✓[22m[39m StorageService clock reconciliation[2m > [22mstarts the 30-day clock at the exact moment the last reference/protection disappears [33m1622[2mms[22m[39m
+   [33m[2m✓[22m[39m StorageService clock reconciliation[2m > [22ma mutation with an invalid index still reports clocks ok:false (fail closed, no clock writes) [33m416[2mms[22m[39m
+ [32m✓[39m test/iklan-keyframe-render.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 4825[2mms[22m[39m
+   [33m[2m✓[22m[39m keyframe manual: render sungguhan[2m > [22mvideo rotates 90°, overlay picture moves right, easing "lembut" renders [33m4823[2mms[22m[39m
+ [32m✓[39m test/st05-scanner.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 25573[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-05 candidate scanner (dry run)[2m > [22meligible set equals the fixture expectation exactly; nothing is moved [33m6159[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-05 candidate scanner (dry run)[2m > [22mbusy versions (import/relink/move/export) are not candidates [33m7169[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-05 candidate scanner (dry run)[2m > [22mGC-07: corrupt/incomplete dependency data stops the scan safely with a logged reason [33m6937[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-05 candidate scanner (dry run)[2m > [22ma missing candidate file is rejected as unverifiable and flagged missing [33m2676[2mms[22m[39m
+   [33m[2m✓[22m[39m ST-05 candidate scanner (dry run)[2m > [22mGC-12 (read side): AI may scan but writes nothing except the audit entry [33m2584[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m85 passed[39m[22m[90m (85)[39m
+[2m      Tests [22m [1m[32m473 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (474)[39m
+[2m   Start at [22m 06:33:22
+[2m   Duration [22m 42.12s[2m (transform 4.54s, setup 0ms, collect 41.30s, tests 408.18s, environment 30ms, prepare 40.55s)[22m
+
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/VIBE-hotfix/vm-beatspot-pola/apps/server[39m
+
+ [32m✓[39m test/drive-link.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 1363[2mms[22m[39m
+   [33m[2m✓[22m[39m POST /api/media/import-drive[2m > [22mimports into the project like an upload, keeps the Drive name, leaves no temp files [33m681[2mms[22m[39m
+   [33m[2m✓[22m[39m Drive folder (shared by link)[2m > [22mPOST /api/media/drive-folder lists a folder; files are then imported one by one by id [33m416[2mms[22m[39m
+ [32m✓[39m test/team.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1665[2mms[22m[39m
+   [33m[2m✓[22m[39m Halaman Tim: allowlist + peran dikelola owner dari web[2m > [22mowner adds an editor from the web: login works at once, role changes at once, removal ends the session at once [33m990[2mms[22m[39m
+   [33m[2m✓[22m[39m Halaman Tim: allowlist + peran dikelola owner dari web[2m > [22mthe list survives a restart; env role lists still apply; team.json holds no secret [33m581[2mms[22m[39m
+ [32m✓[39m test/checkpointF.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 2911[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint F regressions[2m > [22mF-1/F-11: a stored key never follows a changed address; official providers are locked to their host; no IP literals [33m1042[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint F regressions[2m > [22mF-2: answers the provider metered (max_tokens / refusal) count toward the hard budget [33m608[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint F regressions[2m > [22mF-2: the per-request cap covers all retries of one request (an unclear 500 counts its estimate) [33m422[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint F regressions[2m > [22mF-3/F-4/F-7/F-8: router — no paid upload twice, same-vendor hosts are one provider, bookkeeping never re-calls, skip ≠ failure [33m522[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint F regressions[2m > [22mF-5: a request can narrow the Copilot mode, never widen it beyond the admin setting [33m310[2mms[22m[39m
+ [32m✓[39m test/w11.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 3028[2mms[22m[39m
+   [33m[2m✓[22m[39m W11 Copilot API[2m > [22mprompt → plan + diff (no change) → approve → one undo step → undo restores; retry never applies twice [33m663[2mms[22m[39m
+   [33m[2m✓[22m[39m W11 Copilot API[2m > [22mapprove only some operations [33m691[2mms[22m[39m
+   [33m[2m✓[22m[39m W11 Copilot API[2m > [22mstale, rejected, foreign and unknown plans are refused; bad input is a clear 400 [33m432[2mms[22m[39m
+   [33m[2m✓[22m[39m W11 Copilot API[2m > [22munknown or impossible commands: no plan, a reason and examples (never faked) [33m466[2mms[22m[39m
+   [33m[2m✓[22m[39m W11 Copilot API[2m > [22mdouble apply at the same time: applied exactly once [33m462[2mms[22m[39m
+   [33m[2m✓[22m[39m W11 Copilot API[2m > [22mAI planner hook (for W12): sees only prompt + timeline (no request/session); its ops are validated like any other [33m312[2mms[22m[39m
+ [32m✓[39m test/w09.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 3363[2mms[22m[39m
+   [33m[2m✓[22m[39m W09 login Google[2m > [22mlogin: PKCE + state cookie, sign-in scopes only, session cookie only, no Google token kept [33m382[2mms[22m[39m
+   [33m[2m✓[22m[39m W09 login Google[2m > [22mlogging in again works without a consent screen (nothing to refresh) [33m356[2mms[22m[39m
+   [33m[2m✓[22m[39m W09 login Google[2m > [22mrefuses: login CSRF/replay, cancel, unlisted or unverified email, bad id_token, Google errors [33m864[2mms[22m[39m
+   [33m[2m✓[22m[39m W09 login Google[2m > [22mlogout ends the session; sessions expire when idle or too old [33m477[2mms[22m[39m
+   [33m[2m✓[22m[39m W09 login Google[2m > [22msessions survive a server restart (only the sha256 of the id on disk); logout, removal and a damaged file fail closed [33m789[2mms[22m[39m
+   [33m[2m✓[22m[39m W09 login Google[2m > [22mstart(): Google mode fails closed on partial config, never prints a token, https cookies behind a domain [33m362[2mms[22m[39m
+ [32m✓[39m test/w08.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 3724[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render API[2m > [22mrender job → completed; output listed, playable by signed link, downloadable; no paths leak [33m2176[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 render API[2m > [22mblocked preflight is reported as codes; cancel works; bad input rejected [33m998[2mms[22m[39m
+   [33m[2m✓[22m[39m W08 server start[2m > [22mreleases a dead render worker lease and sweeps old render temp folders [33m545[2mms[22m[39m
+ [32m✓[39m test/w13.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 3982[2mms[22m[39m
+   [33m[2m✓[22m[39m W13 usage, cost and hard budget[2m > [22mestimate over the per-request cap: blocked BEFORE any provider call, audited, clear message [33m399[2mms[22m[39m
+   [33m[2m✓[22m[39m W13 usage, cost and hard budget[2m > [22mdaily cap counts metered spend; the call that would cross it is refused; next day resets [33m815[2mms[22m[39m
+   [33m[2m✓[22m[39m W13 usage, cost and hard budget[2m > [22mmonthly cap, and the ledger survives a restart (no prompts, no keys inside) [33m395[2mms[22m[39m
+   [33m[2m✓[22m[39m W13 usage, cost and hard budget[2m > [22maudit 14 Nov: a first provider without prices does not block failover to the next one; all refused = 402 [33m900[2mms[22m[39m
+   [33m[2m✓[22m[39m W13 usage, cost and hard budget[2m > [22ma paid provider without prices is blocked (cannot estimate); a local keyless server may be free [33m357[2mms[22m[39m
+   [33m[2m✓[22m[39m W13 usage, cost and hard budget[2m > [22mcalls in flight count against the cap: two at once, only one fits [33m652[2mms[22m[39m
+   [33m[2m✓[22m[39m W13 usage, cost and hard budget[2m > [22mrefused calls (503) cost nothing; calls that may have been processed (500) count the estimate (Checkpoint F F-2); settings validated [33m461[2mms[22m[39m
+ [32m✓[39m test/server.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 1765[2mms[22m[39m
+   [33m[2m✓[22m[39m W03 server API dasar[2m > [22msession needs the per-start token; actor is always user [33m309[2mms[22m[39m
+   [33m[2m✓[22m[39m W03 startup[2m > [22mopens the workspace, runs recovery, prints the session URL with the token in the fragment [33m325[2mms[22m[39m
+   [33m[2m✓[22m[39m W03 startup[2m > [22mGC scheduler: on by default (recovery + first cycle), scan-only, or off (recovery only) [33m630[2mms[22m[39m
+ [32m✓[39m test/api.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 4425[2mms[22m[39m
+   [33m[2m✓[22m[39m W04 projects[2m > [22mcreate, list, open; validation and conflicts are typed [33m319[2mms[22m[39m
+   [33m[2m✓[22m[39m W04 media import (upload from browser)[2m > [22mimports exact bytes with the original name; duplicate returns the same version; temp cleaned [33m977[2mms[22m[39m
+   [33m[2m✓[22m[39m W04 media import (upload from browser)[2m > [22mproject scope needs an existing project; list filters by project [33m434[2mms[22m[39m
+   [33m[2m✓[22m[39m W04 Trash, restore, manual purge, dashboard[2m > [22mfull cycle over HTTP; purge needs the token AND the typed phrase; everything audited as user [33m1878[2mms[22m[39m
+   [33m[2m✓[22m[39m W04 Trash, restore, manual purge, dashboard[2m > [22mpurge input is validated; an active (not trashed) version is never purgeable [33m544[2mms[22m[39m
+ [32m✓[39m test/w12.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 4463[2mms[22m[39m
+   [33m[2m✓[22m[39m W12 AI Provider Manager[2m > [22mmanual enrollment: key goes in once, is sealed on disk, never comes back (reply, list, audit, log) [33m380[2mms[22m[39m
+   [33m[2m✓[22m[39m W12 AI Provider Manager[2m > [22mCopilot mode ai: one planner call, path-free payload, validated ops, real cost; auto = rules first; local = never calls [33m584[2mms[22m[39m
+   [33m[2m✓[22m[39m W12 AI Provider Manager[2m > [22mfailover: timeouts/5xx retried with backoff then cooldown → another provider; 429 honours Retry-After [33m1096[2mms[22m[39m
+   [33m[2m✓[22m[39m W12 AI Provider Manager[2m > [22m401 and billing errors: no retry, connection held for the admin, failover only to ANOTHER provider [33m502[2mms[22m[39m
+   [33m[2m✓[22m[39m W12 AI Provider Manager[2m > [22mfailover off, all down, hung provider, bad model output: clear errors, nothing applied [33m804[2mms[22m[39m
+   [33m[2m✓[22m[39m W12 AI Provider Manager[2m > [22mGemini and a keyless local OpenAI-compatible server use their own official shapes [33m460[2mms[22m[39m
+   [33m[2m✓[22m[39m W12 AI Provider Manager[2m > [22msecrets: another server key cannot open the stored keys (fail closed at start); helpers [33m339[2mms[22m[39m
+ [32m✓[39m test/tempel.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 1689[2mms[22m[39m
+   [33m[2m✓[22m[39m Tempel API key (27 Nov)[2m > [22mkunci apimart: ditolak OpenAI → dikenali apimart, model dipilih & dites, Copilot otomatis aktif, kunci tidak bocor [33m434[2mms[22m[39m
+   [33m[2m✓[22m[39m Tempel API key (27 Nov)[2m > [22msatu kunci untuk semua: kunci apimart yang boleh gambar ikut dipakai AI gambar; kunci gambar lama tidak ditimpa [33m712[2mms[22m[39m
+ [32m✓[39m test/u7.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 2160[2mms[22m[39m
+   [33m[2m✓[22m[39m U7 roles enforced on the server[2m > [22mreviewer: reads + comments + Lulus, cannot edit; editor: edits + comments, cannot approve or change the Brand Kit [33m2146[2mms[22m[39m
+ [32m✓[39m test/w14.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 8973[2mms[22m[39m
+   [33m[2m✓[22m[39m W14 captions / speech-to-text[2m > [22mestimate → confirm cost → audio WITHOUT metadata to the provider → cues saved → metered [33m2062[2mms[22m[39m
+   [33m[2m✓[22m[39m W14 captions / speech-to-text[2m > [22medit cues (overlap/out-of-bounds refused, stale tab refused) → subtitles plan → approve → one undo [33m1576[2mms[22m[39m
+   [33m[2m✓[22m[39m W14 captions / speech-to-text[2m > [22mrefusals: no sound, no connection, budget, provider errors — never a half transcript [33m2054[2mms[22m[39m
+   [33m[2m✓[22m[39m W14 captions / speech-to-text[2m > [22mF-9: the confirmation must be exactly the estimate shown, for the connection it was quoted for [33m1575[2mms[22m[39m
+   [33m[2m✓[22m[39m W14 captions / speech-to-text[2m > [22ma backup provider that costs more than the approved amount is not used silently [33m1703[2mms[22m[39m
+ [32m✓[39m test/r34-tts.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 3524[2mms[22m[39m
+   [33m[2m✓[22m[39m R34 Suara dari Teks (API)[2m > [22mvoices; a job from a paragraph → VO in Media + Brand Kit (vo), times per sentence/word, pronunciation sent [33m3522[2mms[22m[39m
+ [32m✓[39m test/r14.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 3987[2mms[22m[39m
+   [33m[2m✓[22m[39m R14 preview proxy over HTTP[2m > [22mimport → proxy in the background → stream link uses it; original with ?asli=1; links are not interchangeable [33m2457[2mms[22m[39m
+   [33m[2m✓[22m[39m R14 preview proxy over HTTP[2m > [22mHEVC (DJI/iPhone): not previewable until its light copy exists, then preview=true [33m1529[2mms[22m[39m
+ [32m✓[39m test/checkpointE.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 3535[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint E regressions (server)[2m > [22mE3: flooding /api/auth/login does not break a real login in progress [33m2238[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint E regressions (server)[2m > [22mE7 + E8: preview diff of the ticked subset; junk fields from an AI planner are sanitised [33m604[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint E regressions (server)[2m > [22mE9: render jobs run as the caller, so an AI caller is refused by the core [33m487[2mms[22m[39m
+ [32m✓[39m test/r16.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 4719[2mms[22m[39m
+   [33m[2m✓[22m[39m R16 Beat Spot API[2m > [22mstart → report → re-run with the team’s choices → plan → applied as one step [33m4716[2mms[22m[39m
+ [32m✓[39m test/checkpointD.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 2146[2mms[22m[39m
+   [33m[2m✓[22m[39m Checkpoint D (server)[2m > [22mF4: a second upload while one is running waits its turn, then completes; the first completes [33m1319[2mms[22m[39m
+ [32m✓[39m test/u8.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 11229[2mms[22m[39m
+   [33m[2m✓[22m[39m U8 Batch Remix library API[2m > [22mPisah Audio → batch list → Shot Library + thumbnails → exclusions reach job.json → per-sentence table [33m3754[2mms[22m[39m
+   [33m[2m✓[22m[39m U8 Batch Remix library API[2m > [22mowner 15 Nov: saving a batch with one broken variant saves the others (200), the broken row says why [33m4575[2mms[22m[39m
+   [33m[2m✓[22m[39m U8 Batch Remix library API[2m > [22man engine without daftar_batch: the dropdown says so, nothing breaks [33m2897[2mms[22m[39m
+ [32m✓[39m test/suara-owner.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 7450[2mms[22m[39m
+   [33m[2m✓[22m[39m Suara owner (§23, API)[2m > [22msample list: audio only (video refused), the same media once, remove → hapus_contoh sent once [33m3073[2mms[22m[39m
+   [33m[2m✓[22m[39m Suara owner (§23, API)[2m > [22mcheck job (too little) then training job → report, example take imported into Media [33m4376[2mms[22m[39m
+ [32m✓[39m test/r35-visual.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 5438[2mms[22m[39m
+   [33m[2m✓[22m[39m R35 Visual Tools (API)[2m > [22mhapus latar + perjelas → files in Media (once); deteksi → reframe with keyframe_app; bad input refused [33m5436[2mms[22m[39m
+ [32m✓[39m test/pk3-pola.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 11700[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 /api/beatspot-pola[2m > [22mdaftar kosong berisi pola bawaan lama; simpan dari job → ubah → pratinjau → hapus [33m1525[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 /api/beatspot-pola[2m > [22mpola tersimpan muncul lagi sesudah server dinyalakan ulang; tidak ada path yang bocor [33m1192[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 /api/beatspot-pola[2m > [22mperan: Reviewer hanya membaca (403 untuk simpan / ubah / hapus / pratinjau); Editor boleh [33m1075[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 /api/beatspot-pola[2m > [22mvalidasi masukan: field asing, angka pola dari browser, revisi, job salah, ubahan tak sah [33m3637[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 /api/beatspot-pola[2m > [22mjob yang bukan pembacaan video contoh atau belum selesai ditolak [33m1264[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-3 /api/beatspot-pola[2m > [22mPK-5: simpan dengan pakai_pilihan menyimpan pola AKHIR (pilihan tim), bukan hasil sistem mentah [33m3001[2mms[22m[39m
+ [32m✓[39m test/u6.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 9695[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine API (Generate Otomatis + Batch Remix)[2m > [22mgenerate: start → progress → plan card (engine source, diff, nothing applied) → approve = one undo step [33m3034[2mms[22m[39m
+   [33m[2m✓[22m[39m U6 engine API (Generate Otomatis + Batch Remix)[2m > [22mbatch: table + decisions → approved variants; engine not installed → clear 409 [33m6660[2mms[22m[39m
+ [32m✓[39m test/r12a.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 877[2mms[22m[39m
+   [33m[2m✓[22m[39m R12a AI gambar settings[2m > [22mowner saves provider, model, budget and a key; the key is sealed on disk and never sent back [33m308[2mms[22m[39m
+   [33m[2m✓[22m[39m R12a AI gambar settings[2m > [22m"Tes koneksi" lists models with the key (mocked: no real API call); a refused key says so [33m432[2mms[22m[39m
+ [32m✓[39m test/beliapi-gambar.test.ts [2m([22m[2m4 tests[22m[2m)[22m[90m 123[2mms[22m[39m
+ [32m✓[39m test/w07.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 2278[2mms[22m[39m
+   [33m[2m✓[22m[39m W07 preview streaming[2m > [22mimport probes the real MP4 (duration for the editor) when ffprobe is available [33m794[2mms[22m[39m
+   [33m[2m✓[22m[39m W07 preview streaming[2m > [22msigned URL → full file, byte ranges (206), correct type; the URL needs no token [33m549[2mms[22m[39m
+   [33m[2m✓[22m[39m W07 preview streaming[2m > [22mforged, swapped or expired signatures are refused [33m551[2mms[22m[39m
+   [33m[2m✓[22m[39m W07 preview streaming[2m > [22monly active, intact versions can be streamed [33m378[2mms[22m[39m
+ [32m✓[39m test/x07.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1531[2mms[22m[39m
+   [33m[2m✓[22m[39m X07 silence/scene analysis API[2m > [22manalyze → choose cuts → plan (analysis source, diff, no change) → apply = one undo step [33m1529[2mms[22m[39m
+ [32m✓[39m test/audit-engine.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 9173[2mms[22m[39m
+   [33m[2m✓[22m[39m audit Jenius: engine runner[2m > [22m#2 server stop: the running engine is killed and waited for, queued jobs settled [33m2679[2mms[22m[39m
+   [33m[2m✓[22m[39m audit Jenius: engine runner[2m > [22m#4 two starts on one project at the same moment: two jobs, two ids, no 500; #7 cancel while queued says so [33m2029[2mms[22m[39m
+   [33m[2m✓[22m[39m audit Jenius: engine runner[2m > [22m#9 server start: jobs a previous server left waiting are settled at once (lease freed) [33m1806[2mms[22m[39m
+   [33m[2m✓[22m[39m audit Jenius: engine runner[2m > [22mR1: POST …/lanjut on a song refusal starts a new job that skips the check; anything else is refused [33m2657[2mms[22m[39m
+ [32m✓[39m test/r11.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2236[2mms[22m[39m
+   [33m[2m✓[22m[39m R11 Motion Transfer API[2m > [22mstart → scenes → merge / delete → frame; reviewer reads only; no edit plan [33m2235[2mms[22m[39m
+ [32m✓[39m test/x09.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 4323[2mms[22m[39m
+   [33m[2m✓[22m[39m X09 variants API[2m > [22mcreate → list → approve → render only approved & unchanged → outputs per variant [33m4321[2mms[22m[39m
+ [32m✓[39m test/w06.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2336[2mms[22m[39m
+   [33m[2m✓[22m[39m W06 timeline edit API[2m > [22medit → undo → redo over HTTP, with revision checks; history timelines stay on the server [33m1606[2mms[22m[39m
+   [33m[2m✓[22m[39m W06 timeline edit API[2m > [22minvalid edits are typed 422/400 and change nothing [33m728[2mms[22m[39m
+ [32m✓[39m test/u1.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2530[2mms[22m[39m
+   [33m[2m✓[22m[39m U1 brands API[2m > [22mcreate / list / update / default / export (no paths) / project brand / delete only when unused [33m2529[2mms[22m[39m
+ [32m✓[39m test/pk2-pola-adapters.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 33[2mms[22m[39m
+ [32m✓[39m test/pcr4.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 3543[2mms[22m[39m
+   [33m[2m✓[22m[39m PC-R4 review decision drives variant approval[2m > [22mLulus on a variant approves it for mass render; the decision stays "lulus" on the new revision [33m1182[2mms[22m[39m
+   [33m[2m✓[22m[39m PC-R4 review decision drives variant approval[2m > [22mRevisi on an approved variant withdraws the approval; the revisi stays with the editor [33m1093[2mms[22m[39m
+   [33m[2m✓[22m[39m PC-R4 review decision drives variant approval[2m > [22ma refused decision leaves the variant approval untouched (open comment, empty note, stale revision) [33m719[2mms[22m[39m
+   [33m[2m✓[22m[39m PC-R4 review decision drives variant approval[2m > [22ma normal (non-variant) project is unchanged: no approval commit [33m547[2mms[22m[39m
+ [32m✓[39m test/hapus-proyek.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2718[2mms[22m[39m
+   [33m[2m✓[22m[39m Hapus proyek (keluhan tim 24 Nov): proyek ke Trash, bisa dipulihkan[2m > [22mhapus → hilang dari daftar, ada di Trash, hanya-baca, medianya tetap dilindungi; pulihkan → kembali utuh [33m1925[2mms[22m[39m
+   [33m[2m✓[22m[39m Hapus proyek (keluhan tim 24 Nov): proyek ke Trash, bisa dipulihkan[2m > [22mproyek arsip yang dihapus kembali sebagai arsip [33m786[2mms[22m[39m
+ [32m✓[39m test/x05.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1832[2mms[22m[39m
+   [33m[2m✓[22m[39m X05 project management API[2m > [22mrename, archive (read-only), duplicate, export → import over HTTP [33m1830[2mms[22m[39m
+ [32m✓[39m test/backup.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 852[2mms[22m[39m
+   [33m[2m✓[22m[39m backup verify from Storage[2m > [22mowner registers + verifies (background, read-only); reviewer sees names only [33m850[2mms[22m[39m
+ [32m✓[39m test/outfit.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 15816[2mms[22m[39m
+   [33m[2m✓[22m[39m §29 Ganti Outfit API[2m > [22mkatalog → siapkan → pictures with the saved key → rakit → plan applied; make again is limited [33m9818[2mms[22m[39m
+   [33m[2m✓[22m[39m §29 Ganti Outfit API[2m > [22mbudget: no estimated price → blocked; over the monthly limit → blocked; provider errors are shown [33m5991[2mms[22m[39m
+ [32m✓[39m test/video-ai.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 2044[2mms[22m[39m
+   [33m[2m✓[22m[39m Video AI (OMNI FLASH 1.2 lewat beliapi)[2m > [22ma picture becomes the first frame; the MP4 lands in the project Media; placement is left to the editor [33m1025[2mms[22m[39m
+   [33m[2m✓[22m[39m Video AI (OMNI FLASH 1.2 lewat beliapi)[2m > [22mtext only: no mode/media sent; bad input and a non-beliapi provider are refused clearly [33m1016[2mms[22m[39m
+ [32m✓[39m test/x06.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1593[2mms[22m[39m
+   [33m[2m✓[22m[39m X06 Brand Kit API[2m > [22mGET/POST /api/brand, logo streams as an image, Copilot uses the kit [33m1591[2mms[22m[39m
+ [32m✓[39m test/r6-riwayat.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 1809[2mms[22m[39m
+   [33m[2m✓[22m[39m R6 riwayat signal[2m > [22mrender done on a Batch variant → tandai dirender; other projects send nothing [33m704[2mms[22m[39m
+   [33m[2m✓[22m[39m R6 riwayat signal[2m > [22mR20: with a separate engine code folder, riwayat.py comes from it; cwd stays the data folder [33m408[2mms[22m[39m
+   [33m[2m✓[22m[39m R6 riwayat signal[2m > [22mbatch decisions: struck → lepas, approved → tandai disetujui; bad ids are not sent [33m361[2mms[22m[39m
+   [33m[2m✓[22m[39m R6 riwayat signal[2m > [22ma failing engine call or no engine never throws; the error is reported [33m334[2mms[22m[39m
+ [32m✓[39m test/x08.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 569[2mms[22m[39m
+   [33m[2m✓[22m[39m X08 Brand guard API[2m > [22mbrand-check lists issues; Copilot refuses to write banned claims; render flag type-checked [33m568[2mms[22m[39m
+ [32m✓[39m test/apimart-gambar.test.ts [2m([22m[2m3 tests[22m[2m)[22m[90m 138[2mms[22m[39m
+ [32m✓[39m test/r25b-proxy-otomatis.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1855[2mms[22m[39m
+   [33m[2m✓[22m[39m R25b proxy otomatis untuk media dari mesin[2m > [22mopening a Generate plan queues a proxy for every media version it uses (once each) [33m1854[2mms[22m[39m
+ [32m✓[39m test/audit-state-dir.test.ts [2m([22m[2m1 test[22m[2m)[22m[90m 143[2mms[22m[39m
+ [32m✓[39m test/import-queue.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 8[2mms[22m[39m
+ [32m✓[39m test/audit-backend.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 1202[2mms[22m[39m
+   [33m[2m✓[22m[39m audit Jenius: backend[2m > [22m#3 visuals for many versions at once: at most VISUALS_AT_ONCE FFmpeg passes run together, all answered [33m791[2mms[22m[39m
+   [33m[2m✓[22m[39m audit Jenius: backend[2m > [22m#5 AI connections, prices, budget and errors: owner only; others get the Copilot mode [33m409[2mms[22m[39m
+ [32m✓[39m test/static.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 459[2mms[22m[39m
+ [32m✓[39m test/audit-upload.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 312[2mms[22m[39m
+   [33m[2m✓[22m[39m audit: upload timeout[2m > [22mthe idle timeout is on while receiving and off once all bytes are in [33m310[2mms[22m[39m
+ [32m✓[39m test/w15.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 710[2mms[22m[39m
+   [33m[2m✓[22m[39m W15 online deployment[2m > [22mcheck:deploy flags what must be fixed before going online [33m536[2mms[22m[39m
+ [32m✓[39m test/r22-fitur.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 939[2mms[22m[39m
+   [33m[2m✓[22m[39m R22 project feature over the API[2m > [22mcreate with fitur stores it; without → editor; unknown → 400 and nothing made [33m352[2mms[22m[39m
+   [33m[2m✓[22m[39m R22 project feature over the API[2m > [22mthe list guesses old projects by name; a broken manifest still shows as an error row [33m356[2mms[22m[39m
+ [32m✓[39m test/r9.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 988[2mms[22m[39m
+   [33m[2m✓[22m[39m R9 learning notes via the edit route[2m > [22mrecords words / hook / cut corrections only on an engine draft [33m987[2mms[22m[39m
+ [32m✓[39m test/pk4-outfit-pola.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 22140[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-4 Ganti Outfit membaca pola (sisi app)[2m > [22mpola_dari job -> pola.json dari server, gambar menunggu, buat gambar, rakit, draf berlabel "Beat Spot" [33m12593[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-4 Ganti Outfit membaca pola (sisi app)[2m > [22mbuat gambar dengan isi beda -> job siapkan baru; adegan terkunci memakai look tim; tanpa kunci AI ditolak [33m6147[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-4 Ganti Outfit membaca pola (sisi app)[2m > [22mPola tersimpan: pola_dari {tersimpan} memakai pola dan sound tersimpan; mode lama (tanpa pola_dari) tidak berubah [33m3398[2mms[22m[39m
+ [32m✓[39m test/pk2-pola-ai.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 28008[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: sepakat[2m > [22mmesin membaca, AI memeriksa gambar kecil, sepakat = hijau; gambar terkirim, biaya tercatat, kunci aman [33m1621[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: beda pendapat[2m > [22mbeda 2 ketukan = kuning (bawaan sistem); tim memilih AI -> pola berubah; revisi bentrok 409; pilihan tidak sah 422 [33m1480[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: beda pendapat[2m > [22mtitik yang hanya dilihat AI = kuning (hanya_ai), tidak dipakai kecuali dipilih; yang hanya dilihat sistem = kuning [33m1108[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (alur tetap jalan)[2m > [22mbelum ada koneksi AI -> status mati + pesan, tidak ada panggilan [33m1652[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (alur tetap jalan)[2m > [22mtim mematikan AI (ai:false) -> tidak pernah memanggil AI [33m1512[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (alur tetap jalan)[2m > [22mpenyedia error terus (500) -> gagal setelah percobaan ulang, alur jalan; lalu periksa ulang berhasil [33m2042[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (alur tetap jalan)[2m > [22mkunci ditolak (401) -> gagal "perlu tindakan admin"; jawaban bukan JSON -> gagal tetapi biaya tetap tercatat [33m5216[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (alur tetap jalan)[2m > [22mbatas biaya habis -> ditolak SEBELUM memanggil, status gagal "batas biaya AI", percobaan tidak terpakai [33m1398[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (alur tetap jalan)[2m > [22mharga model belum diisi -> diblokir sebelum memanggil (gerbang biaya yang sama dengan fitur AI lain) [33m987[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 periksa ulang, antrean, pulih, gambar, peran[2m > [22mperiksa ulang maksimal 2 kali (pemeriksaan ke-4 ditolak) [33m1252[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 periksa ulang, antrean, pulih, gambar, peran[2m > [22mdua periksa bersamaan: yang kedua 409 (satu pemeriksaan pada satu waktu untuk job yang sama) [33m1066[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 periksa ulang, antrean, pulih, gambar, peran[2m > [22mstatus "memeriksa" yang menggantung (server mati di tengah jalan) dianggap gagal "terputus, periksa ulang" [33m704[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 periksa ulang, antrean, pulih, gambar, peran[2m > [22mpola_app.json yang diubah tangan tetap dipulihkan ke bentuk sah (jawaban AI diperiksa ulang saat dibaca) [33m604[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 periksa ulang, antrean, pulih, gambar, peran[2m > [22mgambar kecil: hanya nama dari daftar, tanpa .jpg di alamat; path / nama lain 404 [33m614[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 periksa ulang, antrean, pulih, gambar, peran[2m > [22mReviewer hanya membaca (tidak bisa mulai / memilih / memeriksa); permintaan tidak sah ditolak [33m563[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 gambar dalam format tiap penyedia[2m > [22mOpenAI: image_url data URL; Gemini: inline_data; kunci hanya di header [33m1213[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 ronde 3: jawaban AI lama tidak hilang, biaya total, pilihan tanpa AI[2m > [22mpilih AI untuk g3, periksa ulang gagal (500): pola akhir tetap memakai jawaban AI lama, ganti baju tidak hilang [33m837[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 ronde 3: jawaban AI lama tidak hilang, biaya total, pilihan tanpa AI[2m > [22mAI mati: pilihan "ikut AI" untuk titik sistem ditolak 422; titik tidak pernah hilang [33m526[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 ronde 3: jawaban AI lama tidak hilang, biaya total, pilihan tanpa AI[2m > [22mpilihan "ai" yang sudah tersimpan dan jawaban AI tidak ada (berkas diubah tangan) tidak membuang titik ganti baju [33m528[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 ronde 3: jawaban AI lama tidak hilang, biaya total, pilihan tanpa AI[2m > [22m500 sekali lalu berhasil: biaya di job = total buku biaya (panggilan gagal ikut dihitung) [33m600[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 failover antar koneksi AI[2m > [22mkoneksi pertama menjawab 400 (model tanpa gambar), koneksi kedua berhasil; status koneksi pertama TIDAK rusak [33m568[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 failover antar koneksi AI[2m > [22mdua koneksi sama-sama gagal -> status gagal, alur tetap jalan, biaya job = buku biaya [33m600[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 video panjang: AI hanya melihat sebagian lembar kontak[2m > [22m60 dtk dengan 10 lembar: 7 lembar + lembar titik dikirim, titik di bagian akhir abu (bukan kuning), pesan rentang dan jumlah gambar dibuang disimpan [33m664[2mms[22m[39m
+   [33m[2m✓[22m[39m PK-2 video panjang: AI hanya melihat sebagian lembar kontak[2m > [22mvideo di atas 42 dtk: server memilih 2 gambar per detik sendiri; pilihan tim (lembar_hz) tetap dihormati; video pendek tetap 4 [33m601[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m54 passed[39m[22m[90m (54)[39m
+[2m      Tests [22m [1m[32m214 passed[39m[22m[90m (214)[39m
+[2m   Start at [22m 06:34:04
+[2m   Duration [22m 30.85s[2m (transform 2.79s, setup 0ms, collect 40.84s, tests 220.05s, environment 18ms, prepare 31.26s)[22m
+
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mC:/VIBE-hotfix/vm-beatspot-pola/apps/web[39m
+
+ [32m✓[39m test/proxyWait.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 5[2mms[22m[39m
+ [32m✓[39m test/dragFit.test.ts [2m([22m[2m12 tests[22m[2m)[22m[90m 8[2mms[22m[39m
+ [32m✓[39m test/lib.test.ts [2m([22m[2m18 tests[22m[2m)[22m[90m 8[2mms[22m[39m
+ [32m✓[39m test/footageList.test.ts [2m([22m[2m5 tests[22m[2m)[22m[90m 7[2mms[22m[39m
+ [32m✓[39m test/player-bar.test.ts [2m([22m[2m2 tests[22m[2m)[22m[90m 2[2mms[22m[39m
+ [32m✓[39m test/beatspotPola.test.ts [2m([22m[2m10 tests[22m[2m)[22m[90m 10[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m6 passed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[32m52 passed[39m[22m[90m (52)[39m
+[2m   Start at [22m 06:34:36
+[2m   Duration [22m 1.64s[2m (transform 531ms, setup 0ms, collect 963ms, tests 39ms, environment 1ms, prepare 3.10s)[22m
+
+
+> motion-studio-copilot@0.1.0 smoke
+> node scripts/smoke-layout.mjs
+
+smoke: OK (core dist + CLI init/dashboard, server dist: UI web + CSP, health, session, proyek, upload, dashboard)
+
+C:\VIBE-hotfix\vm-beatspot-pola>

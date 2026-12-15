@@ -4,6 +4,7 @@
  * and feels before it is online. The Copilot rule engine is the real one from the core.
  */
 import { emptyKit } from '../brand';
+import { type PolaDemoKeys, createPolaDemo, demoUrl } from './polaDemo';
 import { createDemoMt2, demoTransfer } from './mockMt2';
 import { checkBrandGuard, localDate, validateGuard } from '../../../../packages/core/dist/storage/brandGuard.js';
 import { checkPlan, diffTimelines, planLocal } from '../../../../packages/core/dist/storage/copilot.js';
@@ -141,7 +142,7 @@ const demoBrand = (brand_id: string, name: string, kode: string, colors: string[
   guard: { prices: [], banned, banned_level: 'block' },
 });
 const brandStore = new Map<string, BrandKit>([
-  ['b-demo', demoBrand('b-demo', 'Toko Demo', 'TD', ['#7a1f5c', '#f4d35e'], ['paling murah'])],
+  ['b-demo', { ...demoBrand('b-demo', 'Aysilla Factory', 'AYS', ['#7a1f5c', '#f4d35e'], ['paling murah']), logo: { ref: { media_id: 'm_demo_logo', version_id: 'v_demo_logo' }, corner: 'tr' as const, size: 18, opacity: 1, show: 'sepanjang' as const }, outro: { ref: { media_id: 'm_demo_outro', version_id: 'v_demo_outro' }, detik: 2 } }],
   ['b-lucy', demoBrand('b-lucy', 'Lucy Pants', 'LCY', ['#1b998b'], [])],
 ]);
 let defaultBrand = 'b-demo';
@@ -311,7 +312,7 @@ function runRender(job: RenderJob, short: number) {
 const reviews = new Map<string, { comments: ReviewComment[]; decision: ReviewInfo['decision'] }>();
 
 export function createDemoApi(): Api {
-  const api: Api = {
+  const base: Omit<Api, PolaDemoKeys> & Partial<Pick<Api, PolaDemoKeys>> = {
     session: async () => ({ actor: 'user', workspace_id: 'ws_demo', storage_backend: 'local-fs', auth: 'google', user: { email: 'owner@contoh.com', name: 'Owner' } }),
     logout: async () => ({ ok: true }),
     projects: async () => [...projects.values()].map((s) => ({ project_id: s.p.project_id, name: s.p.name, status: s.p.status, revision: s.p.revision, created_at: s.p.created_at, updated_at: s.p.updated_at, fitur: s.p.fitur ?? 'editor', ...(s.p.brand_id ? { brand_id: s.p.brand_id } : {}) }) satisfies ProjectSummary),
@@ -535,6 +536,7 @@ export function createDemoApi(): Api {
     mediaVisuals: async (vid) => ({ version_id: vid, duration_ms: 0, peaks: null, thumbs: null }),
     makeProxy: async () => 'tidak_perlu' as const,
     streamUrl: async (vid) => {
+      if (demoUrl[vid]) return { url: demoUrl[vid]!, expires_at: now() + 600_000, mime: demoUrl[vid]!.startsWith('data:image/png') ? 'image/png' : 'image/jpeg' };
       const url = sampleUrl(mediaUrl[vid] ?? '') ?? fail(404, 'NOT_FOUND', 'Video contoh tidak termuat');
       return { url, expires_at: now() + 600_000, mime: 'video/mp4' };
     },
@@ -630,6 +632,8 @@ export function createDemoApi(): Api {
     outfitUlang: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
     outfitUbah: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
     outfitBerhenti: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
+    outfitBuatGambar: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
+    outfitKlipUrl: () => '',
     outfitImage: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
     saveImageAi: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
     setImageAiKey: async () => fail(409, 'DEMO', 'Tidak tersedia di demo browser'),
@@ -844,6 +848,10 @@ export function createDemoApi(): Api {
     engineSetExcluded: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     engineSetShotTags: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     outputUrl: async () => ({ url: sampleUrl('hook') ?? fail(404, 'NOT_FOUND', 'Video contoh tidak termuat'), expires_at: now() + 600_000 }),
+  };
+  const api: Api = {
+    ...base,
+    ...createPolaDemo({ fail, now, propose: (id, source, prompt, ops, rationale, warnings) => propose(id, source, prompt, ops, rationale, warnings) }),
   };
   return api;
 }

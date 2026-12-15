@@ -29,7 +29,7 @@ export function SuaraPilihan({ api, kit, value, onChange, audio, setAudio }: { a
           <input type="radio" name={group} aria-label="Suara dari footage" checked={!value} onChange={() => onChange(null)} /> dari footage
         </label>
         <label className="inline" title={vos.length ? undefined : 'Belum ada VO di Aset brand. Buat lewat "Suara dari Teks".'}>
-          <input type="radio" name={group} aria-label="VO dari Library" checked={!!value} disabled={!vos.length} onChange={() => vos[0] && onChange({ aset: vos[0].id, suara_footage: 'mati', subtitle: true })} /> VO dari Library
+          <input type="radio" name={group} aria-label="VO dari Library" checked={!!value} disabled={!vos.length} onChange={() => vos[0] && onChange({ aset: vos[0].id, suara_footage: 'mati', subtitle: true })} /> suara dari Pustaka (VO)
         </label>
         {!vos.length && <span className="muted small">Belum ada VO di Aset brand (buat lewat "Suara dari Teks").</span>}
       </div>
