@@ -589,15 +589,15 @@ const KATALOG_KEY = /^[a-z0-9][a-z0-9_-]{0,39}\/[a-z0-9][a-z0-9_-]{0,39}$/;
 
 export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettings {
   const o = (x ?? {}) as Record<string, unknown>;
-  if (typeof x !== 'object' || x === null || Array.isArray(x)) bad('outfit harus objek');
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) bad('Pengaturan ganti baju tidak sah: muat ulang halaman');
   const extra = Object.keys(o).filter((k) => !['tahap', 'sound', 'model_sendiri', 'teks_atas', 'judul_akhir', 'sub_akhir', 'look', 'target', 'seed', 'siapkan_job', 'pola', 'pola_data', 'adegan', 'kunci', 'logo_pola', 'penutup', 'mulai_gambar'].includes(k));
-  if (extra.length) bad(`outfit: field tidak dikenal ${extra.join(', ')}`);
+  if (extra.length) bad('Ada pengaturan ganti baju yang tidak dikenal: muat ulang halaman');
   const modePola = o.adegan !== undefined || o.pola !== undefined || o.pola_data !== undefined;
   if (!modePola) {
     const pakai = ['kunci', 'logo_pola', 'penutup', 'mulai_gambar'].filter((k) => o[k] !== undefined);
     if (pakai.length) bad('Pengaturan ini hanya untuk Ganti Outfit ikut pola: muat ulang halaman');
   }
-  const tahap = o.tahap === undefined ? 'siapkan' : o.tahap === 'siapkan' || o.tahap === 'rakit' ? o.tahap : bad('outfit.tahap harus siapkan | rakit');
+  const tahap = o.tahap === undefined ? 'siapkan' : o.tahap === 'siapkan' || o.tahap === 'rakit' ? o.tahap : bad('Tahap ganti baju tidak dikenal: muat ulang halaman');
   if (typeof o.sound !== 'string' || !keys.includes(o.sound)) bad('Sound template wajib dipilih');
   if (o.model_sendiri !== true) bad('AI ganti pakaian hanya untuk footage model/kreator sendiri: centang "model sendiri"');
   const opt = (v: unknown, what: string, max: number) => (v === undefined || v === null || v === '' ? null : str(v, what, max) || null);
