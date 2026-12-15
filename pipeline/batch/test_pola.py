@@ -194,6 +194,20 @@ class Ditolak(unittest.TestCase):
         v = gabung(self.d, [jalan(self.d, "b1", 0, 3.0), jalan(self.d, "b2", 1, 3.0)], "gerak", dur_suara=6)
         self.tolak("tanpa-diam", v, "tidak punya bagian diam")
 
+    def test_diam_terakhir_diperpanjang_konsisten_di_pola_json(self):
+        """Sisa jalan < 0,5 dtk sesudah diam terakhir: diam[-1].sampai harus sama dengan adegan[-1].akhir (= akhir video)."""
+        bagian = [jalan(self.d, "e1", 0, 2.25), diam(self.d, "e2", 0, 1.5), jalan(self.d, "e3", 1, 1.25), diam(self.d, "e4", 1, 1.5),
+                  jalan(self.d, "e5", 2, 0.3)]
+        v = gabung(self.d, bagian, "ekor-pendek", dur_suara=6.8)
+        j = buat_job(self.d, "ekor-pendek-job", v)
+        self.assertEqual(jalankan(j).returncode, 0)
+        p = json.loads((j / "out" / "pola.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(p["adegan"]), len(p["diam"]))
+        self.assertEqual(p["diam"][-1]["sampai"], p["adegan"][-1]["akhir"])
+        self.assertEqual(p["adegan"][-1]["akhir"], p["video"]["durasi"])
+        for dm, a in zip(p["diam"], p["adegan"]):
+            self.assertEqual(dm["sampai"], a["akhir"])
+
     def test_tanpa_ketukan(self):
         v = gabung(self.d, [jalan(self.d, "c1", 0, 3.0), diam(self.d, "c2", 0, 2.0)], "senyap", suara="senyap", dur_suara=5)
         self.tolak("tanpa-ketukan", v, "tidak punya ketukan")
@@ -295,6 +309,16 @@ class Unit(unittest.TestCase):
         self.assertEqual(adegan[-1]["akhir"], durasi)
         self.assertEqual(adegan[-1]["ketukan_akhir"], grid.terakhir_sampai(durasi))
         self.assertEqual([t["id"] for t in titik], ["g1", "f1", "g2"])  # tidak ada f2
+
+    def test_adegan_terlalu_panjang_ditolak(self):
+        """Jalan atau diam lebih dari 16 ketukan: ditolak dengan pesan jelas (sama dengan outfit.baca_pola dan aplikasi), bukan ditulis ke pola.json."""
+        fps = 30
+        d = [10.0] * (30 * 12)
+        grid = pola.Grid(120.0, [0.25 + 0.5 * k for k in range(40)])
+        with self.assertRaisesRegex(pola.Ditolak, r"adegan 1 terlalu panjang \(jalan 18 ketukan, batas 16\); pilih pola tersimpan"):
+            pola.susun_adegan([(270, 300)], [], d, fps, 12.0, grid, [])
+        with self.assertRaisesRegex(pola.Ditolak, r"adegan 1 terlalu panjang \(diam 20 ketukan, batas 16\)"):
+            pola.susun_adegan([(30, 330)], [], [10.0] * 345, fps, 11.5, grid, [])
 
     def test_sisa_jalan_cukup_jadi_adegan_tanpa_diam(self):
         fps = 30

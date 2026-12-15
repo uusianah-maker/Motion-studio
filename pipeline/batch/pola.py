@@ -48,6 +48,7 @@ GANDA_D = 0.3              # bingkai ganda (d ~ 0) di tengah gerak = tanda sambu
 GANDA_TETANGGA = 3.0
 JALAN_AKHIR_MIN = 0.5      # sisa jalan sesudah diam terakhir sepanjang ini = adegan tanpa diam
 POLA_MAKS_ADEGAN = 15
+POLA_MAKS_KETUKAN = 16     # jalan / diam per adegan (sama dengan outfit.baca_pola dan POLA_LIMITS di aplikasi)
 TARGET_SISI = 480
 LEMBAR_W, LEMBAR_H, LEMBAR_KOLOM, LEMBAR_BARIS = 180, 320, 6, 4
 
@@ -117,7 +118,7 @@ def baca_selisih(video: Path) -> dict:
         prev, ph = g, h
     cap.release()
     if len(d) < 10 or not fps or fps > FPS_MAKS + 0.5:
-        raise Ditolak("video contoh tidak bisa dibaca (frame terlalu sedikit atau fps tidak wajar)")
+        raise Ditolak("video contoh terlalu pendek atau kecepatan gambarnya tidak wajar")
     return {"d": d, "hc": hc, "fps": fps, "lebar": ukuran[0], "tinggi": ukuran[1]}
 
 
@@ -228,16 +229,16 @@ def susun_adegan(diam: list[tuple[int, int]], potongan: list[dict], d: list[floa
             "sumber_deteksi": {"ganti": "tanpa_diam" if tanpa_diam else "diam", "akhir": asal_akhir},
             "dibulatkan": bool(bulat), "potongan_dalam": [],
         })
-        for k_nama, v in (("jalan_ketukan", kg - cur), ("diam_ketukan", ka - kg)):
-            if v > 16:
-                peringatan.append({"jenis": "panjang_adegan", "adegan": no, "teks": f"adegan {no}: {k_nama.split('_')[0]} {v} ketukan, batas pola 16"})
+        for k_nama, v in (("jalan", kg - cur), ("diam", ka - kg)):
+            if v > POLA_MAKS_KETUKAN:  # batas yang sama dengan outfit.baca_pola dan aplikasi (POLA_LIMITS): tolak, jangan tulis pola yang tidak bisa dipakai
+                raise Ditolak(f"adegan {no} terlalu panjang ({k_nama} {v} ketukan, batas {POLA_MAKS_KETUKAN}); pilih pola tersimpan")
         cur = ka
 
     # potongan semu: potongan di bagian jalan (bukan di sekitar titik), ditambah bingkai ganda
     kandidat = [p for p in potongan if not dalam_diam(p["frame"]) and not dekat_batas(p["frame"])]
     ganda = cari_bingkai_ganda(d, dalam_diam, batas + [p["frame"] for p in potongan])
     if len(ganda) > max(3, durasi / 3):  # terlalu rapat = konversi fps, bukan suntingan
-        peringatan.append({"jenis": "bingkai_ganda_abaikan", "teks": f"{len(ganda)} bingkai kembar di tengah gerak: dianggap konversi fps, tidak dipakai"})
+        peringatan.append({"jenis": "bingkai_ganda_abaikan", "teks": f"{len(ganda)} bingkai kembar di tengah gerak: dianggap hasil ubah kecepatan gambar, tidak dipakai"})
         ganda = []
     kandidat += ganda
     for p in sorted(kandidat, key=lambda x: x["frame"]):
@@ -459,7 +460,7 @@ def jalankan(job_dir: Path) -> int:
         "tempo": {"bpm": round(bpm, 2), "detik_per_ketukan": round(grid.spb, 4), "ketukan_pertama": round(grid.b0, 3), "ketukan": ketukan},
         "ketukan_mulai": adegan[0]["ketukan_mulai"], "ketukan_akhir": adegan[-1]["ketukan_akhir"],
         "adegan": adegan, "titik": titik, "potongan_semu": semu,
-        "diam": [{"dari": round(s / fps, 2), "sampai": round(durasi if e >= n - 1 else e / fps, 2)} for s, e in diam],
+        "diam": [{"dari": round(s / fps, 2), "sampai": adegan[i]["akhir"]} for i, (s, _e) in enumerate(diam)],  # sampai = akhir adegan yang dipakai (diam terakhir bisa diperpanjang)
         "lembar": lembar, "peringatan": peringatan,
     }
     tulis_json(out / "pola.json", hasil)

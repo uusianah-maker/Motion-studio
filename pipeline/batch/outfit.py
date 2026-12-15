@@ -171,6 +171,20 @@ def muat_katalog(job_dir: Path, job: dict) -> dict:
     return item
 
 
+def nama_produk_katalog(job_dir: Path, job: dict, kid: str) -> str:
+    """Kode produk/warna -> "nama produk warna" dari katalog.json untuk pesan tolak (tim tidak melihat kode teknis)."""
+    produk_id, _, warna_id = str(kid).partition("/")
+    try:
+        k = json.loads((job_dir / (job.get("katalog") or "katalog.json")).read_text(encoding="utf-8"))
+        for pr in k.get("produk") or []:
+            if pr.get("id") == produk_id:
+                w = next((w for w in pr.get("warna") or [] if w.get("id") == warna_id), None)
+                return " ".join(x for x in (pr.get("nama") or "", (w or {}).get("nama") or "") if x) or "yang dipilih"
+    except (OSError, ValueError):
+        pass
+    return "yang dipilih"
+
+
 def warna_rata(path: str) -> tuple[float, float, float]:
     """Warna rata-rata produk (Lab, latar terang/transparan dibuang): dasar usulan pasangan."""
     import numpy as np
@@ -504,7 +518,7 @@ def render_jalan(video: Path, rj: dict, frames: int, keluar: Path, frame_png: Pa
     x = f"{c['x_awal']}" if dx == 0 else f"'{c['x_awal']}+({dx})*min(t/{T:.4f}\\,1)'"
     vf = f"crop={c['w']}:{c['h']}:{x}:{c['y']},scale={W}:{H}:flags=lanczos,fps={FPS},setsar=1"
     # +1 frame cadangan: durasi klip (ms dibulatkan) tidak pernah melebihi panjang file; frame itu tidak tampil.
-    ffmpeg(["-ss", f"{rj['mulai']:.3f}", "-i", str(video), "-an", "-vf", vf, "-frames:v", str(frames + 1),
+    ffmpeg(["-ss", f"{rj['mulai']:.3f}", "-i", str(video), "-map", "0:v:0", "-dn", "-map_metadata", "-1", "-an", "-vf", vf, "-frames:v", str(frames + 1),
             "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-r", str(FPS), str(keluar)])
     # Frame diam = frame TERAKHIR klip (sambungan jalan -> diam mulus).
@@ -1007,6 +1021,8 @@ URUTAN_LOGO = {"kiri_tengah_kanan": ("kiri", "tengah", "kanan"), "kiri_kanan": (
 def baca_pola(job_dir: Path, nama: str) -> dict:
     """pola.json (beatspot-pola/1, §33.3) -> dict yang sudah diperiksa."""
     import re
+    if nama != "pola.json":  # aplikasi hanya menulis pola.json; jangan biarkan job.json menunjuk berkas lain (mis. lewat ..\\)
+        raise Ditolak("outfit.pola harus pola.json")
     p = job_dir / nama
     if not p.exists():
         raise Ditolak(f"{nama} tidak ditemukan di folder job")
@@ -1020,16 +1036,16 @@ def baca_pola(job_dir: Path, nama: str) -> dict:
     if not isinstance(ad, list) or not 1 <= len(ad) <= MAKS_ADEGAN:
         raise Ditolak(f"pola harus punya 1-{MAKS_ADEGAN} adegan")
     ids = set()
-    for a in ad:
+    for no, a in enumerate(ad, 1):
         i = a.get("id") if isinstance(a, dict) else None
         if not isinstance(i, str) or not re.fullmatch(r"a\d{1,2}", i) or i in ids:
-            raise Ditolak(f"id adegan tidak sah atau kembar: {i!r}")
+            raise Ditolak(f"id adegan ke-{no} tidak sah atau kembar")
         ids.add(i)
         j, m = a.get("jalan_ketukan"), a.get("diam_ketukan")
         if not (isinstance(j, int) and not isinstance(j, bool) and 1 <= j <= 16):
-            raise Ditolak(f"adegan {i}: jalan_ketukan harus bilangan bulat 1-16")
+            raise Ditolak(f"adegan {no}: jalan_ketukan harus bilangan bulat 1-16")
         if not (isinstance(m, int) and not isinstance(m, bool) and 0 <= m <= 16):
-            raise Ditolak(f"adegan {i}: diam_ketukan harus bilangan bulat 0-16")
+            raise Ditolak(f"adegan {no}: diam_ketukan harus bilangan bulat 0-16")
     if not any(a["diam_ketukan"] >= 1 for a in ad):
         raise Ditolak("pola harus punya paling sedikit 1 adegan dengan diam (ganti baju)")
     return d
@@ -1144,7 +1160,7 @@ def render_penutup(info: dict, frames: int, keluar: Path) -> None:
     faktor = float(info.get("faktor") or 1.0)
     vf = (f"setpts=(PTS-STARTPTS)*{faktor:.6f},fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
           f"crop={W}:{H},setsar=1,tpad=stop_mode=clone:stop=3")
-    ffmpeg(["-i", str(src), "-an", "-vf", vf, "-frames:v", str(frames + 1), "-c:v", "libx264", "-crf", "17", "-preset", "medium",
+    ffmpeg(["-i", str(src), "-map", "0:v:0", "-dn", "-map_metadata", "-1", "-an", "-vf", vf, "-frames:v", str(frames + 1), "-c:v", "libx264", "-crf", "17", "-preset", "medium",
             "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-r", str(FPS), str(keluar)])
 
 
@@ -1191,9 +1207,9 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
     if not isinstance(daftar, list) or [a.get("id") if isinstance(a, dict) else None for a in daftar] != [a["id"] for a in pola["adegan"]]:
         raise Ditolak("outfit.adegan harus memuat id adegan yang sama dengan pola.json, dengan urutan yang sama")
     pakai = {}
-    for a in daftar:
+    for no, a in enumerate(daftar, 1):
         if a.get("footage") not in footage:
-            raise Ditolak(f"adegan {a['id']}: footage {a.get('footage')!r} tidak ada di sumber")
+            raise Ditolak(f"adegan {no}: footage {a.get('footage')} tidak ada di sumber")
         pakai[a["id"]] = a["footage"]
     hilang = sorted({footage[f].name for f in pakai.values() if not footage[f].exists()} | ({sumber[sk].name} if not sumber[sk].exists() else set()))
     if hilang:
@@ -1207,16 +1223,17 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
     look_pil = o.get("look") or {}
     katalog = muat_katalog(job_dir, job)
     for k in kunci:
+        no = ids.index(k) + 1
         if not perlu[k]:
-            raise Ditolak(f"adegan {k} tidak ganti baju (diam 0): tidak bisa dikunci")
+            raise Ditolak(f"adegan {no} tidak ganti baju (diam 0): tidak bisa dikunci")
         lk = look_pil.get(k)
         if not isinstance(lk, dict) or "atasan" not in lk or "bawahan" not in lk:
-            raise Ditolak(f"adegan {k} terkunci: look wajib lengkap (atasan dan bawahan; isi null bila tanpa)")
+            raise Ditolak(f"adegan {no} terkunci: look wajib lengkap (atasan dan bawahan; isi null bila tanpa)")
         for jenis in ("atasan", "bawahan"):
             if lk[jenis] is not None and lk[jenis] not in katalog:
-                raise Ditolak(f"adegan {k} terkunci: produk {lk[jenis]} tidak ada di katalog")
+                raise Ditolak(f"adegan {no} terkunci: produk {nama_produk_katalog(job_dir, job, lk[jenis])} tidak ada di katalog")
         if lk["atasan"] is None and lk["bawahan"] is None:
-            raise Ditolak(f"adegan {k} terkunci: look kosong")
+            raise Ditolak(f"adegan {no} terkunci: look kosong")
     logo_pola = o.get("logo_pola") or "kiri_tengah_kanan"
     if logo_pola not in LOGO_POLA:
         raise Ditolak(f"outfit.logo_pola harus salah satu dari {', '.join(LOGO_POLA)}")
@@ -1394,7 +1411,7 @@ def rakit_pola(job_dir: Path, job: dict, o: dict, out: Path, s: dict, sdir: Path
             continue
         mentah = sout / it["hasil"]
         if not mentah.exists():
-            raise Ditolak(f"gambar AI untuk adegan {aid} ({it['nama']}) belum ada")
+            raise Ditolak(f"gambar AI untuk adegan {aid.lstrip('a')} ({it['nama']}) belum ada")
         shutil.copy2(sout / it["frame"], od / f"{aid}_frame.png")
         akhir = od / f"{aid}_diam.png"
         asli = kembalikan_ukuran(mentah, akhir, it["api"]["pad_kiri"], it["api"]["lebar_pad"])

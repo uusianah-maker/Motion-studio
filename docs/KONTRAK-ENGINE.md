@@ -1240,20 +1240,22 @@ Keputusan owner 15 Des yang dikunci di sini:
   "adegan": [
     { "no": 1, "mulai": 0.0, "ganti": 1.47, "akhir": 3.70,
       "ketukan_mulai": 0, "ketukan_ganti": 2, "ketukan_akhir": 6, "jalan_ketukan": 2, "diam_ketukan": 4,
-      "selisih_ketukan": { "ganti": 0.07, "akhir": -0.16 }, "sumber_deteksi": { "ganti": "diam", "akhir": "potongan" },
+      "selisih_ketukan": { "ganti": 0.08, "akhir": -0.16 }, "sumber_deteksi": { "ganti": "diam", "akhir": "potongan" },
       "dibulatkan": false, "potongan_dalam": [] } ],
   "titik": [
-    { "id": "g1", "jenis": "ganti_baju", "detik": 1.47, "ketukan": 2, "adegan": 1, "beda": 34.1,
+    { "id": "g1", "jenis": "ganti_baju", "detik": 1.47, "ketukan": 2, "adegan": 1, "beda": 19.5,
       "gambar": { "sebelum": "pola/titik_g1_sebelum.jpg", "sesudah": "pola/titik_g1_sesudah.jpg" } },
-    { "id": "f1", "jenis": "ganti_footage", "detik": 3.70, "ketukan": 6, "adegan": 1, "beda": 52.0, "gambar": { "…": "…" } } ],
-  "potongan_semu": [ { "id": "s1", "detik": 11.67, "ketukan": 22, "adegan": 4, "beda": 27.5, "gambar": { "…": "…" } } ],
+    { "id": "f1", "jenis": "ganti_footage", "detik": 3.70, "ketukan": 6, "adegan": 1, "beda": 72.0, "gambar": { "…": "…" } } ],
+  "potongan_semu": [ { "id": "s1", "detik": 11.67, "ketukan": 22, "adegan": 4, "beda": 10.2, "deteksi": "bingkai_ganda", "gambar": { "…": "…" } } ],
   "diam": [ { "dari": 1.47, "sampai": 3.70 } ],
   "lembar": [ { "file": "pola/lembar_01.jpg", "dari": 0.0, "sampai": 6.0, "hz": 4, "kolom": 6, "baris": 4 } ],
   "peringatan": [] }
 ```
 - Semua `detik` = detik video contoh (bukan timeline). `ketukan` = indeks di `tempo.ketukan` (0 = ketukan pertama). `selisih_ketukan` = jarak titik asli ke ketukan tempat ia ditarik (detik, + = titik sebelum ketukan).
 - Potongan **hanya dihitung bila lonjakan 1 frame** (`d[i]` > 1,8 × tetangganya): tanjakan gerak halus (zoom masuk) bukan potongan. Potongan ≤ 3 frame dari awal/akhir diam = titik itu sendiri, bukan semu.
-- `potongan_semu[].deteksi` (field tambahan): `selisih` | `histogram` | `bingkai_ganda`. `bingkai_ganda` = satu frame kembar (`d` < 0,3) di tengah gerak (tetangga `d` > 3) = sambungan suntingan tanpa lonjakan (inilah 11,67 dtk di video contoh: kamera geser); titiknya frame sesudah kembaran. Bila jumlahnya > max(3, durasi/3) dianggap konversi fps dan diabaikan (peringatan `bingkai_ganda_abaikan`).
+- `potongan_semu[].deteksi` (field tambahan): `selisih` | `histogram` | `bingkai_ganda`. `bingkai_ganda` = satu frame kembar (`d` < 0,3) di tengah gerak (tetangga `d` > 3) = sambungan suntingan tanpa lonjakan (inilah 11,67 dtk di video contoh: kamera geser); titiknya frame sesudah kembaran. Bila jumlahnya > max(3, durasi/3) dianggap hasil ubah kecepatan gambar dan diabaikan (peringatan `bingkai_ganda_abaikan`).
+- `diam[].sampai` = `adegan[].akhir` adegan yang sama (bila sisa jalan sesudah diam terakhir < 0,5 dtk, diam terakhir diperpanjang sampai akhir video dan kedua field memakai angka yang diperpanjang itu).
+- Adegan dengan jalan atau diam > 16 ketukan (batas yang sama dengan `baca_pola` dan aplikasi) **ditolak** (kode keluar 2): "adegan N terlalu panjang (jalan M ketukan, batas 16); pilih pola tersimpan". Tidak ada lagi peringatan `panjang_adegan` yang tetap menulis pola.json.
 - Gambar `sebelum`: titik `ganti_baju` = 4 frame sebelum awal diam (melewati transisi), `ganti_footage` dan potongan semu = 1 frame sebelum; `sesudah` = titik + 0,10 dtk.
 - Hasil yang diharapkan dari video contoh PRD §4 (uji PK-1): 119,93 ± 0,1 BPM, ketukan pertama 0,54 ± 0,02, **6 adegan**.
 
@@ -1293,6 +1295,7 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
   "teks_atas": "…", "seed": 1 }
 ```
 - `pola` ada → **mode pola**:
+  - `pola` wajib bernilai tepat `pola.json` (mesin menolak nama lain, termasuk yang memakai `..`);
   - `adegan` wajib, panjang dan urutan `id` sama dengan `pola.json`;
   - `footage` = id footage di `sumber` (bukan sound). Satu footage boleh dipakai beberapa adegan (uji: adegan 5–6 memakai ulang footage 1–2);
   - `sumber` 1–15 footage + 1 sound. Batas 5 footage (`MAKS_FOOTAGE`) hanya untuk mode lama;

@@ -166,6 +166,9 @@ class GantiOutfit(unittest.TestCase):
             n = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames",
                                 "-of", "csv=p=0", str(j / "out" / it["klip"])], capture_output=True, text=True).stdout.strip()
             self.assertEqual(int(n), seg["frame"] + 1)  # +1 frame cadangan (tidak tampil)
+            st = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(j / "out" / it["klip"])],
+                                capture_output=True, text=True).stdout.split()
+            self.assertEqual(st, ["video"])  # klip bersih: tanpa aliran data/suara bawaan sumber
             self.assertIn("Change ONLY the clothes", it["prompt"])
             self.assertEqual(len(it["acuan_katalog"]), 2)
         # Batas potong menempel di grid ketukan (dibulatkan ke frame): selisih <= 1/60 dtk.
@@ -616,8 +619,30 @@ class OutfitPola(unittest.TestCase):
         with self.assertRaisesRegex(outfit.Ditolak, "id adegan yang sama"):
             outfit.jalankan(j, deteksi=deteksi_palsu)
         j = self.data.job_pola("p_footage_asing", [(2, 2, "f9")])
-        with self.assertRaisesRegex(outfit.Ditolak, "footage 'f9' tidak ada"):
+        with self.assertRaisesRegex(outfit.Ditolak, "adegan 1: footage f9 tidak ada di sumber"):
             outfit.jalankan(j, deteksi=deteksi_palsu)
+
+    def test_pesan_tolak_pakai_nomor_adegan_dan_nama_produk(self):
+        """Pesan tolak tidak menampilkan id internal (a3) atau kode produk (kemeja/putih)."""
+        j = self.data.job_pola("p_pesan_ramah", POLA_UJI, kunci=["a1"], look={"a1": {"atasan": "kemeja/ungu", "bawahan": None}})
+        with self.assertRaises(outfit.Ditolak) as c:
+            outfit.jalankan(j, deteksi=deteksi_palsu)
+        self.assertIn("adegan 1 terkunci", str(c.exception))
+        self.assertNotIn("kemeja/ungu", str(c.exception))
+        self.assertNotRegex(str(c.exception), r"\ba\d\b")
+        j = self.data.job_pola("p_footage_asing2", [(2, 2, "f9")])
+        with self.assertRaises(outfit.Ditolak) as c:
+            outfit.jalankan(j, deteksi=deteksi_palsu)
+        self.assertNotIn("'", str(c.exception))
+
+    def test_nama_berkas_pola_dikunci(self):
+        d = self.tmp / "pj_nama"
+        d.mkdir()
+        (d / "lain.json").write_text(json.dumps({"schema": "beatspot-pola/1", "adegan": [{"id": "a1", "jalan_ketukan": 2, "diam_ketukan": 2}]}), encoding="utf-8")
+        for nama in ("lain.json", "..\\pola.json", "../pola.json", "sub/pola.json"):
+            with self.subTest(nama):
+                with self.assertRaisesRegex(outfit.Ditolak, "harus pola.json"):
+                    outfit.baca_pola(d, nama)
 
     def test_validasi_pola_json(self):
         buruk = [
