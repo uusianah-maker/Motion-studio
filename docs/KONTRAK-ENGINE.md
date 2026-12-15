@@ -1309,6 +1309,7 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
   - per adegan dengan `jalan_ketukan` J: `rencana_jalan` memakai J dari pola (bukan 4/3). Footage lebih pendek dari J × detik_per_ketukan + 0,1 dtk → ditolak `"adegan N (<nama file>): footage terlalu pendek, butuh X dtk"` (app sudah mengecek lebih dulu di langkah 2);
   - footage yang dipakai ulang: segmen yang tidak tumpang tindih dengan adegan sebelumnya diutamakan (skor −50 % kalau tumpang tindih), bukan syarat;
   - adegan dengan `diam_ketukan: 0`: klip jalan saja, tanpa frame API, prompt, maupun gambar;
+  - klip jalan dan klip penutup (video) hanya berisi satu aliran video: `-map 0:v:0 -dn -map_metadata -1` (tanpa aliran data atau suara bawaan file sumber);
   - item di `out/outfit.json`:
     - `footage` = **id adegan** (supaya rute app `…/gambar/:footage/…` tetap dipakai), `adegan` = id adegan yang sama, `sumber_footage` = id footage asli;
     - `jalan.ketukan` = J, `diam_ketukan`, `terkunci`, `logo_posisi` (`kiri` | `tengah` | `kanan` | null);
