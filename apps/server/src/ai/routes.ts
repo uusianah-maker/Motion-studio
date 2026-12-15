@@ -45,7 +45,8 @@ function baseUrl(provider: ProviderId, v: unknown, dev: boolean): string | null 
     return null;
   }
   if (typeof v !== 'string') throw bad('base_url tidak valid');
-  const url = v.replace(/\/+$/, '');
+  // "http://127.0.0.1:20128/v1" and "…:20128" mean the same server: the app adds /v1 itself.
+  const url = v.trim().replace(/\/+$/, '').replace(/\/v1$/, '');
   if (official) {
     if (url === official) return null;
     if (dev && LOOPBACK_RE.test(url)) return url;
