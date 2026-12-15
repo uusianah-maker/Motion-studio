@@ -595,7 +595,7 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
   const modePola = o.adegan !== undefined || o.pola !== undefined || o.pola_data !== undefined;
   if (!modePola) {
     const pakai = ['kunci', 'logo_pola', 'penutup', 'mulai_gambar'].filter((k) => o[k] !== undefined);
-    if (pakai.length) bad(`outfit.${pakai[0]} hanya untuk Ganti Outfit ikut pola`);
+    if (pakai.length) bad('Pengaturan ini hanya untuk Ganti Outfit ikut pola: muat ulang halaman');
   }
   const tahap = o.tahap === undefined ? 'siapkan' : o.tahap === 'siapkan' || o.tahap === 'rakit' ? o.tahap : bad('outfit.tahap harus siapkan | rakit');
   if (typeof o.sound !== 'string' || !keys.includes(o.sound)) bad('Sound template wajib dipilih');
@@ -604,13 +604,13 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
   const sumberIds = new Set(keys.filter((k) => k !== o.sound).map((k) => k.slice(8)));
   let adegan: { id: string; footage: string }[] | undefined;
   if (modePola) {
-    if (o.pola !== undefined && o.pola !== 'pola.json') bad('outfit.pola harus "pola.json"');
-    if (o.pola === undefined && o.pola_data === undefined) bad('outfit.adegan butuh pola (pola_dari)');
-    if (!Array.isArray(o.adegan) || o.adegan.length < 1 || o.adegan.length > POLA_LIMITS.adegan) bad(`outfit.adegan harus 1–${POLA_LIMITS.adegan} adegan`);
+    if (o.pola !== undefined && o.pola !== 'pola.json') bad('Pola belum dipilih: muat ulang halaman');
+    if (o.pola === undefined && o.pola_data === undefined) bad('Pola belum dipilih: muat ulang halaman');
+    if (!Array.isArray(o.adegan) || o.adegan.length < 1 || o.adegan.length > POLA_LIMITS.adegan) bad(`Jumlah adegan harus 1–${POLA_LIMITS.adegan}`);
     const seen = new Set<string>();
     adegan = (o.adegan as unknown[]).map((a, i) => {
       const ao = (a ?? {}) as Record<string, unknown>;
-      if (typeof a !== 'object' || a === null || Array.isArray(a) || Object.keys(ao).some((k) => k !== 'id' && k !== 'footage')) bad(`Adegan ${i + 1}: isinya harus { id, footage }`);
+      if (typeof a !== 'object' || a === null || Array.isArray(a) || Object.keys(ao).some((k) => k !== 'id' && k !== 'footage')) bad(`Adegan ${i + 1}: isinya tidak sah, muat ulang halaman`);
       if (typeof ao.id !== 'string' || !ADEGAN_ID.test(ao.id) || seen.has(ao.id)) bad(`Adegan ${i + 1}: id tidak sah atau kembar`);
       seen.add(ao.id as string);
       if (typeof ao.footage !== 'string' || !sumberIds.has(ao.footage)) bad(`Adegan ${i + 1}: footage ${String(ao.footage)} tidak ada di sumber`);
@@ -618,7 +618,7 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
     });
     if (o.pola_data !== undefined) {
       const pd = validatePola(o.pola_data, 'outfit.pola_data');
-      if (pd.adegan.length !== adegan.length || pd.adegan.some((a, i) => a.id !== adegan![i]!.id)) bad('outfit.adegan harus sama dengan adegan pola (jumlah dan id)');
+      if (pd.adegan.length !== adegan.length || pd.adegan.some((a, i) => a.id !== adegan![i]!.id)) bad('Adegan tidak sama dengan pola yang dipilih: muat ulang halaman');
     }
     const dipakai = new Set(adegan.map((a) => a.footage));
     const nganggur = [...sumberIds].filter((f) => !dipakai.has(f));
@@ -665,8 +665,8 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
       }
     }
     if (o.logo_pola !== undefined) logo_pola = (LOGO_POLA as readonly unknown[]).includes(o.logo_pola) ? (o.logo_pola as LogoPola) : bad('Pilihan pindah logo tidak dikenal: muat ulang halaman');
-    if (o.penutup !== undefined) penutup = (PENUTUP_POLA as readonly unknown[]).includes(o.penutup) ? (o.penutup as PenutupPola) : bad('outfit.penutup harus brand | katalog | tanpa');
-    if (o.mulai_gambar !== undefined) mulai_gambar = typeof o.mulai_gambar === 'boolean' ? o.mulai_gambar : bad('outfit.mulai_gambar harus true atau false');
+    if (o.penutup !== undefined) penutup = (PENUTUP_POLA as readonly unknown[]).includes(o.penutup) ? (o.penutup as PenutupPola) : bad('Pilihan penutup tidak dikenal: muat ulang halaman');
+    if (o.mulai_gambar !== undefined) mulai_gambar = typeof o.mulai_gambar === 'boolean' ? o.mulai_gambar : bad('Pilihan mulai membuat gambar tidak dikenal: muat ulang halaman');
   }
   return {
     tahap,

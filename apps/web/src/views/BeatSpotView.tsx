@@ -517,7 +517,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
                 <input aria-label="Tagline" value={tagline} maxLength={120} onChange={(e) => setTagline(e.target.value)} />
               </label>
             </div>
-            <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+            <div className="row bpTombolBaris">
               <button className="btn primary" disabled={!installed || !footageItems.length || linkSalah.length > 0 || folderMuat || folderGagal.length > 0 || !brand || busy || job?.state === 'berjalan' || job?.state === 'menunggu'} onClick={() => void start()}>
                 {job?.state === 'berjalan' || job?.state === 'menunggu' ? 'Sedang berjalan…' : '♪ Susun Beat Spot'}
               </button>

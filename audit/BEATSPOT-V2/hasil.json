@@ -92,6 +92,10 @@
   "ok": true
  },
  {
+  "id": "desktop 1-video-contoh teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "desktop 1-video-contoh semua foto termuat",
   "ok": true
  },
@@ -161,6 +165,10 @@
  },
  {
   "id": "desktop 2-footage tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "desktop 2-footage teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -240,6 +248,10 @@
   "ok": true
  },
  {
+  "id": "desktop 3-produk teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "desktop 3-produk semua foto termuat",
   "ok": true
  },
@@ -304,6 +316,10 @@
   "ok": true
  },
  {
+  "id": "desktop 4-cek-hasil teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "desktop 4-cek-hasil semua foto termuat",
   "ok": true
  },
@@ -348,6 +364,10 @@
   "ok": true
  },
  {
+  "id": "desktop 5-setujui teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "desktop 5-setujui semua foto termuat",
   "ok": true
  },
@@ -381,6 +401,10 @@
  },
  {
   "id": "desktop 5b-sudah-disetujui tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "desktop 5b-sudah-disetujui teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -424,6 +448,10 @@
   "ok": true
  },
  {
+  "id": "desktop 6-tab-potong teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "desktop 6-tab-potong semua foto termuat",
   "ok": true
  },
@@ -441,6 +469,10 @@
  },
  {
   "id": "desktop 7-katalog tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "desktop 7-katalog teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -556,6 +588,10 @@
   "ok": true
  },
  {
+  "id": "hp 1-video-contoh teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp 1-video-contoh semua foto termuat",
   "ok": true
  },
@@ -625,6 +661,10 @@
  },
  {
   "id": "hp 2-footage tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp 2-footage teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -704,6 +744,10 @@
   "ok": true
  },
  {
+  "id": "hp 3-produk teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp 3-produk semua foto termuat",
   "ok": true
  },
@@ -768,6 +812,10 @@
   "ok": true
  },
  {
+  "id": "hp 4-cek-hasil teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp 4-cek-hasil semua foto termuat",
   "ok": true
  },
@@ -812,6 +860,10 @@
   "ok": true
  },
  {
+  "id": "hp 5-setujui teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp 5-setujui semua foto termuat",
   "ok": true
  },
@@ -845,6 +897,10 @@
  },
  {
   "id": "hp 5b-sudah-disetujui tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp 5b-sudah-disetujui teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -888,6 +944,10 @@
   "ok": true
  },
  {
+  "id": "hp 6-tab-potong teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp 6-tab-potong semua foto termuat",
   "ok": true
  },
@@ -905,6 +965,10 @@
  },
  {
   "id": "hp 7-katalog tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp 7-katalog teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -1020,6 +1084,10 @@
   "ok": true
  },
  {
+  "id": "hp375 1-video-contoh teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp375 1-video-contoh semua foto termuat",
   "ok": true
  },
@@ -1089,6 +1157,10 @@
  },
  {
   "id": "hp375 2-footage tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp375 2-footage teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -1168,6 +1240,10 @@
   "ok": true
  },
  {
+  "id": "hp375 3-produk teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp375 3-produk semua foto termuat",
   "ok": true
  },
@@ -1232,6 +1308,10 @@
   "ok": true
  },
  {
+  "id": "hp375 4-cek-hasil teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp375 4-cek-hasil semua foto termuat",
   "ok": true
  },
@@ -1276,6 +1356,10 @@
   "ok": true
  },
  {
+  "id": "hp375 5-setujui teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp375 5-setujui semua foto termuat",
   "ok": true
  },
@@ -1309,6 +1393,10 @@
  },
  {
   "id": "hp375 5b-sudah-disetujui tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp375 5b-sudah-disetujui teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -1352,6 +1440,10 @@
   "ok": true
  },
  {
+  "id": "hp375 6-tab-potong teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp375 6-tab-potong semua foto termuat",
   "ok": true
  },
@@ -1369,6 +1461,10 @@
  },
  {
   "id": "hp375 7-katalog tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp375 7-katalog teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -1484,6 +1580,10 @@
   "ok": true
  },
  {
+  "id": "hp360 1-video-contoh teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp360 1-video-contoh semua foto termuat",
   "ok": true
  },
@@ -1553,6 +1653,10 @@
  },
  {
   "id": "hp360 2-footage tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp360 2-footage teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -1632,6 +1736,10 @@
   "ok": true
  },
  {
+  "id": "hp360 3-produk teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp360 3-produk semua foto termuat",
   "ok": true
  },
@@ -1696,6 +1804,10 @@
   "ok": true
  },
  {
+  "id": "hp360 4-cek-hasil teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp360 4-cek-hasil semua foto termuat",
   "ok": true
  },
@@ -1740,6 +1852,10 @@
   "ok": true
  },
  {
+  "id": "hp360 5-setujui teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp360 5-setujui semua foto termuat",
   "ok": true
  },
@@ -1773,6 +1889,10 @@
  },
  {
   "id": "hp360 5b-sudah-disetujui tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp360 5b-sudah-disetujui teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {
@@ -1816,6 +1936,10 @@
   "ok": true
  },
  {
+  "id": "hp360 6-tab-potong teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
+  "ok": true
+ },
+ {
   "id": "hp360 6-tab-potong semua foto termuat",
   "ok": true
  },
@@ -1833,6 +1957,10 @@
  },
  {
   "id": "hp360 7-katalog tidak ada tombol yang menonjol keluar kartu",
+  "ok": true
+ },
+ {
+  "id": "hp360 7-katalog teks terbaca (tidak menjadi kolom sempit / angka tidak patah)",
   "ok": true
  },
  {

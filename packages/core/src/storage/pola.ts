@@ -103,12 +103,12 @@ export const UBAH_KUNCI = ['geser', 'hapus', 'tambah'] as const;
 
 export function validateUbah(x: unknown): PolaUbah {
   if (x === undefined || x === null) return {};
-  if (!isObj(x)) return bad('ubah harus objek');
+  if (!isObj(x)) return bad('Perubahan pola tidak sah: muat ulang halaman');
   const extra = Object.keys(x).filter((k) => !(UBAH_KUNCI as readonly string[]).includes(k));
   if (extra.length) bad(`ubah: ada isian yang tidak dikenal`);
   const out: PolaUbah = {};
   if (x.geser !== undefined) {
-    if (!Array.isArray(x.geser) || x.geser.length > POLA_LIMITS.ubahMaks) bad(`daftar geseran harus berupa daftar (maksimal ${POLA_LIMITS.ubahMaks})`);
+    if (!Array.isArray(x.geser) || x.geser.length > POLA_LIMITS.ubahMaks) bad(`Daftar geseran tidak sah (maksimal ${POLA_LIMITS.ubahMaks})`);
     out.geser = (x.geser as unknown[]).map((g, i) => {
       if (!isObj(g) || Object.keys(g).some((k) => k !== 'id' && k !== 'delta')) return bad(`titik yang digeser (nomor ${i + 1}) tidak lengkap`);
       if (typeof g.id !== 'string' || !/^[gf]\d{1,2}$/.test(g.id)) bad(`titik yang digeser (nomor ${i + 1}) tidak dikenal`);

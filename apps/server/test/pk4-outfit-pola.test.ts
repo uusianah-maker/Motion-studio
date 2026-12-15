@@ -321,6 +321,22 @@ describe('PK-4 ronde 3: biaya, peran, dan klik ganda', () => {
     return { pj, jid, v };
   };
 
+  it.skipIf(!hasFfmpeg)('ronde 6: harga gambar belum diisi: owner diarahkan ke menu AI, peran lain hanya diminta menghubungi owner', async () => {
+    const t = await setup();
+    const { jid } = await siap(t, null, 5000);
+    t.asRole('owner');
+    const mo = await t.call(`/api/projects/b/outfit/${jid}/buat-gambar`, {});
+    expect(mo.status, JSON.stringify(mo.json)).toBe(409);
+    expect(mo.json.error.message).toMatch(/menu AI/);
+    for (const r of ['editor'] as const) {
+      t.asRole(r);
+      const me = await t.call(`/api/projects/b/outfit/${jid}/buat-gambar`, {});
+      expect(me.status, r).toBe(409);
+      expect(me.json.error.message, r).toBe('Harga AI gambar belum diisi owner, hubungi owner');
+    }
+    expect(t.seen).toHaveLength(0); // tidak ada panggilan AI berbayar
+  }, 120_000);
+
   it.skipIf(!hasFfmpeg)('perkiraan total melewati batas bulan ini (satu gambar masih muat): 409, tidak ada gambar, buku pakai tidak bertambah', async () => {
     const t = await setup();
     const { jid, v } = await siap(t, 2000, 5000);

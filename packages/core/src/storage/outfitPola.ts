@@ -25,13 +25,13 @@ export type PolaDari = { job_id: string } | { tersimpan: string };
 
 /** `pola_dari` dari browser: tepat satu dari `job_id` atau `tersimpan`, tanpa field lain (terutama tanpa angka pola). */
 export function validatePolaDari(x: unknown): PolaDari {
-  if (typeof x !== 'object' || x === null || Array.isArray(x)) return bad('pola_dari harus { job_id } atau { tersimpan }');
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return bad('Pola belum dipilih: muat ulang halaman');
   const o = x as Record<string, unknown>;
   const keys = Object.keys(o);
-  if (keys.length !== 1) return bad('pola_dari harus berisi tepat satu: job_id atau tersimpan');
-  if (keys[0] === 'job_id') return isJobId(o.job_id) ? { job_id: o.job_id as string } : bad('pola_dari.job_id tidak valid');
-  if (keys[0] === 'tersimpan') return typeof o.tersimpan === 'string' && /^p-[a-z0-9-]{1,40}$/.test(o.tersimpan) ? { tersimpan: o.tersimpan } : bad('pola_dari.tersimpan tidak valid');
-  return bad('pola_dari harus berisi job_id atau tersimpan');
+  if (keys.length !== 1) return bad('Pilih video contoh atau pola tersimpan, jangan keduanya');
+  if (keys[0] === 'job_id') return isJobId(o.job_id) ? { job_id: o.job_id as string } : bad('Video contoh tidak dikenal: muat ulang halaman');
+  if (keys[0] === 'tersimpan') return typeof o.tersimpan === 'string' && /^p-[a-z0-9-]{1,40}$/.test(o.tersimpan) ? { tersimpan: o.tersimpan } : bad('Pola tersimpan tidak dikenal: muat ulang halaman');
+  return bad('Pola belum dipilih: muat ulang halaman');
 }
 
 export interface PolaUntukOutfit {

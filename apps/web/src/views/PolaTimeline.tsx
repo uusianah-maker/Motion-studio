@@ -164,7 +164,7 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, awal = 0, warna,
                   {a.diam_ketukan > 0 ? (
                     <>
                       <span className="bpNow">{dtk(awal + detikKetukan(a.ketukan_ganti, bpm), 2)}</span>
-                      <div className="small muted bpUnit">ketukan ke-{a.ketukan_ganti + 1}</div>
+                      <div className="small muted bpUnit">ketukan <span style={{ whiteSpace: 'nowrap' }}>ke-{a.ketukan_ganti + 1}</span></div>
                     </>
                   ) : (
                     <span className="small muted">tanpa ganti baju</span>

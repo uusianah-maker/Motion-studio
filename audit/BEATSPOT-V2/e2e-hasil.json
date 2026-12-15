@@ -1,10 +1,10 @@
 {
- "dibuat": "2026-12-15T06:17:57.437Z",
+ "dibuat": "2026-12-15T08:38:09.222Z",
  "hasil": [
   {
    "id": "A0-01 katalog Aysilla tersimpan (3 produk, 29 foto)",
    "ok": true,
-   "detail": "{\"katalog\":{\"schema\":\"katalog-produk/1\",\"brand_id\":\"b-3e30969483ad\",\"revision\":1,\"updated_at\":1797314649398,\"produk\":[{\""
+   "detail": "{\"katalog\":{\"schema\":\"katalog-produk/1\",\"brand_id\":\"b-9f8927cbbebd\",\"revision\":1,\"updated_at\":1797323273487,\"produk\":[{\""
   },
   {
    "id": "A0-02 koneksi teks (AI palsu lokal) terpasang",
@@ -19,7 +19,7 @@
   {
    "id": "A0-03 AI gambar (palsu lokal) diatur",
    "ok": true,
-   "detail": "{\"gambar\":{\"provider\":\"openai\",\"endpoint\":\"http://127.0.0.1:50984\",\"model\":\"gpt-image-1\",\"budget\":{\""
+   "detail": "{\"gambar\":{\"provider\":\"openai\",\"endpoint\":\"http://127.0.0.1:54240\",\"model\":\"gpt-image-1\",\"budget\":{\""
   },
   {
    "id": "A0-04 kunci gambar tersimpan",
@@ -224,7 +224,7 @@
   {
    "id": "A5-01 footage kurang satu (5 dari 6 adegan) -> ditolak",
    "ok": true,
-   "detail": "422 outfit.adegan harus sama dengan adegan pola (jumlah dan id)"
+   "detail": "422 Adegan tidak sama dengan pola yang dipilih: muat ulang halaman"
   },
   {
    "id": "A5-02 adegan memakai footage yang tidak diunggah -> ditolak",
@@ -739,7 +739,7 @@
   {
    "id": "UI1 UI1 proyek \"Beat Spot …\" dibuat oleh halaman",
    "ok": true,
-   "detail": "{\"pid\":\"p-08473d52bced\",\"nama\":\"Beat Spot Aysilla Factory 2026-12-15\",\"polaJid\":\"AYS-20261215-013\",\"rakitJid\":\"AYS-20261215-016\"}"
+   "detail": "{\"pid\":\"p-148ca4319069\",\"nama\":\"Beat Spot Aysilla Factory 2026-12-15\",\"polaJid\":\"AYS-20261215-013\",\"rakitJid\":\"AYS-20261215-016\"}"
   },
   {
    "id": "UI1 UI1 draf dari halaman: semua potongan di ketukan (selisih <= 1 frame)",
@@ -754,7 +754,7 @@
   {
    "id": "UI1 UI1 adegan 2 memakai produk yang dikunci tim (Kemeja Krem, Lucy Pants Ivory)",
    "ok": true,
-   "detail": "{\"atasan\":{\"id\":\"kemeja/krem\",\"produk\":\"kemeja\",\"nama_produk\":\"Kemeja\",\"jenis\":\"atasan\",\"warna\":\"Krem\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_c05fa4c384360936/v_049a208b3021cd13.png\"},\"bawahan\":{\"id\":\"lucy-pants/ivory\",\"produk\":\"lucy-pants\",\"nama_produk\":\"Lucy Pants\",\"jenis\":\"bawahan\",\"warna\":\"Ivory\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_579a857b996676bc/v_8b5bd94a914a0831.png\"},\"dipilih\":\"tim\"}"
+   "detail": "{\"atasan\":{\"id\":\"kemeja/krem\",\"produk\":\"kemeja\",\"nama_produk\":\"Kemeja\",\"jenis\":\"atasan\",\"warna\":\"Krem\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_779830985a3dd161/v_d6b736c0c13c9ba8.png\"},\"bawahan\":{\"id\":\"lucy-pants/ivory\",\"produk\":\"lucy-pants\",\"nama_produk\":\"Lucy Pants\",\"jenis\":\"bawahan\",\"warna\":\"Ivory\",\"path\":\"C:/VIBE-hotfix/uji-beatspot-pola/ws/SHARED_MEDIA/m_9cb7183f0124265d/v_02fdc8884311cc0f.png\"},\"dipilih\":\"tim\"}"
   },
   {
    "id": "UI1 UI1 perintah gambar adegan 2 menyebut produk terkunci",
@@ -1209,6 +1209,7 @@
    "ketukan": 2,
    "detik_file": 1.37,
    "faktor": 1,
+   "ekor_diam": 0,
    "dipangkas_ketukan": 2,
    "file": "outfit/penutup.mp4"
   }
@@ -1320,7 +1321,7 @@
   }
  ],
  "ui1": {
-  "pid": "p-08473d52bced",
+  "pid": "p-148ca4319069",
   "nama": "Beat Spot Aysilla Factory 2026-12-15",
   "polaJid": "AYS-20261215-013",
   "rakitJid": "AYS-20261215-016"
@@ -1331,7 +1332,7 @@
   "polaTersimpan": "p-pola-dari-editor",
   "outfitJid": "AYS-20261215-022"
  },
- "durasi_menit": 13.9,
+ "durasi_menit": 10.35,
  "ai_palsu": {
   "panggilan_gambar": 23,
   "panggilan_teks": 11

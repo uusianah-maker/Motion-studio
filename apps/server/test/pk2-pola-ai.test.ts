@@ -17,7 +17,7 @@ import { HOST, createApp } from '../src/app.js';
 import { createCopilot } from '../src/copilot.js';
 import { type EngineConfig, StorageService, createProject, engineJobDir, initWorkspace, readAudit } from '../src/core.js';
 import { createEngine } from '../src/engine.js';
-import { createPola } from '../src/pola.js';
+import { createPola, tanpaAngkaBiaya } from '../src/pola.js';
 import type { Role } from '../src/roles.js';
 import { apiRoutes } from '../src/routes.js';
 
@@ -337,7 +337,7 @@ describe('PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (a
     const t = await setup({ budget: { daily_usd: 0, monthly_usd: 0, per_request_usd: 0 } });
     const job = await t.mulai();
     const v = await t.tunggu(job, ['gagal']);
-    expect(v.ai.alasan).toMatch(/^batas biaya AI/);
+    expect(v.ai.alasan).toBe('batas biaya AI tercapai, hubungi owner');
     expect(v.ai.percobaan).toBe(0);
     expect(v.ai.sisa_periksa).toBe(3);
     expect(v.ai.sisa_ulang).toBe(2); // "periksa ulang" paling banyak 2 kali, walau belum ada pemeriksaan sama sekali
@@ -363,7 +363,7 @@ describe('PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (a
     const b = await setup({ budget: { daily_usd: 0, monthly_usd: 0, per_request_usd: 0 } });
     const jb = await b.mulai();
     const vb = await b.tunggu(jb, ['gagal']);
-    expect(vb.ai.alasan).toMatch(/^batas biaya AI/);
+    expect(vb.ai.alasan).toBe('batas biaya AI tercapai, hubungi owner'); // kalimat tetap, tanpa sisa kurung atau titik
     for (const r of ['editor', 'reviewer', 'owner'] as const) {
       b.asRole(r);
       const x = (await b.lihat(jb)).json;
@@ -375,7 +375,7 @@ describe('PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (a
     const t = await setup();
     await t.store.update(t.store.connections()[0]!.connection_id, { prices: { input_per_mtok: 0, output_per_mtok: 0, per_audio_minute: 0 } });
     const v = await t.tunggu(await t.mulai(), ['gagal']);
-    expect(v.ai.alasan).toMatch(/batas biaya AI.*Harga/);
+    expect(v.ai.alasan).toBe('batas biaya AI: harga model belum diisi, hubungi owner');
     expect(t.fake.state.requests).toHaveLength(0);
   });
 });
@@ -746,5 +746,17 @@ describe('PK-2 video panjang: AI hanya melihat sebagian lembar kontak', () => {
     expect(await hz(await t.mulai({ lembar_hz: 4 }))).toBe(4);
     await atur(23.43);
     expect(await hz(await t.mulai())).toBe(4);
+  });
+});
+
+describe('ronde 6: tanpaAngkaBiaya merapikan pesan lama penjaga biaya', () => {
+  it('pesan per permintaan (dengan percobaan sebelumnya), harian, bulanan, dan gabungan dua koneksi', () => {
+    expect(tanpaAngkaBiaya('Perkiraan biaya $0.0200 (+ $0.0100 dari percobaan sebelumnya) melebihi batas per permintaan $0.0500.')).toBe('Perkiraan biaya melebihi batas per permintaan.');
+    expect(tanpaAngkaBiaya('Perkiraan biaya $0.0200 melebihi batas per permintaan $0.0500.')).toBe('Perkiraan biaya melebihi batas per permintaan.');
+    expect(tanpaAngkaBiaya('Batas harian $1.00 akan terlewati (terpakai $0.90, perkiraan $0.20).')).toBe('Batas harian akan terlewati.');
+    expect(tanpaAngkaBiaya('Batas bulanan $20.00 akan terlewati (terpakai $19.90 + $0.05 berjalan, perkiraan $0.20).')).toBe('Batas bulanan akan terlewati.');
+    const dua = tanpaAngkaBiaya('A: Batas harian $1.00 akan terlewati (terpakai $0.90, perkiraan $0.20).; B: Batas bulanan $20.00 akan terlewati (terpakai $19.90, perkiraan $0.20).');
+    expect(dua).toBe('A: Batas harian akan terlewati; B: Batas bulanan akan terlewati.');
+    expect(dua).not.toMatch(/\s;|\.;|\$|\d/);
   });
 });

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { newestImageModel, openImageAiStore, providerFromKey } from '../src/ai/imageAi.js';
 import { HOST, createApp } from '../src/app.js';
 import { createCopilot } from '../src/copilot.js';
-import { type EngineConfig, StorageService, createProject, initWorkspace, readBrandFor, readProject } from '../src/core.js';
+import { type EngineConfig, StorageService, createProject, engineJobDir, initWorkspace, readBrandFor, readProject } from '../src/core.js';
 import { createEngine } from '../src/engine.js';
 import { createOutfit } from '../src/outfit.js';
 import type { Role } from '../src/roles.js';
@@ -220,7 +220,7 @@ describe('§29 Ganti Outfit API', () => {
     const body = { sources: t.sources, outfit: { sound: '$sumber:snd', model_sendiri: true } };
     const j1 = (await t.call('/api/projects/b/outfit', body)).json.job.job_id;
     const v1 = await t.until(j1, ['gagal']);
-    expect(v1.items[0].gambar.alasan).toMatch(/perkiraan harga per gambar/);
+    expect(v1.items[0].gambar.alasan).toBe('Harga AI gambar belum diisi owner, hubungi owner'); // alasan tersimpan terlihat semua peran: tanpa menu yang hanya bisa dibuka owner
     expect(t.seen).toHaveLength(0);
 
     // 3000 per picture, limit 5000: the first is made, the second would pass the limit.
@@ -234,6 +234,20 @@ describe('§29 Ganti Outfit API', () => {
       t.asRole(r);
       const x = await t.call(`/api/projects/b/outfit/${j2}`);
       expect(JSON.stringify(x.json)).not.toMatch(/(?<![\d.])5000(?![\d])|\d+ dari \d+/);
+    }
+    // Job lama (sebelum angka dibuang dari alasan) bisa masih menyimpan angka batas: peran selain owner tidak boleh melihatnya.
+    const stateFile = path.join(engineJobDir(t.ws, 'b', j2), 'outfit_app.json');
+    const state = JSON.parse(await fsp.readFile(stateFile, 'utf8'));
+    for (const g of Object.values(state.gambar) as { status: string; alasan: string | null }[]) if (g.status === 'gagal') g.alasan = 'Batas biaya AI gambar bulan ini tercapai (3000 dari 5000 IDR, 1 gambar)';
+    await fsp.writeFile(stateFile, JSON.stringify(state));
+    t.asRole('owner');
+    expect(JSON.stringify((await t.call(`/api/projects/b/outfit/${j2}`)).json)).toMatch(/3000 dari 5000 IDR/);
+    for (const r of ['editor', 'reviewer'] as const) {
+      t.asRole(r);
+      const x = await t.call(`/api/projects/b/outfit/${j2}`);
+      const gagal = x.json.outfit.items.map((i: { gambar: { status: string; alasan: string } }) => i.gambar).find((g: { status: string }) => g.status === 'gagal');
+      expect(gagal.alasan, r).toBe('Batas biaya AI gambar bulan ini tercapai, hubungi owner');
+      expect(JSON.stringify(x.json), r).not.toMatch(/5000|\d+ dari \d+/); // harga per gambar (3000) memang boleh dilihat, batas bulanan tidak
     }
     t.asRole('editor');
     expect(t.seen).toHaveLength(1);

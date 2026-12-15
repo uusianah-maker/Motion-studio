@@ -71,7 +71,7 @@ interface Pakai {
 }
 
 const jobParam = (j: string | undefined) => {
-  if (!isJobId(j)) throw new ApiError(400, 'BAD_REQUEST', 'job_id tidak valid');
+  if (!isJobId(j)) throw new ApiError(400, 'BAD_REQUEST', 'Pekerjaan tidak dikenal: muat ulang halaman');
   return j as string;
 };
 const FID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -106,10 +106,11 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     return { bulan, gambar: ini.length, biaya: ini.reduce((a, x) => a + (x.biaya ?? 0), 0), batas: cfg.budget.amount, mata_uang: cfg.budget.currency, harga_per_gambar: cfg.harga_per_gambar };
   };
   /** Budget gate before every picture (blocks, never bills past the limit). */
-  const checkBudget = async () => {
+  const checkBudget = async (role?: Role) => {
     const u = await usage();
     if (u.batas === null) return;
-    if (u.harga_per_gambar === null) throw new ImageGenError('Batas biaya AI gambar aktif: isi "perkiraan harga per gambar" dulu (menu AI → AI gambar)', 'config');
+    // Menu AI hanya bisa dibuka owner: peran lain (dan alasan yang tersimpan di job, terlihat semua peran) hanya diminta menghubungi owner.
+    if (u.harga_per_gambar === null) throw new ImageGenError(role === 'owner' ? 'Batas biaya AI gambar aktif: isi "perkiraan harga per gambar" dulu (menu AI → AI gambar)' : 'Harga AI gambar belum diisi owner, hubungi owner', 'config');
     if (u.biaya + u.harga_per_gambar > u.batas) throw new ImageGenError('Batas biaya AI gambar bulan ini tercapai, hubungi owner', 'quota'); // tanpa angka: isian ini terlihat semua peran (angka batas hanya untuk owner)
   };
 
@@ -277,10 +278,10 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
    */
   const bentukPola = async (projectId: string, sourcesIn: unknown, outfitIn: unknown) => {
     if (outfitIn === undefined) return { sources: sourcesIn, outfit: { tahap: 'siapkan' } };
-    if (typeof outfitIn !== 'object' || outfitIn === null || Array.isArray(outfitIn)) throw new ApiError(400, 'BAD_REQUEST', 'outfit harus objek');
+    if (typeof outfitIn !== 'object' || outfitIn === null || Array.isArray(outfitIn)) throw new ApiError(400, 'BAD_REQUEST', 'Pengaturan ganti baju tidak sah: muat ulang halaman');
     const { pola_dari, ...rest } = outfitIn as Record<string, unknown>;
     for (const k of ['pola', 'pola_data']) {
-      if (k in rest) throw new ApiError(400, 'BAD_REQUEST', 'Angka pola tidak diterima dari browser: kirim pola_dari (job_id atau tersimpan)');
+      if (k in rest) throw new ApiError(400, 'BAD_REQUEST', 'Angka pola tidak diterima dari halaman: pilih pola lewat daftar pola');
     }
     // `tahap` dari browser tidak dipercaya: selalu ditimpa 'siapkan' (tahap rakit hanya dibuat server).
     const outfit: Record<string, unknown> = { ...rest, tahap: 'siapkan' };
@@ -295,7 +296,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
       const sama = sources.find((s) => (s as { ref?: { version_id?: unknown } } | null)?.ref?.version_id === pu.sound.version_id) as { kunci?: unknown } | undefined;
       if (sama && typeof sama.kunci === 'string') outfit.sound = sama.kunci;
       else {
-        if (sources.some((s) => (s as { kunci?: unknown } | null)?.kunci === '$sumber:sound')) throw new ApiError(400, 'BAD_REQUEST', 'Kunci $sumber:sound sudah dipakai: sebut sound lewat outfit.sound');
+        if (sources.some((s) => (s as { kunci?: unknown } | null)?.kunci === '$sumber:sound')) throw new ApiError(400, 'BAD_REQUEST', 'Sound disebut dua kali: pilih satu sound saja');
         sources.push({ kunci: '$sumber:sound', ref: pu.sound });
         outfit.sound = '$sumber:sound';
       }
@@ -309,6 +310,17 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     const dasar = { jumlah_gambar: jumlah, harga_per_gambar: u.harga_per_gambar, total: u.harga_per_gambar === null ? null : Math.round(u.harga_per_gambar * jumlah * 100) / 100, mata_uang: u.mata_uang };
     // Batas bulanan dan pemakaian AI gambar milik owner (roles.ts): peran lain hanya melihat harga dan total.
     return role === 'owner' ? { ...dasar, batas: u.batas, terpakai: u.biaya } : dasar;
+  };
+
+  /** Job lama bisa menyimpan alasan gambar berisi angka batas ("... tercapai (X dari Y IDR, N gambar)"): hanya owner boleh melihatnya. */
+  const untukPeran = <V extends { items: { gambar: { alasan: string | null } }[] }>(v: V, role: Role): V => {
+    if (role === 'owner') return v;
+    const bersih = (t: string | null) => {
+      if (t === null || !/\d/.test(t)) return t;
+      const x = t.replace(/\s*\([^)]*\d[^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim();
+      return /batas biaya/i.test(x) && !/hubungi owner/i.test(x) ? `${x}, hubungi owner` : x;
+    };
+    return { ...v, items: v.items.map((i) => ({ ...i, gambar: { ...i.gambar, alasan: bersih(i.gambar.alasan) } })) };
   };
 
   const needSiapkan = async (p: string, j: string) => {
@@ -390,7 +402,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const s = await readEngineStatus(ws, p, j);
         if (s.state === 'siap') await ensure(p, j).catch((e: unknown) => deps.onError?.(e));
         const view = await readOutfitView(ws, p, j);
-        return { outfit: { ...view, perkiraan_biaya: await perkiraanBiaya(view.perkiraan_gambar, role) }, ulang_maks: ULANG_MAKS };
+        return { outfit: { ...untukPeran(view, role), perkiraan_biaya: await perkiraanBiaya(view.perkiraan_gambar, role) }, ulang_maks: ULANG_MAKS };
       },
     },
     {
@@ -408,7 +420,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
       // Make one picture again (same look). Max ULANG_MAKS per footage; a failed picture may always be retried.
       method: 'POST',
       path: '/api/projects/:project_id/outfit/:job_id/ulang',
-      handle: async ({ req, params, actor }) => {
+      handle: async ({ req, params, actor, role }) => {
         if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin');
         const p = params.project_id!;
         const j = jobParam(params.job_id);
@@ -433,7 +445,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         queue.push({ p, j, fid });
         pump();
         await audit(ws, { op: 'outfit.ulang', actor, outcome: 'ok', project_id: p, job_id: j, footage: fid });
-        return { outfit: await readOutfitView(ws, p, j) };
+        return { outfit: untukPeran(await readOutfitView(ws, p, j), role) };
       },
     },
     {
@@ -503,7 +515,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
           const input = await outfitChangeInput(ws, p, j, { ...body, mulai_gambar: true });
           const jumlah = (await readSiapkanDoc(ws, p, j))?.items.filter((i) => i.perlu_gambar !== false).length ?? 0;
           try {
-            await checkBudget();
+            await checkBudget(role);
             const u = await usage();
             if (u.batas !== null && u.harga_per_gambar !== null && jumlah > 0 && u.biaya + u.harga_per_gambar * jumlah > u.batas) {
               throw new ImageGenError(
@@ -568,7 +580,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     {
       method: 'POST',
       path: '/api/projects/:project_id/outfit/:job_id/berhenti',
-      handle: async ({ params, actor }) => {
+      handle: async ({ params, actor, role }) => {
         if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin');
         const p = params.project_id!;
         const j = jobParam(params.job_id);
@@ -582,7 +594,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
             g.alasan = 'Dihentikan tim';
           }
         });
-        return { outfit: await readOutfitView(ws, p, j) };
+        return { outfit: untukPeran(await readOutfitView(ws, p, j), role) };
       },
     },
   ];

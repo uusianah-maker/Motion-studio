@@ -17,18 +17,18 @@ function bad(msg: string): never {
 export function validatePolaJob(o: Record<string, unknown>): EngineJobInput {
   const extra = Object.keys(o).filter((k) => !['project_id', 'mode', 'sources', 'pola'].includes(k));
   if (extra.length) bad('ada isian yang tidak dikenal');
-  if (!isSafeId(o.project_id)) bad('project_id tidak valid');
+  if (!isSafeId(o.project_id)) bad('Proyek tidak dikenal: muat ulang halaman');
   if (!Array.isArray(o.sources) || o.sources.length !== 1) bad('Baca video contoh butuh tepat satu video');
   const so = ((o.sources as unknown[])[0] ?? {}) as Record<string, unknown>;
   const r = (so.ref ?? {}) as Record<string, unknown>;
-  if (so.kunci !== POLA_KUNCI_SUMBER) bad(`Baca video contoh: kunci sumber harus ${POLA_KUNCI_SUMBER}`);
-  if (!isSafeId(r.media_id) || !isSafeId(r.version_id)) bad('sources[0].ref tidak valid');
+  if (so.kunci !== POLA_KUNCI_SUMBER) bad('Baca video contoh: sumber video contoh tidak sah, muat ulang halaman');
+  if (!isSafeId(r.media_id) || !isSafeId(r.version_id)) bad('Video contoh tidak dikenal: muat ulang halaman');
   const po = o.pola === undefined ? {} : o.pola;
-  if (typeof po !== 'object' || po === null || Array.isArray(po)) bad('pola harus objek');
+  if (typeof po !== 'object' || po === null || Array.isArray(po)) bad('Pengaturan baca video contoh tidak sah: muat ulang halaman');
   const pk = Object.keys(po as object).filter((k) => k !== 'lembar_hz');
   if (pk.length) bad('pola: ada isian yang tidak dikenal');
   const hz = (po as Record<string, unknown>).lembar_hz ?? 4;
-  if (hz !== 2 && hz !== 4) bad('pola.lembar_hz harus 2 atau 4');
+  if (hz !== 2 && hz !== 4) bad('Pilihan kecepatan gambar baca tidak dikenal: muat ulang halaman');
   return {
     project_id: o.project_id as string,
     mode: 'pola',

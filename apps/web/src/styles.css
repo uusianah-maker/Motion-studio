@@ -739,6 +739,12 @@ kbd { font-size: 10px; border: 1px solid #ffffff44; border-radius: 4px; padding:
   .bpDrop input[aria-label^='Link'] { max-width: 100% !important; width: 100%; }
 }
 
+.bpTombolBaris { gap: 10px; align-items: center; flex-wrap: wrap; }
+.bpTombolBaris > .small { flex: 1 1 220px; min-width: 0; }
+@media (max-width: 480px) {
+  .bpTombolBaris > .small { flex-basis: 100%; }
+  .bpLama .inspGrid { grid-template-columns: 1fr; }
+}
 .bpScroll { overflow-x: auto; }
 .showHp { display: none; }
 @media (max-width: 760px) {

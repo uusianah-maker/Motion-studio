@@ -129,11 +129,21 @@ Katalog Produk sudah ada sejak 25 Nov (per brand, atasan/bawahan, 1 foto = 1 war
 3. ~~Kartu penutup~~ → **DIJAWAB 15 Des: video diakhiri dengan video penutup milik brand sendiri** (Brand Kit → Penutup). Kartu foto katalog tidak dipakai.
 4. ~~Pola lama 4-4-4~~ → **DIJAWAB 15 Des: disimpan sebagai salah satu pilihan di "Pola tersimpan".**
 
-Semua pertanyaan sudah dijawab. Tinggal owner melihat contoh tampilan sampai cocok, lalu bilang "kerjakan".
+Pertanyaan 1 sampai 4 sudah dijawab. Pertanyaan 5 sampai 8 di bawah **masih TERBUKA** (muncul sesudah pekerjaan jalan) dan wajib ditanyakan
+ke owner, dengan bahasa sehari-hari, sebelum rilis:
+
+5. **Diam di adegan terakhir (H1c).** Supaya video penutup brand muat di dalam lagu, orang di adegan terakhir hanya diam 1 ketukan
+   (sekitar 0,5 detik), padahal di video contoh 3 ketukan. Mau begini, atau biarkan videonya lebih panjang dari lagu supaya diamnya tetap 3 ketukan?
+6. **Awal video penutup (H1c).** File penutup brand (`ending2`) dimulai dengan sekitar 3 gambar hitam. Dibiarkan, dipotong, atau file diganti owner?
+7. **Akhir video penutup (H1c).** File yang sama berakhir dengan beberapa gambar diam. Dibiarkan atau dipotong?
+8. **Bahan uji tambahan.** Satu video contoh kedua (untuk uji ambang pembaca) dan izin satu kali uji AI sungguhan (biaya kecil) pada video contoh.
+
+Selama 5 sampai 8 belum dijawab, syarat lulus H1c ("tidak ada frame diam atau hitam di akhir") BELUM terpenuhi dan fitur belum boleh dirilis.
+Setelah dijawab: ubah `DIAM_AKHIR_MIN` dan/atau titik mulai penutup di mesin, sesuaikan H1c dan tesnya.
 
 ## 8. Ukuran berhasil
 
-- Video contoh §4 terbaca 6 adegan, dan sistem dengan AI sepakat di ≥ 5 dari 6 titik ganti.
+- Video contoh §4 terbaca 6 adegan, dan sistem dengan AI sepakat di ≥ 5 dari 6 titik ganti. **Status: baru diukur dengan AI palsu yang diatur setuju; belum diukur dengan AI sungguhan (menunggu izin owner, pertanyaan 8). Ambang pembaca baru dicoba pada satu video contoh.**
 - Hasil dari 4–6 footage latihan: semua potongan ≤ 1 frame dari target.
 - Tim bisa membuat 1 video dari awal sampai disetujui **tanpa membuka "Pengaturan lain"**.
 - Halaman tetap enak dipakai di HP.

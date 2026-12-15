@@ -64,13 +64,29 @@ async function jalan(nama, viewport) {
           if (!kartu) return false;
           for (let p = el.parentElement; p && p !== kartu; p = p.parentElement) {
             const o = getComputedStyle(p).overflowX;
-            if (o === 'auto' || o === 'scroll' || o === 'hidden') return false; // dipotong / digeser oleh wadahnya sendiri
+            if (o === 'auto' || o === 'scroll') return false; // wadah yang memang bisa digeser menyamping
+            // wadah yang memotong diam-diam (overflow:hidden): tombol yang melewati tepi wadah itu terpotong, bukan aman
+            if (o === 'hidden' && r.right > p.getBoundingClientRect().right + 1) return true;
+            if (o === 'hidden') return false;
           }
           return r.right > kartu.getBoundingClientRect().right + 1;
         })
         .map((el) => `${el.tagName} "${(el.innerText || el.getAttribute('aria-label') || '').slice(0, 40)}" kanan=${Math.round(el.getBoundingClientRect().right)} kartu=${Math.round(el.closest('.card').getBoundingClientRect().right)}`),
     );
     check(`${nama} ${n} tidak ada tombol yang menonjol keluar kartu`, keluarKartu.length === 0, keluarKartu.slice(0, 4).join(' | '));
+    // Keterbacaan: kalimat alasan di baris tombol tidak boleh menjadi kolom sempit (satu-dua kata per baris), dan nomor "ke-N" tidak boleh patah dari keterangannya.
+    const sempit = await page.evaluate(() => {
+      const hasil = [];
+      for (const el of document.querySelectorAll('.bpTombolBaris > .small')) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.width < 120) hasil.push(`kalimat "${(el.innerText || '').slice(0, 30)}" lebar ${Math.round(r.width)}px`);
+      }
+      for (const el of document.querySelectorAll('.bpUnit span')) {
+        if (/^ke-\d+$/.test(el.textContent || '') && getComputedStyle(el).whiteSpace !== 'nowrap') hasil.push(`"${el.textContent}" bisa patah`);
+      }
+      return hasil;
+    });
+    check(`${nama} ${n} teks terbaca (tidak menjadi kolom sempit / angka tidak patah)`, sempit.length === 0, sempit.slice(0, 4).join(' | '));
   };
   // Semua tombol di dalam wadah yang bisa digeser menyamping (.bpScroll) harus terlihat TANPA menggeser (tim tidak tahu tabel bisa digeser).
   const terlihatTanpaGeser = async (n) => {

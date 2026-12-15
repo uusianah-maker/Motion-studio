@@ -1,6 +1,6 @@
 # Catatan serah terima: Beat Spot ikut video contoh (cabang `fitur/beatspot-pola`)
 
-Diperbarui 15 Des 2026, sesudah perbaikan audit ronde 4 (ronde 5 di bawah). Dibaca bersama `PRD-BEATSPOT-IKUT-VIDEO-CONTOH-2026-12-15.md`
+Diperbarui 15 Des 2026, sesudah perbaikan audit ronde 6 (ronde 4, 5 dan 6 di bagian "Perbaikan ronde 4, 5 dan 6"). Dibaca bersama `PRD-BEATSPOT-IKUT-VIDEO-CONTOH-2026-12-15.md`
 dan `KONTRAK-ENGINE.md` §33 (repo mesin).
 
 ## Siapa mengerjakan apa
@@ -47,7 +47,7 @@ Sampai ada jawaban, syarat lulus H1c ("tidak ada gambar diam atau hitam di akhir
   patah di HP; tempo satu angka di belakang koma dan jumlah titik ganti baju dari hasil baca; pesan mesin belum siap
   ramah bagi bukan owner.
 
-## Perbaikan ronde 4 dan sesudahnya (ringkas)
+## Perbaikan ronde 4, 5 dan 6 (ringkas)
 
 - Job berpola yang diubah lewat `/ubah` selalu menahan gambar dan job lama ditandai diganti; gambar yang tidak berubah
   dipakai ulang tanpa biaya setelah "Buat gambar" (ada tesnya: pemakaian AI gambar hanya bertambah untuk adegan yang berubah).
@@ -61,6 +61,15 @@ Sampai ada jawaban, syarat lulus H1c ("tidak ada gambar diam atau hitam di akhir
   menempel ke kartu seperti tab pertama; judul Katalog Produk tanpa titik menggantung. Uji halaman kini juga memotret
   lebar 360 dan 375 dan memeriksa tombol tidak melewati tepi kartu.
 - Skrip uji sementara auditor (`audit/**/_tmp_*`) diabaikan eslint; taruh skrip sementara di folder scratchpad, bukan di worktree.
+- **Ronde 6 (mesin):** pembaca video OpenCV dibatasi 2 thread lewat `jalur.buka_video` (`cv2.setNumThreads` saja tidak membatasinya), deteksi
+  orang dipanggil dengan 2 thread, `BATCH_FFMPEG_THREADS` paling banyak 2, ukuran gerak penutup menangkap pudar/zoom pelan.
+- **Ronde 6 (aplikasi):** ubah dan hapus pola ikut antrean simpan per brand; pesan batas biaya AI memakai kalimat tetap tanpa angka
+  ("batas biaya AI tercapai, hubungi owner") dan alasan gambar lama disaring untuk peran selain owner; pesan harga gambar belum diisi
+  tidak menyuruh Editor membuka menu khusus owner; pesan tolak yang masih berbau istilah teknis diganti kalimat sehari-hari; tab
+  "Potong di ketukan" rapi di HP (baris tombol boleh turun baris, formulir satu kolom di layar sempit); "ketukan ke-N" tidak patah;
+  uji halaman memeriksa wadah yang memotong diam-diam dan kolom teks yang terlalu sempit; `npm test` memakai maksimal 2 pekerja.
+- **Di luar paket ini (catat untuk owner):** menu samping aplikasi masih memakai kata Inggris "Storage" dan "Trash". Ganti menjadi
+  "Penyimpanan" dan "Sampah" di tugas terpisah, lalu tambahkan keduanya ke daftar TERLARANG di `audit/BEATSPOT-V2/ui.mjs`.
 
 ## Catatan untuk owner: footage latihan
 

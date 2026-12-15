@@ -74,9 +74,23 @@ function pecah(x: unknown): string[] {
   if (!Array.isArray(x) || x.length > 15 || x.some((s) => typeof s !== 'string' || !/^s\d{1,2}$/.test(s))) throw bad('Potongan ragu yang dipilih tidak sah: muat ulang halaman');
   return x as string[];
 }
-/** Buang angka biaya/batas (mis. "$0.50", "(terpakai ...)") dari kalimat: hanya owner yang boleh tahu angkanya. */
-const tanpaAngkaBiaya = (t: string): string =>
-  t.replace(/\(\s*terpakai[^)]*\)/gi, '').replace(/\$\s?\d[\d.,]*/g, '').replace(/\s{2,}/g, ' ').replace(/\s+([,.)])/g, '$1').trim();
+/**
+ * Buang angka biaya/batas dari kalimat lama (mis. "$0.50", "(terpakai ...)", "(+ $0.01 dari percobaan sebelumnya)"):
+ * hanya owner yang boleh tahu angkanya. Pesan BARU dari penjaga biaya tidak lagi disimpan apa adanya (kalimat tetap, lihat
+ * `PESAN_BATAS_BIAYA`), fungsi ini hanya menyaring pesan lama yang sudah terlanjur tersimpan.
+ */
+export const tanpaAngkaBiaya = (t: string): string =>
+  t
+    .replace(/\(\s*\+?[^)]*(?:terpakai|dari percobaan)[^)]*\)/gi, '')
+    .replace(/\$\s?\d+(?:[.,]\d+)*/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,.;)])/g, '$1')
+    .replace(/\.\s*;/g, ';')
+    .trim();
+
+/** Kalimat tetap untuk peran selain owner bila penjaga biaya AI menolak (rinciannya ada di audit `ai.budget_blocked`). */
+export const PESAN_BATAS_BIAYA = 'batas biaya AI tercapai, hubungi owner';
+export const PESAN_HARGA_AI_KOSONG = 'batas biaya AI: harga model belum diisi, hubungi owner';
 
 const ringkasan = (p: Parameters<typeof polaTampil>[0], peringatan: string[]) => ({ pola: p, adegan: polaTampil(p), tanda: polaKeTanda(p), ketukan: polaKetukan(p), detik: polaDetik(p), peringatan });
 
@@ -187,7 +201,7 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         // Batas biaya / koneksi gagal: tidak ada yang dikirim atau biaya sudah dicatat router.
         const kode = e instanceof ApiError ? e.code : '';
         const spent = e instanceof ApiError ? e.spent_usd : 0;
-        const teks = kode === 'BUDGET_EXCEEDED' ? `batas biaya AI: ${tanpaAngkaBiaya(e instanceof Error ? e.message : '')}`.trim() : e instanceof Error ? e.message : 'AI gagal'; // tanpa angka: isian ini terlihat semua peran
+        const teks = kode === 'BUDGET_EXCEEDED' ? (/harga .*belum diisi/i.test(e instanceof Error ? e.message : '') ? PESAN_HARGA_AI_KOSONG : PESAN_BATAS_BIAYA) : e instanceof Error ? e.message : 'AI gagal'; // tanpa angka: isian ini terlihat semua peran
         await updatePolaApp(ws, p, j, (s) => {
           // Biaya panggilan yang gagal tapi mungkin tertagih (500 / timeout) sudah masuk buku biaya: jumlahkan juga di sini.
           if (spent > 0) s.ai.biaya_usd = Math.round((s.ai.biaya_usd + spent) * 1e6) / 1e6;
@@ -449,8 +463,12 @@ function tersimpanRoutes(ws: Workspace): Route[] {
         const body = await readJsonBody(req);
         onlyKeys(body, ['nama', 'catatan', 'ubah', 'expected_revision']);
         const rev = revisi(body.expected_revision);
-        const r = await ubahPolaTersimpan(ws, params.brand_id!, params.id!, { nama: body.nama, catatan: body.catatan, ubah: validateUbah(body.ubah) }, rev);
-        return { id: r.entri.id, peringatan: r.peringatan, ...(await daftarPola(ws, params.brand_id!)) };
+        // Antre bersama simpan (brand yang sama): ubah/hapus menaikkan revisi, jadi tanpa antre bisa membuat simpan yang sedang
+        // menyalin sampul ditolak CONFLICT dan meninggalkan salinan tanpa pemilik.
+        return antreSimpan(params.brand_id!, async () => {
+          const r = await ubahPolaTersimpan(ws, params.brand_id!, params.id!, { nama: body.nama, catatan: body.catatan, ubah: validateUbah(body.ubah) }, rev);
+          return { id: r.entri.id, peringatan: r.peringatan, ...(await daftarPola(ws, params.brand_id!)) };
+        });
       },
     },
     {
@@ -460,8 +478,10 @@ function tersimpanRoutes(ws: Workspace): Route[] {
         tulis(actor);
         const raw = url.searchParams.get('expected_revision');
         if (raw === null || !/^\d{1,9}$/.test(raw)) throw bad('Nomor revisi wajib diisi: muat ulang halaman');
-        await hapusPolaTersimpan(ws, params.brand_id!, params.id!, Number(raw));
-        return { ...(await daftarPola(ws, params.brand_id!)) };
+        return antreSimpan(params.brand_id!, async () => {
+          await hapusPolaTersimpan(ws, params.brand_id!, params.id!, Number(raw));
+          return { ...(await daftarPola(ws, params.brand_id!)) };
+        });
       },
     },
     {
@@ -475,7 +495,7 @@ function tersimpanRoutes(ws: Workspace): Route[] {
         const ubah = validateUbah(body.ubah);
         if (body.dari_job !== undefined) {
           if (body.id !== undefined) throw bad('Pilih salah satu: video contoh atau pola tersimpan');
-          if (typeof body.brand_id !== 'string' || !body.brand_id) throw bad('brand_id wajib diisi untuk membaca pola dari video contoh');
+          if (typeof body.brand_id !== 'string' || !body.brand_id) throw bad('Brand belum dipilih: muat ulang halaman');
           const dj = dariJob(body.dari_job);
           const dasar = await polaDariJob(ws, dj.project_id, dj.job_id, { pecah: pecah(body.pecah) });
           // brand_id (wajib) = brand tujuan: video contoh milik brand lain ditolak, sama seperti saat menyimpan.

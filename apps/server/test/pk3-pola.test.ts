@@ -257,6 +257,41 @@ describe('PK-3 /api/beatspot-pola', () => {
     }
   });
 
+  it('ronde 6: simpan bersamaan dengan ubah atau hapus pola lain tidak meninggalkan salinan media tanpa pemilik', async () => {
+    const t = await mulai();
+    const { brand, job } = await siapBahan(t);
+    const dj = { project_id: 'b', job_id: job };
+    const bersamaIds = async () => Object.values((await loadRegistry(t.ws)).media).filter((m) => m.scope.kind === 'shared').map((m) => m.media_id).sort();
+    const pertama = await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Dasar', expected_revision: 0 });
+    expect(pertama.status, pertama.raw).toBe(200);
+    const id = pertama.json.id as string;
+    const cekYatim = async (ket: string) => {
+      const dipakai = new Set<string>();
+      for (const e of (await readPolaSimpan(t.ws, brand)).pola) {
+        dipakai.add(e.sound.media_id);
+        if (e.sampul) dipakai.add(e.sampul.media_id);
+      }
+      expect((await bersamaIds()).filter((x) => !dipakai.has(x)), `${ket}: media bersama tanpa pemilik`).toEqual([]);
+    };
+    // simpan + ubah nama (revisi sama): salah satu menang, yang lain ditolak, tidak ada yatim
+    let rev = (await t.call('GET', `/api/beatspot-pola/${brand}`)).json.revision as number;
+    const [s1, u1] = await Promise.all([
+      t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Baru Satu', expected_revision: rev }),
+      t.call('POST', `/api/beatspot-pola/${brand}/${id}`, { nama: 'Dasar Ganti', expected_revision: rev }),
+    ]);
+    expect([s1.status, u1.status].filter((x) => x === 200), `${s1.raw} | ${u1.raw}`).toHaveLength(1);
+    await cekYatim('simpan+ubah');
+    // simpan + hapus (revisi sama)
+    rev = (await t.call('GET', `/api/beatspot-pola/${brand}`)).json.revision as number;
+    const daftar = (await readPolaSimpan(t.ws, brand)).pola;
+    const [s2, h2] = await Promise.all([
+      t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Baru Dua', expected_revision: rev }),
+      t.call('DELETE', `/api/beatspot-pola/${brand}/${daftar[0]!.id}?expected_revision=${rev}`),
+    ]);
+    expect([s2.status, h2.status].filter((x) => x === 200), `${s2.raw} | ${h2.raw}`).toHaveLength(1);
+    await cekYatim('simpan+hapus');
+  });
+
   it('job yang bukan pembacaan video contoh atau belum selesai ditolak', async () => {
     const a = await mulai();
     const ba = await siapBahan(a, { mode: 'outfit' });

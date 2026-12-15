@@ -103,7 +103,7 @@ describe('job pola: siapkan, jalan (mesin palsu), tampilan, pilihan', () => {
     expect(path.basename(await polaGambarFile(fx.ws, 'b', st.job_id, 'sampul'))).toBe('sampul.jpg');
     expect(path.basename(await polaGambarFile(fx.ws, 'b', st.job_id, 'titik_g1_sebelum'))).toBe('titik_g1_sebelum.jpg');
     for (const n of ['../job', 'pola', 'titik_g1', 'lembar_1', 'job.json']) expect(await code(() => polaGambarFile(fx.ws, 'b', st.job_id, n)), n).toBe('NOT_FOUND');
-  });
+  }, 90_000); // lebih longgar dari batas mesin palsu (60 dtk): PC server juga menjalankan situs live dan mesin berprioritas rendah
   it('job lain (bukan pola) ditolak dengan pesan Indonesia', async () => {
     const fx = await fixtureWorkspace();
     await createProject(fx.ws, { project_id: 'b', name: 'x' });
