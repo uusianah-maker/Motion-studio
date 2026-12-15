@@ -25,6 +25,11 @@ def ff(*a):
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *a], check=True, stdin=subprocess.DEVNULL)
 
 
+def jenis_aliran(p) -> list[str]:
+    return subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(p)],
+                          capture_output=True, text=True).stdout.split()
+
+
 class Data:
     """Footage 1080x1920 (bergerak), sound klik 120 BPM, katalog 2 atasan + 2 bawahan."""
 
@@ -34,7 +39,9 @@ class Data:
         self.vid = []
         for i, dur in enumerate((3.0, 1.8, 3.0)):
             p = d / f"f{i}.mp4"
-            ff("-f", "lavfi", "-i", f"testsrc2=size=1080x1920:rate=30:duration={dur}", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(p))
+            # -timecode menambah aliran data (tmcd) seperti footage kamera sungguhan (DJI): klip hasil harus bersih darinya.
+            ff("-f", "lavfi", "-i", f"testsrc2=size=1080x1920:rate=30:duration={dur}", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-timecode", "00:00:00:00", str(p))
+            assert "data" in jenis_aliran(p)  # bukti: footage uji memang punya aliran data
             self.vid.append(p)
         self.snd = d / "snd.wav"
         # Klik tajam tiap 0,5 dtk (120 BPM), mulai 0,25 dtk.
@@ -166,8 +173,7 @@ class GantiOutfit(unittest.TestCase):
             n = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames",
                                 "-of", "csv=p=0", str(j / "out" / it["klip"])], capture_output=True, text=True).stdout.strip()
             self.assertEqual(int(n), seg["frame"] + 1)  # +1 frame cadangan (tidak tampil)
-            st = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(j / "out" / it["klip"])],
-                                capture_output=True, text=True).stdout.split()
+            st = jenis_aliran(j / "out" / it["klip"])
             self.assertEqual(st, ["video"])  # klip bersih: tanpa aliran data/suara bawaan sumber
             self.assertIn("Change ONLY the clothes", it["prompt"])
             self.assertEqual(len(it["acuan_katalog"]), 2)
@@ -227,7 +233,8 @@ class DataPola(Data):
         self.logo = d / "logo.png"
         Image.new("RGBA", (200, 100), (255, 0, 0, 255)).save(self.logo)
         self.penutup = d / "penutup.mp4"
-        ff("-f", "lavfi", "-i", "mandelbrot=size=540x960:rate=25:start_scale=3:end_scale=0.05", "-t", "1.37", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(self.penutup))
+        ff("-f", "lavfi", "-i", "mandelbrot=size=540x960:rate=25:start_scale=3:end_scale=0.05", "-t", "1.37", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-timecode", "00:00:00:00", str(self.penutup))
+        assert "data" in jenis_aliran(self.penutup)
         self.snd_pendek = d / "snd_pendek.wav"
         ff("-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t-0.25\\,0.5)\\,0.012)\\,sin(2*PI*2000*t)\\,0)':s=22050:d=9", str(self.snd_pendek))
 
@@ -409,10 +416,16 @@ class OutfitPola(unittest.TestCase):
 
     def test_validator_motion_studio(self):
         """Validator ASLI Motion Studio (validasi_ops.mjs --brand-kit): logo ($logo) dan penutup dikenali."""
-        core = os.environ.get("MOTION_STUDIO_CORE") or "C:/VIBE-hotfix/vm-beatspot-pola/packages/core/dist"
+        core = os.environ.get("MOTION_STUDIO_CORE") or ""
         node = shutil.which("node")
-        if not node or not (Path(core) / "storage" / "timeline.js").exists():
-            self.skipTest("node / build Motion Studio tidak ada")
+        if core:  # diisi tetapi salah = GAGAL (jangan diam-diam dilewati)
+            self.assertTrue((Path(core) / "storage" / "timeline.js").exists(), f"MOTION_STUDIO_CORE salah: {core}")
+        else:  # cari build Motion Studio di samping repo mesin ini (…/<repo mesin> dan …/Video motion atau …/vm-*), tanpa path tetap
+            akar = Path(__file__).resolve().parents[2]
+            kandidat = [c / "packages" / "core" / "dist" for c in sorted(akar.parent.glob("vm-*")) + [akar.parent / "Video motion", akar.parent / "Motion Studio"]]
+            core = next((str(c) for c in kandidat if (c / "storage" / "timeline.js").exists()), "")
+        if not node or not core:
+            self.skipTest("node / build Motion Studio tidak ada (atur MOTION_STUDIO_CORE=<folder packages/core/dist>)")
         j, _ = self.siapkan("p_valid")
         r, kode = self.rakit(j, "p_valid_rakit")
         self.assertEqual(kode, 0)
@@ -448,6 +461,30 @@ class OutfitPola(unittest.TestCase):
         self.assertGreater(float(tampil[-1].mean()), 12)  # bukan frame hitam
         self.assertGreater(float(tampil[0].mean()), 12)
         self.assertEqual(outfit.rencana_penutup({"penutup": {"aset": None}, "aset": []}, 0.5), None)
+
+    def test_klip_mode_pola_dan_penutup_hanya_video(self):
+        """Footage dan penutup uji punya aliran data (tmcd); semua klip hasil (jalan, diam, penutup) hanya berisi video."""
+        j, _ = self.siapkan("p_bersih")
+        klip = sorted((j / "out" / "outfit").glob("*.mp4"))
+        self.assertEqual(len(klip), 5)  # 4 klip jalan + penutup (klip diam dibuat saat rakit)
+        self.assertIn("penutup.mp4", [k.name for k in klip])
+        for k in klip:
+            self.assertEqual(jenis_aliran(k), ["video"], k.name)
+
+    def test_penutup_sangat_pendek_tetap_cukup_frame(self):
+        """Penutup 0,3 dtk (lebih pendek dari 1 ketukan / 1,25): klip tetap frame + 1 cadangan, tidak kurang."""
+        import unittest.mock as mock
+        pen = self.data.d / "penutup_0_3.mp4"
+        ff("-f", "lavfi", "-i", "mandelbrot=size=540x960:rate=30:start_scale=3:end_scale=0.05", "-t", "0.3", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(pen))
+        brand = {"penutup": {"aset": "$p", "detik": 2}, "aset": [{"kunci": "$p", "path": str(pen)}]}
+        info = outfit.rencana_penutup(brand, 0.5)
+        self.assertEqual(info["ketukan"], 1, info)
+        for frames in (15, 30):
+            keluar = self.data.d / f"pen_pendek_{frames}.mp4"
+            outfit.render_penutup(info, frames, keluar)
+            n, _ = outfit.jumlah_frame(keluar)
+            self.assertEqual(n, frames + 1, (frames, n))
+            self.assertEqual(jenis_aliran(keluar), ["video"])
 
     def test_faktor_penutup_dalam_rentang(self):
         import unittest.mock as mock
@@ -610,7 +647,7 @@ class OutfitPola(unittest.TestCase):
 
     def test_tolak_footage_terlalu_pendek_dan_adegan_tak_cocok(self):
         j = self.data.job_pola("p_pendek", [(2, 2, "f0"), (4, 2, "f1")])  # f1 = 1,8 dtk, butuh 4 x 0,5 + 0,1 = 2,1
-        with self.assertRaisesRegex(outfit.Ditolak, r"adegan 2 \(f1\): footage terlalu pendek, butuh 2,1 dtk"):
+        with self.assertRaisesRegex(outfit.Ditolak, r"adegan 2 \(f1\): footage terlalu pendek \(1,8 dtk\), butuh 2,1 dtk"):
             outfit.jalankan(j, deteksi=deteksi_palsu)
         j = self.data.job_pola("p_adegan_beda", [(2, 2, "f0"), (2, 2, "f2")])
         d = json.loads((j / "job.json").read_text(encoding="utf-8"))
@@ -677,6 +714,32 @@ class OutfitPola(unittest.TestCase):
         j, kode = self.siapkan("p_tempo", pola_extra={"bpm": 100})
         self.assertEqual(kode, 0)
         self.assertIn("tempo_beda", [p["jenis"] for p in self.baca(j)["peringatan"]])
+
+    def test_mode_lama_sama_dengan_rujukan(self):
+        """Job tanpa pola: outfit.json (siapkan) dan ops.json (rakit) sama persis dengan hasil rujukan yang dibuat dari kode
+        sebelum §33 (commit c5569d7), input dan seed sama, deteksi palsu. Path dinormalkan jadi <DIR>."""
+        j = self.data.job("lama_a")
+        self.assertEqual(outfit.jalankan(j, deteksi=deteksi_palsu), 0)
+        doc = json.loads((j / "out" / "outfit.json").read_text(encoding="utf-8"))
+        for it in doc["items"]:
+            if it.get("perlu_gambar", True):
+                shutil.copy2(j / "out" / it["api"]["gambar"], j / "out" / it["hasil"])
+        r = self.data.d / "lama_a_rakit"
+        shutil.copytree(j, r, ignore=shutil.ignore_patterns("out"))
+        d = json.loads((r / "job.json").read_text(encoding="utf-8"))
+        d["outfit"] = d["outfit"] | {"tahap": "rakit", "siapkan": str(j)}
+        (r / "job.json").write_text(json.dumps(d), encoding="utf-8")
+        self.assertEqual(outfit.jalankan(r), 0)
+
+        def baca_norm(base: Path, f: str):
+            t = (base / "out" / f).read_text(encoding="utf-8")
+            for b in (r, j, self.data.d):
+                for v in (str(b), str(b).replace("\\", "/"), str(b).replace("\\", "\\\\")):
+                    t = t.replace(v, "<DIR>")
+            return json.loads(t)
+        ruj = json.loads((Path(__file__).resolve().parent / "rujukan" / "outfit_mode_lama.json").read_text(encoding="utf-8"))
+        self.assertEqual(baca_norm(j, "outfit.json"), ruj["outfit.json"])
+        self.assertEqual(baca_norm(r, "ops.json"), ruj["ops.json"])
 
     def test_mode_lama_tidak_berubah(self):
         """Job tanpa outfit.pola: dokumen dan ops sama dengan jalur §29 (POLA 4-4-4, end card katalog, tanpa logo bergerak)."""

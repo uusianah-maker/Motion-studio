@@ -116,8 +116,19 @@ def tempo_sah(bpm, beats) -> bool:
     return bpm is not None and musik_mod.BPM_MIN <= bpm <= musik_mod.BPM_MAKS and len(beats) >= MIN_KETUKAN
 
 
+FFMPEG_THREADS = max(1, int(os.environ.get("BATCH_FFMPEG_THREADS", "2") or 2))  # PC server: maks 2 pekerja (sama seperti pola.py)
+
+
 def ffmpeg(args: list[str]) -> None:
-    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args], stdin=subprocess.DEVNULL,
+    """Jalankan ffmpeg dengan jumlah thread terbatas: pembaca (sebelum tiap -i), penyaring, dan penyandi (sebelum berkas keluaran)."""
+    t = str(FFMPEG_THREADS)
+    a: list[str] = []
+    for x in args[:-1]:
+        if x == "-i":
+            a += ["-threads", t]
+        a.append(x)
+    a += ["-threads", t, args[-1]]
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-filter_threads", t, *a], stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError(f"ffmpeg gagal: {r.stderr.strip()[-400:]}")
@@ -1159,7 +1170,7 @@ def render_penutup(info: dict, frames: int, keluar: Path) -> None:
         return
     faktor = float(info.get("faktor") or 1.0)
     vf = (f"setpts=(PTS-STARTPTS)*{faktor:.6f},fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
-          f"crop={W}:{H},setsar=1,tpad=stop_mode=clone:stop=3")
+          f"crop={W}:{H},setsar=1,tpad=stop_mode=clone:stop=-1")  # ulang frame terakhir sebanyak perlu; -frames:v memotong
     ffmpeg(["-i", str(src), "-map", "0:v:0", "-dn", "-map_metadata", "-1", "-an", "-vf", vf, "-frames:v", str(frames + 1), "-c:v", "libx264", "-crf", "17", "-preset", "medium",
             "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-r", str(FPS), str(keluar)])
 
@@ -1260,7 +1271,7 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
             info_f[fid] = probe(footage[fid])
         butuh = a["jalan_ketukan"] * spb + 0.1
         if info_f[fid]["durasi"] < butuh:
-            raise Ditolak(f"adegan {i + 1} ({fid}): footage terlalu pendek, butuh {koma(butuh)} dtk")
+            raise Ditolak(f"adegan {i + 1} ({fid}): footage terlalu pendek ({koma(info_f[fid]['durasi'])} dtk), butuh {koma(butuh)} dtk")
     with tempfile.TemporaryDirectory(prefix="outfit-") as tmpd:
         tmp = Path(tmpd)
         for i, a in enumerate(pola["adegan"]):

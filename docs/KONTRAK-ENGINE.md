@@ -1255,6 +1255,7 @@ Keputusan owner 15 Des yang dikunci di sini:
 - Potongan **hanya dihitung bila lonjakan 1 frame** (`d[i]` > 1,8 × tetangganya): tanjakan gerak halus (zoom masuk) bukan potongan. Potongan ≤ 3 frame dari awal/akhir diam = titik itu sendiri, bukan semu.
 - `potongan_semu[].deteksi` (field tambahan): `selisih` | `histogram` | `bingkai_ganda`. `bingkai_ganda` = satu frame kembar (`d` < 0,3) di tengah gerak (tetangga `d` > 3) = sambungan suntingan tanpa lonjakan (inilah 11,67 dtk di video contoh: kamera geser); titiknya frame sesudah kembaran. Bila jumlahnya > max(3, durasi/3) dianggap hasil ubah kecepatan gambar dan diabaikan (peringatan `bingkai_ganda_abaikan`).
 - `diam[].sampai` = `adegan[].akhir` adegan yang sama (bila sisa jalan sesudah diam terakhir < 0,5 dtk, diam terakhir diperpanjang sampai akhir video dan kedua field memakai angka yang diperpanjang itu).
+- Peringatan `lewat_akhir` `{jenis, adegan, teks}`: akhir adegan (sesudah ditarik ke ketukan) melewati ketukan terakhir video contoh, mis. "adegan 6 berakhir di ketukan 46, melewati akhir video (ketukan 45)". Pola tetap ditulis.
 - Adegan dengan jalan atau diam > 16 ketukan (batas yang sama dengan `baca_pola` dan aplikasi) **ditolak** (kode keluar 2): "adegan N terlalu panjang (jalan M ketukan, batas 16); pilih pola tersimpan". Tidak ada lagi peringatan `panjang_adegan` yang tetap menulis pola.json.
 - Gambar `sebelum`: titik `ganti_baju` = 4 frame sebelum awal diam (melewati transisi), `ganti_footage` dan potongan semu = 1 frame sebelum; `sesudah` = titik + 0,10 dtk.
 - Hasil yang diharapkan dari video contoh PRD §4 (uji PK-1): 119,93 ± 0,1 BPM, ketukan pertama 0,54 ± 0,02, **6 adegan**.
@@ -1306,7 +1307,7 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
 - `penutup`: `brand` (bawaan di mode pola) | `katalog` (end card foto katalog §29; bawaan mode lama) | `tanpa`.
 - **Tahap siapkan (mode pola)**:
   - ketukan dibaca dari `outfit.sound` dengan `musik.tempo`;
-  - per adegan dengan `jalan_ketukan` J: `rencana_jalan` memakai J dari pola (bukan 4/3). Footage lebih pendek dari J × detik_per_ketukan + 0,1 dtk → ditolak `"adegan N (<nama file>): footage terlalu pendek, butuh X dtk"` (app sudah mengecek lebih dulu di langkah 2);
+  - per adegan dengan `jalan_ketukan` J: `rencana_jalan` memakai J dari pola (bukan 4/3). Footage lebih pendek dari J × detik_per_ketukan + 0,1 dtk → ditolak `"adegan N (<nama footage dari app>): footage terlalu pendek (Y dtk), butuh X dtk"` (Y = panjang footage; app sudah mengecek lebih dulu di langkah 2);
   - footage yang dipakai ulang: segmen yang tidak tumpang tindih dengan adegan sebelumnya diutamakan (skor −50 % kalau tumpang tindih), bukan syarat;
   - adegan dengan `diam_ketukan: 0`: klip jalan saja, tanpa frame API, prompt, maupun gambar;
   - klip jalan dan klip penutup (video) hanya berisi satu aliran video: `-map 0:v:0 -dn -map_metadata -1` (tanpa aliran data atau suara bawaan file sumber);
@@ -1336,7 +1337,7 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
   - Hanya bila gerakan file masih berlangsung sesudah N ketukan (diukur dari selisih antar-frame), file dimampatkan seperlunya: `faktor = max(0,8, N × detik_per_ketukan / waktu_gerak_terakhir)`. Faktor tidak pernah > 1, kecuali file lebih pendek dari 1 ketukan (diregang maks 1,25).
   - Contoh: ending2 1,37 dtk di 119,93 BPM → N 2 (1,0 dtk), faktor 1,0 (ending2 sudah diam sejak ±0,83 dtk, jadi tidak ada animasi yang terpotong).
 - Mesin merender `out/outfit/penutup.mp4`:
-  - video: `setpts=PTS*faktor`, crop/scale isi 1080×1920, 30 fps, tanpa suara, dipotong tepat `frame + 1` seperti klip jalan; gambar: `klip_diam`;
+  - video: `setpts=PTS*faktor`, crop/scale isi 1080×1920, 30 fps, tanpa suara, dipotong tepat `frame + 1` seperti klip jalan (frame terakhir diulang sebanyak perlu bila file lebih pendek dari 1 ketukan, jadi jumlah frame selalu tepat); `-map 0:v:0 -dn`: hanya satu aliran video; gambar: `klip_diam`;
   - aset_lokal `$outfit:penutup`, track `video`;
   - mesin tidak menambah frame beku atau hitam: klip dipotong dari file asli (frame diam di ujung hanya bila file brand sendiri memang diam di sana, mis. ending2).
 - Letak: penutup mulai tepat di ketukan akhir adegan terakhir.
@@ -1362,7 +1363,7 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
 - App "pasang logo otomatis" (R26 `autoLogoOp`) tidak menambah logo kedua: draf sudah memuat overlay dengan versi logo yang sama.
 
 **33.7 Kompatibilitas**
-- Job `outfit` tanpa `outfit.pola`: `POLA` tetap, `MAKS_FOOTAGE` 5, look/target per footage, end card katalog, `potongan[].jenis` `end`. Untuk seed yang sama, `ops.json` dan `outfit.json` sama dengan sebelum §33 (dibandingkan di tes).
+- Job `outfit` tanpa `outfit.pola`: `POLA` tetap, `MAKS_FOOTAGE` 5, look/target per footage, end card katalog, `potongan[].jenis` `end`. Untuk seed yang sama, `ops.json` dan `outfit.json` **tahap siapkan** sama persis dengan sebelum §33 (dibandingkan di tes `test_mode_lama_sama_dengan_rujukan` terhadap hasil rujukan tersimpan `pipeline/batch/rujukan/outfit_mode_lama.json`). Pada tahap rakit, teks keterangan QC (`items[].qc.cek[].ket`), `qc_rencana.json` dan `rencana.json` kini memakai koma desimal dan kalimat sehari-hari (mis. "1,00", "baju belum berubah; warna celana belum sesuai"), bukan teks teknis lama; strukturnya sama.
 - App lama yang membaca `beatspot-outfit/1`: semua field baru opsional. Item mode pola memakai `footage` = id adegan, jadi rute gambar/ulang lama tetap jalan.
 - **Urutan rilis: mesin dulu (mode baru tidak dipanggil app lama), lalu app.** `validasi_ops.mjs` harus dijalankan dengan `--brand-kit`, karena `$logo` dideklarasikan di sana.
 - "Pola 4-4-4 (lama)" di Pola tersimpan = job tanpa `outfit.pola` (jalur lama), bukan pola tiruan.
@@ -1375,11 +1376,11 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
 - App: lihat rancangan.
 
 **33.9 Catatan pelaksanaan Ganti Outfit membaca pola (PK-4, 15 Des 2026)**
-- Kode: `pipeline/batch/outfit.py` (`siapkan_pola`, `rakit_pola`, `baca_pola`, `rencana_penutup`, `render_penutup`, `ops_logo`); tes `OutfitPola` di `test_outfit.py`. Dokumen tahap siapkan mode pola punya `mode: "pola"` (dipakai tahap rakit untuk memilih jalur); job tanpa `outfit.pola` menghasilkan `outfit.json` dan `ops.json` yang sama persis dengan sebelum §33 (dibandingkan terhadap commit `c5569d7`).
+- Kode: `pipeline/batch/outfit.py` (`siapkan_pola`, `rakit_pola`, `baca_pola`, `rencana_penutup`, `render_penutup`, `ops_logo`); tes `OutfitPola` di `test_outfit.py`. Dokumen tahap siapkan mode pola punya `mode: "pola"` (dipakai tahap rakit untuk memilih jalur); job tanpa `outfit.pola` menghasilkan `outfit.json` dan `ops.json` tahap siapkan yang sama persis dengan sebelum §33 (rujukan dibuat dari commit `c5569d7`, dibandingkan di tes); teks keterangan QC dan peringatan tahap rakit kini berkoma dan berkalimat sehari-hari (lihat 33.7).
 - Tahap siapkan memutuskan semuanya (ketukan, pemangkasan diam akhir, penutup, posisi logo) dan merender `out/outfit/penutup.mp4`; tahap rakit hanya menyalin, membuat gambar diam, dan menyusun ops. Posisi logo per adegan disimpan di `items[].logo_posisi` dan `logo.posisi[]`; ukuran/opasitas logo dibaca dari Brand Kit job rakit.
 - Penutup: `N = floor(panjang / detik_per_ketukan)` (aturan "tidak melebihi"), `faktor` ≤ 1 seperti di 33.5; +1 frame cadangan (tidak tampil). Penutup gambar memakai `klip_diam`. `penutup.jenis` di `outfit.json` = `brand` | `katalog` | `tanpa`; jenis potongan = `penutup` | `end`.
 - Pemangkasan diam akhir hanya untuk penutup `brand` dan hanya bila sound terbaca; `peringatan` `diam_dipangkas` (info) ikut tercatat. Sound yang tetap kurang → peringatan `sound` (§29).
 - Footage dipakai ulang: skor kandidat dikurangi sebanding tumpang tindih (penuh ≥ 90 % → ×0,2, selain itu −50 % × bagian tumpang tindih); di antara kandidat yang skornya masih dalam 30 % dari terbaik dipilih yang tumpang tindihnya paling kecil. Tanpa deteksi orang dipilih akhir segmen dengan tumpang tindih paling kecil (sama → paling akhir), jadi klip jalan tidak persis sama.
-- Footage lebih pendek dari `jalan_ketukan × detik_per_ketukan + 0,1 dtk` → ditolak `adegan N (<file>): footage terlalu pendek, butuh X dtk`.
+- Footage lebih pendek dari `jalan_ketukan × detik_per_ketukan + 0,1 dtk` → ditolak `adegan N (<nama footage dari app>): footage terlalu pendek (Y dtk), butuh X dtk` (Y = panjang footage).
 - Uji nyata (video contoh §4 + 4 footage latihan, adegan 5-6 memakai ulang footage, AI palsu, `MOTION_TOOLS_DIR=D:\VIBECODING\tools` sehingga deteksi orang MediaPipe jalan di keenam adegan): pola 2-4-5-5-5-4 / 4-3-3-3-4-3, 119,93 BPM; selisih terbesar batas potong ke ketukan 0,38 frame; penutup ending2 N 2 (1,0 dtk) faktor 1,0; diam adegan 6 dipangkas 3 → 1; total 22,5 dtk, muat di dalam sound dan lebih pendek dari video contoh; logo kiri, tengah, kanan, kiri, tengah, kanan di batas adegan; footage dipakai ulang (a3/a5) mendapat segmen berbeda. Catatan: worktree tidak punya folder `tools` sendiri, jadi `MOTION_TOOLS_DIR` wajib diisi saat uji dari worktree (uji sebelumnya tanpa env itu memakai crop tengah).
 

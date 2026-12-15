@@ -34,6 +34,9 @@ D:\VIBECODING\tools\demucs-venv\Scripts\python -m unittest pipeline/batch/test_p
 .venv\Scripts\python -m unittest pipeline/batch/test_batch.py
 ```
 
+`test_validator_motion_studio` memakai validator ASLI Motion Studio: atur `MOTION_STUDIO_CORE=<folder packages/core/dist hasil build Motion Studio>`
+(tanpa itu dicari otomatis di folder `vm-*` / `Video motion` di samping repo mesin; bila diisi tetapi salah, tes GAGAL, bila tidak ditemukan sama sekali tes dilewati dengan pesan).
+
 Bila dijalankan dengan `.venv`, kedua tes pertama berhenti dengan pesan jelas (modul Pillow/OpenCV tidak ada), bukan galat membingungkan.
 
 ## Alur
