@@ -116,7 +116,15 @@ def tempo_sah(bpm, beats) -> bool:
     return bpm is not None and musik_mod.BPM_MIN <= bpm <= musik_mod.BPM_MAKS and len(beats) >= MIN_KETUKAN
 
 
-FFMPEG_THREADS = max(1, int(os.environ.get("BATCH_FFMPEG_THREADS", "2") or 2))  # PC server: maks 2 pekerja (sama seperti pola.py)
+def _thread_env() -> int:
+    """BATCH_FFMPEG_THREADS (bawaan 2; PC server: maks 2 pekerja). Isi bukan angka atau < 1 -> 2, bukan galat teknis."""
+    try:
+        return max(1, int(os.environ.get("BATCH_FFMPEG_THREADS", "2") or 2))
+    except ValueError:
+        return 2
+
+
+FFMPEG_THREADS = _thread_env()
 
 
 def ffmpeg(args: list[str]) -> None:
@@ -387,6 +395,7 @@ def kotak_grup(grup: list[dict], t: float) -> dict | None:
 def tajam(video: Path, t: float) -> float:
     """Ketajaman frame (variansi Laplacian, frame kecil): frame diam harus tidak buram."""
     import cv2
+    cv2.setNumThreads(2)  # PC server: maks 2 pekerja
     import numpy as np
     with tempfile.TemporaryDirectory(prefix="outfit-tajam-") as d:
         p = Path(d) / "f.png"
@@ -564,6 +573,7 @@ def klip_diam(png: Path, frames: int, keluar: Path, zoom: bool = False) -> None:
 def frame_api(frame_png: Path, keluar: Path) -> dict:
     """Frame 9:16 -> 2:3 untuk API: bingkai kiri-kanan dari tepi frame (dipantulkan + diburamkan)."""
     import cv2
+    cv2.setNumThreads(2)  # PC server: maks 2 pekerja
     im = cv2.imread(str(frame_png))
     pad = (PAD_W - W) // 2
     besar = cv2.copyMakeBorder(im, 0, 0, pad, PAD_W - W - pad, cv2.BORDER_REFLECT)
@@ -722,7 +732,7 @@ def siapkan(job_dir: Path, deteksi=deteksi_orang) -> int:
     tulis_json(out / "outfit.json", doc)
     tulis_json(out / "rencana.json", {"schema": "engine-rencana/1", "status": "siap", "peringatan": peringatan,
                                       "durasi": {"akhir": round(total, 2)}, "outfit": {"tahap": "siapkan", "footage": len(items)}})
-    progres("selesai", 100, f"{len(items)} footage siap dibuatkan gambar · {koma(bpm, 0)} ketukan per menit · {koma(total)} dtk")
+    progres("selesai", 100, f"{len(items)} footage siap dibuatkan gambar · {koma(bpm)} ketukan per menit · {koma(total)} dtk")
     return 0
 
 
@@ -732,6 +742,7 @@ def kembalikan_ukuran(hasil: Path, keluar: Path, pad_kiri: int, lebar_pad: int) 
     """Gambar API -> 1080x1920. Hasil 2:3 (OpenAI: frame + bingkai) -> skala ke tinggi 1920 lalu buang bingkai.
     Hasil 9:16 (beliapi / Nano Banana: penyedia sudah memotong bingkainya) -> cukup diubah ukurannya."""
     import cv2
+    cv2.setNumThreads(2)  # PC server: maks 2 pekerja
     im = cv2.imread(str(hasil), cv2.IMREAD_COLOR)
     if im is None:
         raise Ditolak(f"{hasil.name}: bukan gambar")
@@ -754,6 +765,7 @@ def selaraskan(frame: Path, hasil: Path, kotak: dict | None) -> dict:
     sambungan jalan -> diam terlihat loncat. Cocokkan latar (di luar kotak orang) ke frame asli dengan ECC
     (affine), lalu tulis ulang hasilnya di posisi frame. Gagal / tidak masuk akal -> gambar dibiarkan."""
     import cv2
+    cv2.setNumThreads(2)  # PC server: maks 2 pekerja
     import numpy as np
     a = cv2.imread(str(frame))
     b = cv2.imread(str(hasil))
@@ -789,6 +801,7 @@ def qc_gambar(frame: Path, hasil: Path, kotak: dict | None, look: dict) -> dict:
     """Cek: latar & orang lain tidak berubah (di luar kotak orang), area baju memang berubah,
     warna bawahan mendekati warna katalog."""
     import cv2
+    cv2.setNumThreads(2)  # PC server: maks 2 pekerja
     import numpy as np
     a = cv2.imread(str(frame))
     b = cv2.imread(str(hasil))
@@ -1116,6 +1129,7 @@ def waktu_aktif(path: Path) -> float | None:
     """Detik terakhir video penutup yang masih bergerak (frame terakhir yang beda dari frame sebelumnya); None bila tak terbaca."""
     try:
         import cv2
+        cv2.setNumThreads(2)  # PC server: maks 2 pekerja
         import numpy as np
     except ImportError:
         return None
@@ -1157,8 +1171,10 @@ def rencana_penutup(brand: dict, spb: float) -> dict | None:
         aktif = waktu_aktif(Path(aset["path"]))
         if aktif and aktif > n * spb + 0.05:
             faktor = max(FAKTOR_MIN, n * spb / min(aktif, dur))
+    # ekor buatan mesin: file lebih pendek dari 1 ketukan -> frame terakhir diulang sampai pas ketukan (§33.5)
+    ekor = max(0.0, n * spb - dur * faktor) if (not gambar and n * spb > dur + 1e-9) else 0.0
     return {"kunci": aset["kunci"], "path": aset["path"], "gambar": gambar, "detik_file": round(dur, 3), "ketukan": n,
-            "faktor": round(faktor, 4)}
+            "faktor": round(faktor, 4), "ekor_diam": round(ekor, 3)}
 
 
 def render_penutup(info: dict, frames: int, keluar: Path) -> None:
@@ -1258,7 +1274,7 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
     di, spb = grid_ketukan(ketukan)
     peringatan = []
     if pola.get("bpm") and abs(bpm - float(pola["bpm"])) / float(pola["bpm"]) > 0.02:
-        peringatan.append({"level": "warn", "jenis": "tempo_beda", "teks": f"sound ini {koma(bpm, 0)} ketukan per menit, pola dibaca dari {koma(float(pola['bpm']), 0)} ketukan per menit: potongan tetap di ketukan, durasi bergeser"})
+        peringatan.append({"level": "warn", "jenis": "tempo_beda", "teks": f"sound ini {koma(bpm)} ketukan per menit, pola dibaca dari {koma(float(pola['bpm']))} ketukan per menit: potongan tetap di ketukan, durasi bergeser"})
     target = o.get("target") or {}
     od = out / "outfit"
     od.mkdir(exist_ok=True)
@@ -1306,6 +1322,8 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
         rencana_pen = rencana_penutup(brand, spb)
         if rencana_pen:
             penutup = {"jenis": "penutup", "ketukan": rencana_pen["ketukan"]}
+            if rencana_pen["ekor_diam"] > 0.01:
+                peringatan.append({"level": "warn", "jenis": "penutup_pendek", "teks": f"video penutup Brand Kit terlalu pendek ({koma(rencana_pen['detik_file'])} dtk), ujungnya dibuat diam {koma(rencana_pen['ekor_diam'])} dtk"})
         else:
             peringatan.append({"level": "warn", "jenis": "penutup_kosong", "teks": "Brand Kit belum punya video penutup"})
     elif pen_pil == "katalog":
@@ -1352,7 +1370,8 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
                    "hasil": f"outfit/{aid}_hasil.png"})
     pen_doc = {"jenis": pen_pil if penutup else "tanpa", "aset": rencana_pen["kunci"] if rencana_pen else None,
                "ketukan": penutup["ketukan"] if penutup else 0, "detik_file": rencana_pen["detik_file"] if rencana_pen else None,
-               "faktor": rencana_pen["faktor"] if rencana_pen else None, "dipangkas_ketukan": dipangkas}
+               "faktor": rencana_pen["faktor"] if rencana_pen else None, "ekor_diam": rencana_pen["ekor_diam"] if rencana_pen else 0.0,
+               "dipangkas_ketukan": dipangkas}
     if rencana_pen:
         sg = seg[-1]
         progres("penutup", 94, "penutup brand pas ketukan")
@@ -1369,7 +1388,7 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
     tulis_json(out / "outfit.json", doc)
     tulis_json(out / "rencana.json", {"schema": "engine-rencana/1", "status": "siap", "peringatan": peringatan,
                                       "durasi": {"akhir": round(total, 2)}, "outfit": {"tahap": "siapkan", "footage": len(items), "adegan": len(items)}})
-    progres("selesai", 100, f"{len(items)} adegan siap dibuatkan gambar · {koma(bpm, 0)} ketukan per menit · {koma(total)} dtk")
+    progres("selesai", 100, f"{len(items)} adegan siap dibuatkan gambar · {koma(bpm)} ketukan per menit · {koma(total)} dtk")
     return 0
 
 

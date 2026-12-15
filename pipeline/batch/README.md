@@ -34,8 +34,16 @@ D:\VIBECODING\tools\demucs-venv\Scripts\python -m unittest pipeline/batch/test_p
 .venv\Scripts\python -m unittest pipeline/batch/test_batch.py
 ```
 
-`test_validator_motion_studio` memakai validator ASLI Motion Studio: atur `MOTION_STUDIO_CORE=<folder packages/core/dist hasil build Motion Studio>`
-(tanpa itu dicari otomatis di folder `vm-*` / `Video motion` di samping repo mesin; bila diisi tetapi salah, tes GAGAL, bila tidak ditemukan sama sekali tes dilewati dengan pesan).
+`test_validator_motion_studio` memakai validator ASLI Motion Studio. Cara paling aman dari worktree: atur
+`MOTION_STUDIO_CORE=<folder packages/core/dist hasil build Motion Studio>` (diisi tetapi salah = tes GAGAL).
+Tanpa itu tes mencari build di samping repo mesin, urutannya: build PASANGAN (`rm-<nama>` -> `vm-<nama>`), lalu `Video motion`,
+lalu folder `vm-*` dengan build paling baru. Folder yang dipakai selalu ditulis ke keluaran tes ("build Motion Studio yang dipakai: ..."); bila tidak ada sama sekali tes dilewati dengan pesan.
+
+## Batas pekerja (PC server)
+
+PC kantor juga server situs live, jadi job berat dibatasi 2 pekerja: ffmpeg di `outfit.py` selalu dikirimi `-filter_threads` dan `-threads`
+(sebelum tiap `-i` dan sebelum berkas keluaran), OpenCV memakai `cv2.setNumThreads(2)`. Jumlahnya bisa diatur lewat variabel lingkungan
+`BATCH_FFMPEG_THREADS` (bawaan 2; isi yang bukan angka dianggap 2, angka di bawah 1 dianggap 1). Jalankan job berat dengan prioritas rendah (Idle).
 
 Bila dijalankan dengan `.venv`, kedua tes pertama berhenti dengan pesan jelas (modul Pillow/OpenCV tidak ada), bukan galat membingungkan.
 

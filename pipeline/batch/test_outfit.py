@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 try:
@@ -420,10 +421,15 @@ class OutfitPola(unittest.TestCase):
         node = shutil.which("node")
         if core:  # diisi tetapi salah = GAGAL (jangan diam-diam dilewati)
             self.assertTrue((Path(core) / "storage" / "timeline.js").exists(), f"MOTION_STUDIO_CORE salah: {core}")
-        else:  # cari build Motion Studio di samping repo mesin ini (…/<repo mesin> dan …/Video motion atau …/vm-*), tanpa path tetap
+        else:  # tanpa MOTION_STUDIO_CORE: utamakan build PASANGAN repo ini (rm-<nama> -> vm-<nama>), baru "Video motion", lalu build vm-* terbaru
             akar = Path(__file__).resolve().parents[2]
-            kandidat = [c / "packages" / "core" / "dist" for c in sorted(akar.parent.glob("vm-*")) + [akar.parent / "Video motion", akar.parent / "Motion Studio"]]
+            dist = lambda c: c / "packages" / "core" / "dist"  # noqa: E731
+            pasangan = [akar.parent / ("vm-" + akar.name[3:])] if akar.name.startswith("rm-") else []
+            lain = sorted((c for c in akar.parent.glob("vm-*") if (dist(c) / "storage" / "timeline.js").exists()),
+                          key=lambda c: (dist(c) / "storage" / "timeline.js").stat().st_mtime, reverse=True)
+            kandidat = [dist(c) for c in pasangan + [akar.parent / "Video motion"] + lain + [akar.parent / "Motion Studio"]]
             core = next((str(c) for c in kandidat if (c / "storage" / "timeline.js").exists()), "")
+        print(f"\n[test_validator_motion_studio] build Motion Studio yang dipakai: {core or '(tidak ditemukan)'}", file=sys.stderr)
         if not node or not core:
             self.skipTest("node / build Motion Studio tidak ada (atur MOTION_STUDIO_CORE=<folder packages/core/dist>)")
         j, _ = self.siapkan("p_valid")
@@ -603,6 +609,40 @@ class OutfitPola(unittest.TestCase):
         j2, _ = self.siapkan("p_utuh")
         self.assertEqual(self.baca(j2)["items"][-1]["diam_ketukan"], 6)
 
+    def test_penutup_pendek_diberi_peringatan(self):
+        """Penutup brand < 1 ketukan: ujungnya diam buatan mesin, tim dikabari (X dtk file, Y dtk diam)."""
+        pen = self.data.d / "penutup_pendek_w.mp4"
+        ff("-f", "lavfi", "-i", "mandelbrot=size=540x960:rate=30:start_scale=3:end_scale=0.05", "-t", "0.3", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(pen))
+        brand = self.data.brand_kit()
+        brand["aset"] = [a | ({"path": str(pen)} if a["kunci"] == "$penutup" else {}) for a in brand["aset"]]
+        j, kode = self.siapkan("p_pen_pendek", brand=brand)
+        self.assertEqual(kode, 0)
+        doc = self.baca(j)
+        ada = [p for p in doc["peringatan"] if p["jenis"] == "penutup_pendek"]
+        self.assertEqual(len(ada), 1, doc["peringatan"])
+        self.assertIn("terlalu pendek (0,3 dtk)", ada[0]["teks"])
+        self.assertRegex(ada[0]["teks"], r"ujungnya dibuat diam \d,\d+ dtk")
+        self.assertGreater(doc["penutup"]["ekor_diam"], 0.1)
+        # penutup 1,37 dtk (cukup panjang): tidak ada peringatan
+        j2, _ = self.siapkan("p_pen_cukup")
+        self.assertNotIn("penutup_pendek", [p["jenis"] for p in self.baca(j2)["peringatan"]])
+
+    def test_tempo_sama_dengan_pembaca_pola(self):
+        """Angka tempo di teks tim: 1 angka desimal berkoma, sama dengan pola.py ("119,9", bukan "120")."""
+        import io
+        import unittest.mock as mock
+        baris = []
+        asli = outfit.progres
+        with mock.patch.object(outfit, "progres", lambda *a, **k: (baris.append(a), asli(*a, **k))[1]):
+            j, kode = self.siapkan("p_tempo_koma", pola_extra={"bpm": 119.93})
+        self.assertEqual(kode, 0)
+        akhir = [a for a in baris if a[0] == "selesai"][-1][2]
+        self.assertRegex(akhir, r"\d+,\d ketukan per menit")
+        self.assertNotRegex(akhir, r"· \d+ ketukan per menit")
+        for p in self.baca(j)["peringatan"]:
+            if p["jenis"] == "tempo_beda":
+                self.assertRegex(p["teks"], r"\d+,\d ketukan per menit, pola dibaca dari 119,9 ketukan per menit")
+
     def test_penutup_katalog(self):
         j, kode = self.siapkan("p_katalog", penutup="katalog")
         self.assertEqual(kode, 0)
@@ -768,6 +808,46 @@ class PenutupBeatSpot(unittest.TestCase):
             ops, _, _ = beatspot.buat_ops([], None, 16.0, 18.0, {"penutup": {"aset": "$penutup", "detik": 2}, "aset": [{"kunci": "$penutup", "path": str(v)}]}, None, logo=False)
             pen = next(o for o in ops if o.get("media") == "$penutup")
             self.assertEqual(pen["duration_ms"], beatspot.durasi_file_ms(v) - 34)  # tidak melebihi file
+
+
+class BatasThreadFfmpeg(unittest.TestCase):
+    """Aturan PC server (PRD H4): maks 2 pekerja. Helper ffmpeg() harus selalu mengirim -filter_threads dan -threads."""
+
+    def jalankan_palsu(self, args, threads="2"):
+        import unittest.mock as mock
+        tangkap = []
+
+        def palsu(cmd, **kw):
+            tangkap.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with mock.patch.object(outfit, "FFMPEG_THREADS", int(threads)), mock.patch.object(outfit.subprocess, "run", palsu):
+            outfit.ffmpeg(args)
+        return tangkap[0]
+
+    def test_thread_dikirim_sebelum_input_dan_keluaran(self):
+        cmd = self.jalankan_palsu(["-i", "a.mp4", "-i", "b.mp4", "-vf", "fps=30", "keluar.mp4"])
+        self.assertEqual(cmd[cmd.index("-filter_threads") + 1], "2")
+        for i, x in enumerate(cmd):
+            if x == "-i":
+                self.assertEqual(cmd[i - 2:i], ["-threads", "2"], cmd)  # sebelum tiap -i
+        self.assertEqual(cmd[-3:], ["-threads", "2", "keluar.mp4"])  # sebelum berkas keluaran
+        self.assertEqual(cmd.count("-threads"), 3)
+
+    def test_nilai_lain_dihormati(self):
+        cmd = self.jalankan_palsu(["-i", "a.mp4", "k.mp4"], threads="1")
+        self.assertEqual(cmd[cmd.index("-filter_threads") + 1], "1")
+        self.assertEqual(cmd[-3:], ["-threads", "1", "k.mp4"])
+
+    def test_env_bukan_angka_jatuh_ke_2(self):
+        for nilai, harapan in (("dua", 2), ("", 2), ("0", 1), ("-3", 1), ("1", 1), ("2", 2)):
+            with unittest.mock.patch.dict(os.environ, {"BATCH_FFMPEG_THREADS": nilai}):
+                self.assertEqual(outfit._thread_env(), harapan, nilai)
+
+    def test_opencv_dibatasi_2(self):
+        import inspect
+        sumber = inspect.getsource(outfit)
+        self.assertEqual(sumber.count("import cv2\n"), sumber.count("cv2.setNumThreads(2)"))
 
 
 if __name__ == "__main__":

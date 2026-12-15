@@ -208,6 +208,21 @@ class Ditolak(unittest.TestCase):
         for dm, a in zip(p["diam"], p["adegan"]):
             self.assertEqual(dm["sampai"], a["akhir"])
 
+    def test_peringatan_lewat_akhir_tetap_menulis_pola(self):
+        """Adegan terakhir yang ketukan akhirnya melewati ketukan terakhir video: peringatan lewat_akhir (nomor adegan + angka ketukan), pola.json tetap ditulis."""
+        bagian = [jalan(self.d, "w1", 0, 2.25), diam(self.d, "w2", 0, 1.5), jalan(self.d, "w3", 1, 1.3), diam(self.d, "w4", 1, 0.45)]
+        v = gabung(self.d, bagian, "lewat-akhir", dur_suara=5.5)
+        j = buat_job(self.d, "lewat-akhir-job", v)
+        self.assertEqual(jalankan(j).returncode, 0)
+        p = json.loads((j / "out" / "pola.json").read_text(encoding="utf-8"))
+        ada = [x for x in p["peringatan"] if x["jenis"] == "lewat_akhir"]
+        self.assertEqual(len(ada), 1, p["peringatan"])
+        self.assertEqual(ada[0]["adegan"], len(p["adegan"]))
+        self.assertRegex(ada[0]["teks"], rf"^adegan {ada[0]['adegan']} berakhir di ketukan \d+, melewati akhir video \(ketukan \d+\)$")
+        self.assertEqual(p["adegan"][-1]["ketukan_akhir"], int(ada[0]["teks"].split("ketukan ")[1].split(",")[0]))
+        rencana = json.loads((j / "out" / "rencana.json").read_text(encoding="utf-8"))
+        self.assertIn("lewat_akhir", [x["jenis"] for x in rencana["peringatan"]])
+
     def test_tanpa_ketukan(self):
         v = gabung(self.d, [jalan(self.d, "c1", 0, 3.0), diam(self.d, "c2", 0, 2.0)], "senyap", suara="senyap", dur_suara=5)
         self.tolak("tanpa-ketukan", v, "tidak punya ketukan")
@@ -319,6 +334,16 @@ class Unit(unittest.TestCase):
             pola.susun_adegan([(270, 300)], [], d, fps, 12.0, grid, [])
         with self.assertRaisesRegex(pola.Ditolak, r"adegan 1 terlalu panjang \(diam 20 ketukan, batas 16\)"):
             pola.susun_adegan([(30, 330)], [], [10.0] * 345, fps, 11.5, grid, [])
+
+    def test_lewat_akhir_unit(self):
+        fps = 30
+        grid = pola.Grid(120.0, [0.25 + 0.5 * k for k in range(40)])
+        per = []
+        adegan, _, _ = pola.susun_adegan([(15, 40), (50, 56)], [], [10.0] * 60, fps, 2.0, grid, per)
+        self.assertEqual([p["jenis"] for p in per], ["lewat_akhir"])
+        self.assertEqual(per[0]["adegan"], 2)
+        self.assertIn("adegan 2 berakhir di ketukan", per[0]["teks"])
+        self.assertIn(f"{adegan[-1]['ketukan_akhir']}", per[0]["teks"])
 
     def test_sisa_jalan_cukup_jadi_adegan_tanpa_diam(self):
         fps = 30

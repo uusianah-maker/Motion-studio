@@ -1339,7 +1339,7 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
 - Mesin merender `out/outfit/penutup.mp4`:
   - video: `setpts=PTS*faktor`, crop/scale isi 1080×1920, 30 fps, tanpa suara, dipotong tepat `frame + 1` seperti klip jalan (frame terakhir diulang sebanyak perlu bila file lebih pendek dari 1 ketukan, jadi jumlah frame selalu tepat); `-map 0:v:0 -dn`: hanya satu aliran video; gambar: `klip_diam`;
   - aset_lokal `$outfit:penutup`, track `video`;
-  - mesin tidak menambah frame beku atau hitam: klip dipotong dari file asli (frame diam di ujung hanya bila file brand sendiri memang diam di sana, mis. ending2).
+  - mesin tidak menambah frame beku atau hitam, kecuali file penutup lebih pendek dari 1 ketukan: frame terakhir diulang sampai pas ketukan, dan tim diberi peringatan `{jenis: "penutup_pendek", teks: "video penutup Brand Kit terlalu pendek (X dtk), ujungnya dibuat diam Y dtk"}` (info `ekor_diam` di `penutup` pada `outfit.json`). Selain itu klip dipotong dari file asli (frame diam di ujung hanya bila file brand sendiri memang diam di sana, mis. ending2).
 - Letak: penutup mulai tepat di ketukan akhir adegan terakhir.
   - Ketukan maksimum `K_maks` = ketukan terakhir yang masih ≤ panjang sound − 34 ms (diukur dari ketukan pertama).
   - Bila `akhir_adegan + N > K_maks`, `diam_ketukan` adegan terakhir dipangkas (`dipangkas_ketukan`), minimal `DIAM_AKHIR_MIN` = 1 ketukan.
@@ -1371,7 +1371,8 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
 **33.8 Tes**
 - Mesin:
   - `pipeline/batch/test_pola.py`: video sintetis (jalan bergerak + beku + potongan + potongan semu + klik 120 BPM) → adegan, ketukan, potongan semu, gambar kecil, lembar; tolak (tanpa suara, tanpa diam, > 15 adegan, > 60 dtk);
-  - `test_outfit.py` kelas baru `OutfitPola`: pola 2/4/0 ketukan, footage dipakai ulang, kunci, penutup N = floor, tidak melebihi file (faktor, frame tepat, tanpa beku, ekor diam dipotong), pemangkasan diam akhir, logo kiri→tengah→kanan dan posisi tengah, `validasi_ops.mjs --brand-kit`, potongan ≤ 1 frame dari ketukan, mode lama tetap sama;
+  - `test_outfit.py` kelas baru `OutfitPola`: pola 2/4/0 ketukan, footage dipakai ulang, kunci, penutup N = floor, tidak melebihi file (faktor, frame tepat, tanpa beku kecuali penutup < 1 ketukan (peringatan `penutup_pendek`), ekor diam dipotong), pemangkasan diam akhir, logo kiri→tengah→kanan dan posisi tengah, `validasi_ops.mjs --brand-kit`, potongan ≤ 1 frame dari ketukan, mode lama tetap sama;
+  - batas pekerja (`BATCH_FFMPEG_THREADS`, bawaan 2; `-filter_threads`/`-threads` sebelum tiap `-i` dan berkas keluaran; `cv2.setNumThreads(2)`) diuji dengan `subprocess.run` palsu (`BatasThreadFfmpeg`); peringatan `penutup_pendek`, `lewat_akhir`, dan angka tempo satu desimal berkoma ("119,9 ketukan per menit", sama di pola dan Ganti Outfit) punya tes sendiri;
   - uji nyata (prioritas Idle) pada video contoh §4 dengan angka 33.2.
 - App: lihat rancangan.
 
