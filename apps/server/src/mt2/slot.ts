@@ -222,7 +222,9 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
 
     if (own) {
       const penyedia = slot === 'gpt_image' ? (s.penyedia ?? providerFromKey(own) ?? 'apimart') : 'beliapi';
-      if (slot === 'gpt_image' && penyedia === '9router') return { ...dasar, kunci: own, asal: 'sendiri', hint: s.key_hint, penyedia, model: s.model || MODEL_9ROUTER, alamat: s.alamat ?? ALAMAT_9ROUTER };
+      // A model name without "provider/" (e.g. gpt-image-2 left from OpenAI/apimart) is refused by 9router
+      // with "No credentials for provider: openai" (seen live 15 Des): use the Codex default instead.
+      if (slot === 'gpt_image' && penyedia === '9router') return { ...dasar, kunci: own, asal: 'sendiri', hint: s.key_hint, penyedia, model: s.model?.includes('/') ? s.model : MODEL_9ROUTER, alamat: s.alamat ?? ALAMAT_9ROUTER };
       if (slot === 'gpt_image' && penyedia !== 'openai' && penyedia !== 'apimart') return null;
       return { ...dasar, kunci: own, asal: 'sendiri', hint: s.key_hint, penyedia, model: s.model || s.model_terdeteksi || MODEL_BAWAAN[slot](penyedia) };
     }
@@ -359,6 +361,8 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
     async atur(slot, a) {
       const s = data.slots[slot];
       if (a.penyedia !== undefined) {
+        // A model name belongs to its provider: switching provider starts from that provider's default.
+        if (a.penyedia !== s.penyedia && a.model === undefined) s.model = null;
         s.penyedia = a.penyedia;
         s.last_test = null;
         s.model_terdeteksi = null;

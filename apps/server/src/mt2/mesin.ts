@@ -169,6 +169,7 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
       const msg = terjemahDetail(mentah) ?? `HTTP ${r.status}`;
       if (r.status === 401 || r.status === 403) throw new Mt2MesinError(`Kunci 9router ditolak (${msg})`, 'key');
       if (r.status === 402 || r.status === 429) throw new Mt2MesinError(`Kuota / batas kecepatan 9router tercapai (${msg})`, 'quota');
+      if (/no credentials|model not found|missing model|not supported|unknown model/i.test(mentah)) throw new Mt2MesinError(`Nama model "${model}" tidak dikenali 9router. Pakai model Codex, misalnya ${MODEL_9ROUTER}`, 'config');
       if (r.status === 400 && /safety|moderation|policy/i.test(mentah)) throw new Mt2MesinError(`Ditolak aturan penyedia (${msg})`, 'ditolak');
       throw new Mt2MesinError(`9router gagal membuat gambar (${msg})`, 'lain');
     }

@@ -80,6 +80,25 @@ describe('MT2 GPT Image lewat 9router (fetch palsu, tanpa biaya)', () => {
     expect(h.per_potongan).toBe(0);
   });
 
+  it('nama model tanpa awalan (sisa penyedia lama) diganti model Codex; ganti penyedia mengosongkan model lama', async () => {
+    const f = fetchPalsu(() => jawabJson({ data: [{ b64_json: polosPng(1, 1, 1).toString('base64') }] }));
+    const { slots, mesin } = await siapkan(f.fetch);
+    await slots.atur('gpt_image', { model: 'gpt-image-2' });
+    expect((await mesin.buatGambar({ mesin: 'gpt_image', prompt: 'p', acuan: [], ukuran: '1024x1024' })).model).toBe(MODEL_9ROUTER);
+    await slots.atur('gpt_image', { penyedia: 'apimart' });
+    await slots.atur('gpt_image', { model: 'gpt-image-2' });
+    await slots.atur('gpt_image', { penyedia: '9router' });
+    expect((await slots.view('gpt_image')).model).toBe(MODEL_9ROUTER);
+  });
+
+  it('9router tidak kenal modelnya → pesan jelas soal nama model', async () => {
+    const f = fetchPalsu(() => jawabJson({ error: { message: 'No credentials for provider: openai' } }, 400));
+    const { slots, mesin } = await siapkan(f.fetch);
+    await slots.atur('gpt_image', { model: 'cx/salah' });
+    const e = (await mesin.buatGambar({ mesin: 'gpt_image', prompt: 'p', acuan: [], ukuran: '1024x1024' }).then(() => new Error('tidak gagal'), (x: unknown) => x)) as Error;
+    expect(e.message).toContain('Nama model "cx/salah" tidak dikenali 9router');
+  });
+
   it('kunci ditolak → pesan Indonesia tanpa kunci', async () => {
     const f = fetchPalsu(() => jawabJson({ error: { message: `Invalid API key ${KUNCI}` } }, 401));
     const { mesin } = await siapkan(f.fetch);
