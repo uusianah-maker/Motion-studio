@@ -40,6 +40,10 @@
   "ok": true
  },
  {
+  "id": "desktop L1 nama file video contoh satu baris (tidak patah di tengah kata)",
+  "ok": true
+ },
+ {
   "id": "desktop L1 tempo satu angka di belakang koma (119,9) dan titik ganti baju dihitung dari hasil baca",
   "ok": true
  },
@@ -64,7 +68,15 @@
   "ok": true
  },
  {
-  "id": "desktop L1 adegan terakhir diberi keterangan diam",
+  "id": "desktop L1 adegan terakhir: diam dihitung otomatis (bisa lebih pendek), bukan janji angka",
+  "ok": true
+ },
+ {
+  "id": "desktop L1 tombol dan isi tabel terlihat tanpa menggeser",
+  "ok": true
+ },
+ {
+  "id": "desktop tab Beat Spot sejajar satu baris",
   "ok": true
  },
  {
@@ -204,6 +216,14 @@
   "ok": true
  },
  {
+  "id": "desktop L3 langkah nonaktif (4 dan 5) punya alasan di title",
+  "ok": true
+ },
+ {
+  "id": "desktop L3 nama produk + warna tidak dipotong elipsis",
+  "ok": true
+ },
+ {
   "id": "desktop 3-produk tidak ada yang keluar layar",
   "ok": true
  },
@@ -281,6 +301,10 @@
  },
  {
   "id": "desktop 4-cek-hasil terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
+  "id": "desktop tempo langkah 1 dan langkah 5 sama",
   "ok": true
  },
  {
@@ -448,6 +472,10 @@
   "ok": true
  },
  {
+  "id": "hp L1 nama file video contoh satu baris (tidak patah di tengah kata)",
+  "ok": true
+ },
+ {
   "id": "hp L1 tempo satu angka di belakang koma (119,9) dan titik ganti baju dihitung dari hasil baca",
   "ok": true
  },
@@ -472,7 +500,15 @@
   "ok": true
  },
  {
-  "id": "hp L1 adegan terakhir diberi keterangan diam",
+  "id": "hp L1 adegan terakhir: diam dihitung otomatis (bisa lebih pendek), bukan janji angka",
+  "ok": true
+ },
+ {
+  "id": "hp L1 tombol dan isi tabel terlihat tanpa menggeser",
+  "ok": true
+ },
+ {
+  "id": "hp tab Beat Spot sejajar satu baris",
   "ok": true
  },
  {
@@ -612,6 +648,14 @@
   "ok": true
  },
  {
+  "id": "hp L3 langkah nonaktif (4 dan 5) punya alasan di title",
+  "ok": true
+ },
+ {
+  "id": "hp L3 nama produk + warna tidak dipotong elipsis",
+  "ok": true
+ },
+ {
   "id": "hp 3-produk tidak ada yang keluar layar",
   "ok": true
  },
@@ -689,6 +733,10 @@
  },
  {
   "id": "hp 4-cek-hasil terlihat utuh: Adegan 6",
+  "ok": true
+ },
+ {
+  "id": "hp tempo langkah 1 dan langkah 5 sama",
   "ok": true
  },
  {

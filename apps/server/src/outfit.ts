@@ -316,6 +316,22 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     if (!(await isOutfitSiapkan(ws, p, j))) throw new ApiError(400, 'BAD_REQUEST', 'Job ini bukan Ganti Outfit (tahap siapkan)');
   };
 
+  /** Job ini berpola (outfit.pola ada di job.json)? */
+  const readJobOutfitPola = async (p: string, j: string): Promise<boolean> => {
+    const job = await fsp.readFile(path.join(engineJobDir(ws, p, j), 'job.json'), 'utf8').then((t) => JSON.parse(t) as { outfit?: { pola?: unknown } }).catch(() => null);
+    return job?.outfit?.pola !== undefined;
+  };
+
+  /** Job berpola yang sudah diganti job baru, atau gambarnya masih dibuat: tidak boleh membuat job baru (gambar tidak dibayar dua kali). */
+  const tolakBilaGambarJalan = async (p: string, j: string) => {
+    const st = await readOutfitState(ws, p, j);
+    if (st.diganti_oleh) throw new ApiError(409, 'BUSY', 'Pilihan ini sudah diganti di job baru, muat ulang halaman');
+    if (st.mulai_gambar !== true) return;
+    const doc = await readSiapkanDoc(ws, p, j);
+    const belum = !doc || doc.items.some((i) => i.perlu_gambar !== false && !['siap', 'gagal'].includes(st.gambar[i.footage]?.status ?? ''));
+    if (belum) throw new ApiError(409, 'BUSY', 'Gambar masih dibuat: tunggu selesai atau muat ulang halaman');
+  };
+
   const routes: Route[] = [
     {
       method: 'GET',
@@ -431,18 +447,37 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         await needSiapkan(p, j);
         const body = await readJsonBody(req);
         onlyKeys(body, ['look', 'target', 'teks_atas', 'judul_akhir', 'sub_akhir', 'kunci', 'logo_pola', 'penutup']);
-        const input = await outfitChangeInput(ws, p, j, body);
-        const lama = await readOutfitState(ws, p, j);
-        const job = await deps.engine.enqueue(p, () =>
-          prepareEngineJob(ws, input).then(async (s) => {
-            await updateOutfitState(ws, p, s.job_id, (x) => {
-              x.salin_dari = j;
-              if (lama.mulai_gambar === false) x.mulai_gambar = false;
-            });
-            return s;
-          }),
-        );
-        return { job };
+        // Job berpola: gambar AI berbayar hanya boleh dimulai lewat "buat-gambar" (cek kunci AI gambar, batas, perkiraan total).
+        // Jadi job baru dari sini SELALU menahan gambar, walau job lamanya sudah membuat gambar; job lama yang sudah diganti
+        // atau gambarnya masih dibuat tidak bisa diubah lagi (dua tab / dua anggota tim tidak membayar dua kali).
+        const berpola = (await readJobOutfitPola(p, j)) === true;
+        const kunciMulai = `${p}/${j}`;
+        if (berpola) {
+          if (sedangMulai.has(kunciMulai)) throw new ApiError(409, 'BUSY', 'Permintaan lain untuk pilihan ini sedang diproses; muat ulang halaman dulu');
+          sedangMulai.add(kunciMulai);
+        }
+        try {
+          if (berpola) await tolakBilaGambarJalan(p, j);
+          const input = await outfitChangeInput(ws, p, j, berpola ? { ...body, mulai_gambar: false } : body);
+          const lama = await readOutfitState(ws, p, j);
+          const job = await deps.engine.enqueue(p, () =>
+            prepareEngineJob(ws, input).then(async (s) => {
+              await updateOutfitState(ws, p, s.job_id, (x) => {
+                x.salin_dari = j;
+                if (berpola || lama.mulai_gambar === false) x.mulai_gambar = false;
+              });
+              if (berpola) {
+                await updateOutfitState(ws, p, j, (x) => {
+                  x.diganti_oleh = s.job_id;
+                });
+              }
+              return s;
+            }),
+          );
+          return { job };
+        } finally {
+          if (berpola) sedangMulai.delete(kunciMulai);
+        }
       },
     },
     {
@@ -486,6 +521,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
             await ensure(p, j).catch((e: unknown) => deps.onError?.(e));
             return { job: await readEngineStatus(ws, p, j), baru: false };
           }
+          await tolakBilaGambarJalan(p, j); // look beda selagi gambar job ini masih dibuat: ditolak, bukan job baru yang membayar ulang
           const job = await deps.engine.enqueue(p, () =>
             prepareEngineJob(ws, input).then(async (s) => {
               await updateOutfitState(ws, p, s.job_id, (x) => {

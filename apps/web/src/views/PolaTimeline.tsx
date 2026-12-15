@@ -175,7 +175,12 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, awal = 0, warna,
                 </td>
                 <td>
                   {a.diam_ketukan > 0 && i < adegan.length - 1 ? nudge(`f${a.no}`, a.diam_ketukan, true, `diam adegan ${a.no}`) : <b>{a.diam_ketukan}</b>} <span className="small muted bpUnit">ketukan</span>
-                  {a.diam_ketukan > 0 && i === adegan.length - 1 && <div className="small muted">diatur otomatis supaya penutup pas di ketukan</div>}
+                  {a.diam_ketukan > 0 && i === adegan.length - 1 && (
+                    <>
+                      <div className="small muted hideHp">dihitung otomatis saat disiapkan (bisa lebih pendek supaya penutup muat)</div>
+                      <div className="small muted showHp">otomatis, bisa lebih pendek</div>
+                    </>
+                  )}
                 </td>
                 <td className="hideHp">
                   {pill(w)}

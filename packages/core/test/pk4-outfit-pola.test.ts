@@ -40,6 +40,17 @@ describe('PK-4 validateOutfitSettings mode pola', () => {
     for (const pn of ['brand', 'katalog', 'tanpa']) expect(code(() => validateOutfitSettings({ ...dasar, penutup: pn }, keys(2)))).toBe('OK');
   });
 
+  it('pesan tolak untuk tim memakai nomor adegan, bukan id internal (a3)', () => {
+    const pesan = (o: Record<string, unknown>) => code(() => validateOutfitSettings({ ...dasar, ...o }, keys(2)));
+    expect(pesan({ kunci: ['a3'] })).toContain('Adegan 3 dikunci: pilih atasan dan bawahannya dulu');
+    expect(pesan({ kunci: ['a2'], look: { a2: { atasan: 'kemeja/biru', bawahan: null } } })).toContain('Adegan 2 tidak ganti baju (diam 0 ketukan)');
+    expect(pesan({ look: { a3: { atasan: null, bawahan: null } } })).toContain('Adegan 3: pilih atasan atau bawahan');
+    expect(pesan({ look: { a3: { atasan: 'salah' } } })).toContain('Adegan 3: pilihan atasan tidak sah');
+    expect(pesan({ target: { a3: 'ghoib' } })).toContain('Adegan 3: target harus utama atau semua');
+    expect(pesan({ adegan: [{ id: 'a1', footage: 'f1' }, { id: 'zz', footage: 'f2' }, { id: 'a3', footage: 'f1' }] })).toContain('Adegan 2: id tidak sah');
+    for (const o of [{ kunci: ['a3'] }, { look: { a3: { atasan: 'salah' } } }, { target: { a3: 'ghoib' } }]) expect(pesan(o)).not.toMatch(/\ba3\b|outfit\.look|outfit\.target/);
+  });
+
   it('menolak yang salah (pesan bahasa Indonesia, EDIT_INVALID)', () => {
     const salah: [string, Record<string, unknown>][] = [
       ['adegan beda jumlah', { ...dasar, adegan: adegan3.slice(0, 2) }],

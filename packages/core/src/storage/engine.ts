@@ -610,8 +610,8 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
     const seen = new Set<string>();
     adegan = (o.adegan as unknown[]).map((a, i) => {
       const ao = (a ?? {}) as Record<string, unknown>;
-      if (typeof a !== 'object' || a === null || Array.isArray(a) || Object.keys(ao).some((k) => k !== 'id' && k !== 'footage')) bad(`outfit.adegan[${i}] harus { id, footage }`);
-      if (typeof ao.id !== 'string' || !ADEGAN_ID.test(ao.id) || seen.has(ao.id)) bad(`outfit.adegan[${i}].id tidak sah atau kembar`);
+      if (typeof a !== 'object' || a === null || Array.isArray(a) || Object.keys(ao).some((k) => k !== 'id' && k !== 'footage')) bad(`Adegan ${i + 1}: isinya harus { id, footage }`);
+      if (typeof ao.id !== 'string' || !ADEGAN_ID.test(ao.id) || seen.has(ao.id)) bad(`Adegan ${i + 1}: id tidak sah atau kembar`);
       seen.add(ao.id as string);
       if (typeof ao.footage !== 'string' || !sumberIds.has(ao.footage)) bad(`Adegan ${i + 1}: footage ${String(ao.footage)} tidak ada di sumber`);
       return { id: ao.id as string, footage: ao.footage as string };
@@ -625,26 +625,28 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
     if (nganggur.length) bad(`Footage ${nganggur[0]} tidak dipakai di adegan manapun: pilih footage untuk tiap adegan atau buang file-nya`);
   }
   const fids = modePola ? new Set(adegan!.map((a) => a.id)) : sumberIds;
+  /** Sebutan untuk tim: mode pola = "Adegan 3" (nomor urut), mode lama = footage. Id internal (a3) tidak ditampilkan. */
+  const sebut = (fid: string) => (modePola ? `Adegan ${adegan!.findIndex((a) => a.id === fid) + 1}` : `Footage ${fid}`);
   function per<T>(v: unknown, what: string, one: (x: unknown, fid: string) => T): Record<string, T> {
     if (v === undefined) return {};
-    if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(`outfit.${what} harus objek per footage`);
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(`Pengaturan ${what === 'look' ? 'pilihan produk' : 'target'} tidak sah: harus per ${modePola ? 'adegan' : 'footage'}`);
     const out: Record<string, T> = {};
     for (const [fid, val] of Object.entries(v as Record<string, unknown>)) {
-      if (!fids.has(fid)) bad(`outfit.${what}: footage ${fid} tidak ada`);
+      if (!fids.has(fid)) bad(`${what === 'look' ? 'Pilihan produk' : 'Target'}: ${modePola ? 'adegan' : 'footage'} ${fid} tidak ada`);
       out[fid] = one(val, fid);
     }
     return out;
   }
   const look = per(o.look, 'look', (v, fid) => {
     const lv = (v ?? {}) as Record<string, unknown>;
-    if (typeof v !== 'object' || v === null || Object.keys(lv).some((k) => k !== 'atasan' && k !== 'bawahan')) bad(`outfit.look.${fid} harus { atasan, bawahan }`);
+    if (typeof v !== 'object' || v === null || Object.keys(lv).some((k) => k !== 'atasan' && k !== 'bawahan')) bad(`${sebut(fid)}: pilihan produk harus berisi atasan dan/atau bawahan`);
     const one = (k: 'atasan' | 'bawahan') =>
-      lv[k] === undefined ? {} : lv[k] === null ? { [k]: null } : typeof lv[k] === 'string' && KATALOG_KEY.test(lv[k] as string) ? { [k]: lv[k] as string } : bad(`outfit.look.${fid}.${k} harus "<produk>/<warna>" atau null`);
+      lv[k] === undefined ? {} : lv[k] === null ? { [k]: null } : typeof lv[k] === 'string' && KATALOG_KEY.test(lv[k] as string) ? { [k]: lv[k] as string } : bad(`${sebut(fid)}: pilihan ${k} tidak sah (harus "<produk>/<warna>" atau kosong)`);
     const r = { ...one('atasan'), ...one('bawahan') } as { atasan?: string | null; bawahan?: string | null };
-    if (r.atasan === null && r.bawahan === null) bad(`outfit.look.${fid}: pilih atasan atau bawahan`);
+    if (r.atasan === null && r.bawahan === null) bad(`${sebut(fid)}: pilih atasan atau bawahan`);
     return r;
   });
-  const target = per(o.target, 'target', (v, fid) => (v === 'utama' || v === 'semua' ? v : bad(`outfit.target.${fid} harus utama | semua`)));
+  const target = per(o.target, 'target', (v, fid) => (v === 'utama' || v === 'semua' ? v : bad(`${sebut(fid)}: target harus utama atau semua`)));
   const seed = o.seed === undefined ? 1 : Number.isInteger(o.seed) && (o.seed as number) >= 0 && (o.seed as number) < 2 ** 31 ? (o.seed as number) : bad('outfit.seed harus bilangan bulat ≥ 0');
   const siapkan_job = tahap === 'rakit' ? (isJobId(o.siapkan_job) ? (o.siapkan_job as string) : bad('outfit.siapkan_job wajib untuk tahap rakit')) : undefined;
   let kunci: string[] | undefined;
@@ -653,13 +655,13 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
   let mulai_gambar: boolean | undefined;
   if (modePola) {
     if (o.kunci !== undefined) {
-      if (!Array.isArray(o.kunci) || o.kunci.some((k) => typeof k !== 'string' || !fids.has(k)) || new Set(o.kunci).size !== o.kunci.length) bad('outfit.kunci harus daftar id adegan yang ada, tanpa kembar');
+      if (!Array.isArray(o.kunci) || o.kunci.some((k) => typeof k !== 'string' || !fids.has(k)) || new Set(o.kunci).size !== o.kunci.length) bad('Daftar adegan terkunci tidak sah: harus adegan yang ada, tanpa kembar');
       kunci = (o.kunci as string[]).slice();
       for (const k of kunci) {
         const lk = look[k] as Record<string, unknown> | undefined;
-        if (!lk || !('atasan' in lk) || !('bawahan' in lk) || (lk.atasan === null && lk.bawahan === null)) bad(`Adegan ${k} dikunci: pilih atasan dan bawahannya dulu (isi tanpa bila memang tanpa)`);
+        if (!lk || !('atasan' in lk) || !('bawahan' in lk) || (lk.atasan === null && lk.bawahan === null)) bad(`${sebut(k)} dikunci: pilih atasan dan bawahannya dulu (isi tanpa bila memang tanpa)`);
         const pa = o.pola_data !== undefined ? (o.pola_data as Pola).adegan.find((a) => a.id === k) : undefined;
-        if (pa && pa.diam_ketukan < 1) bad(`Adegan ${k} tidak ganti baju (diam 0 ketukan): tidak bisa dikunci`);
+        if (pa && pa.diam_ketukan < 1) bad(`${sebut(k)} tidak ganti baju (diam 0 ketukan): tidak bisa dikunci`);
       }
     }
     if (o.logo_pola !== undefined) logo_pola = (LOGO_POLA as readonly unknown[]).includes(o.logo_pola) ? (o.logo_pola as LogoPola) : bad(`outfit.logo_pola harus salah satu dari ${LOGO_POLA.join(', ')}`);

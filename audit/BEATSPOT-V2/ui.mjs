@@ -55,6 +55,19 @@ async function jalan(nama, viewport) {
     });
     check(`${nama} ${n} tidak ada yang keluar layar`, keluar.length === 0, keluar.slice(0, 4).join(' | '));
   };
+  // Semua tombol di dalam wadah yang bisa digeser menyamping (.bpScroll) harus terlihat TANPA menggeser (tim tidak tahu tabel bisa digeser).
+  const terlihatTanpaGeser = async (n) => {
+    const luar = await page.evaluate(() =>
+      [...document.querySelectorAll('.bpScroll')].flatMap((w) => {
+        const wr = w.getBoundingClientRect();
+        const lebihLebar = w.scrollWidth > w.clientWidth + 1;
+        const tombol = [...w.querySelectorAll('button, [role=button]')].filter((b) => b.getBoundingClientRect().width > 0 && getComputedStyle(b).display !== 'none');
+        const kena = tombol.filter((b) => b.getBoundingClientRect().right > wr.right + 1 || b.getBoundingClientRect().left < wr.left - 1).map((b) => b.getAttribute('aria-label') || b.innerText);
+        return [...(lebihLebar ? [`isi ${w.scrollWidth}px > wadah ${w.clientWidth}px`] : []), ...kena];
+      }),
+    );
+    check(`${nama} ${n} tombol dan isi tabel terlihat tanpa menggeser`, luar.length === 0, luar.slice(0, 4).join(' | '));
+  };
   // Halaman digulir di dalam wadah (bukan di jendela), jadi fullPage tidak cukup. Jendela dibuat setinggi seluruh isi
   // (menu samping ikut memanjang di atasnya, tidak tergambar di tengah), semua foto dipaksa termuat, lalu dipotret utuh.
   // Daftar `harusTerlihat` = tulisan yang wajib ada utuh di dalam gambar.
@@ -135,6 +148,8 @@ async function jalan(nama, viewport) {
   await page.waitForTimeout(400);
   check(`${nama} L1 kalimat potongan semu menjelaskan pendapat AI`, /AI tidak melihat ganti baju di sini/.test(await page.locator('body').innerText()));
   await tanpaInggris('L1');
+  const tinggiNama = await page.evaluate(() => [...document.querySelectorAll('.bpFileName b')].map((b) => Math.round(b.getBoundingClientRect().height)));
+  check(`${nama} L1 nama file video contoh satu baris (tidak patah di tengah kata)`, tinggiNama.length === 0 || tinggiNama.every((h) => h < 24), tinggiNama.join(','));
   check(`${nama} L1 tempo satu angka di belakang koma (119,9) dan titik ganti baju dihitung dari hasil baca`, /119,9 ketukan per menit · 6 adegan · 6 titik ganti baju/.test(await page.locator('body').innerText()));
   check(`${nama} L1 pilihan AI menyebut panjang jalan`, (await page.getByLabel(/Ikut AI: 1 adegan \(jalan 5 ketukan\)/).count()) === 1);
   const tlAi = await page.getByRole('group', { name: 'Garis waktu pola' }).innerText();
@@ -145,7 +160,11 @@ async function jalan(nama, viewport) {
   check(`${nama} L1 lencana tidak patah jadi dua baris`, lencana.length > 0 && lencana.every((h) => h < 26), lencana.slice(0, 4).join(','));
   const titikTeks = await page.evaluate(() => [...document.querySelectorAll('table[aria-label="Pola per adegan"] tbody tr td:nth-child(2) .bpNow')].map((e) => Math.round(e.getBoundingClientRect().height)));
   check(`${nama} L1 waktu titik ganti tidak patah`, titikTeks.length >= 6 && titikTeks.every((h) => h < 24), titikTeks.join(','));
-  check(`${nama} L1 adegan terakhir diberi keterangan diam`, /diatur otomatis supaya penutup pas di ketukan/.test(await page.locator('body').innerText()));
+  check(`${nama} L1 adegan terakhir: diam dihitung otomatis (bisa lebih pendek), bukan janji angka`, /(dihitung otomatis saat disiapkan \(bisa lebih pendek supaya penutup muat\)|otomatis, bisa lebih pendek)/.test(await page.locator('body').innerText()));
+  await terlihatTanpaGeser('L1');
+  const sel1 = await page.locator('.bpTab').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  check(`${nama} tab Beat Spot sejajar satu baris`, sel1.length === 2 && Math.abs(sel1[0] - sel1[1]) <= 1, sel1.join(','));
+  const tempo1 = (await page.locator('body').innerText()).match(/([\d]+,\d) ketukan per menit · 6 adegan/)?.[1] ?? null;
   check(`${nama} L1 satuan ketukan tampil di tabel (juga di HP)`, (await page.locator('table[aria-label="Pola per adegan"] .bpUnit:visible').count()) >= 6);
   await shot('1-video-contoh', ['Waktu ganti baju', 'Simpan sebagai pola tersimpan', 'Sepakat di 6 titik ganti baju']);
   // pilih ikut sistem lalu kembali ke ikut AI
@@ -220,6 +239,10 @@ async function jalan(nama, viewport) {
   check(`${nama} L3 foto atasan sejajar di semua kartu`, sejajar.ok, sejajar.y.join(','));
   check(`${nama} L3 perkiraan biaya tanpa kode mata uang`, !/\b(IDR|USD)\b/.test(await page.locator('body').innerText()));
   check(`${nama} L3 logo dan penutup satu brand (Aysilla Factory)`, !/TOKO DEMO/i.test(await page.locator('body').innerText()));
+  const nonaktif = await page.locator('nav[aria-label="Langkah"] button:disabled').evaluateAll((els) => els.map((e) => `${e.innerText.replace(/\s+/g, ' ')}=${e.getAttribute('title') || ''}`));
+  check(`${nama} L3 langkah nonaktif (4 dan 5) punya alasan di title`, nonaktif.length >= 2 && nonaktif.every((t) => t.split('=')[1].length > 8), nonaktif.join(' | '));
+  const terpotong = await page.evaluate(() => [...document.querySelectorAll('.bpPkLbl b')].filter((b) => b.scrollWidth > b.clientWidth + 1 || getComputedStyle(b).textOverflow === 'ellipsis').map((b) => b.innerText));
+  check(`${nama} L3 nama produk + warna tidak dipotong elipsis`, terpotong.length === 0, terpotong.slice(0, 3).join(' | '));
   await shot('3-produk', ['Adegan 1', 'Adegan 2', 'Adegan 5', 'Adegan 6', 'Terkunci, tidak diganti usulan otomatis', 'Penutup:', 'Jenis penutup', 'Pengaturan lain']);
   await page.getByRole('button', { name: /Buat gambar \(6 gambar AI\)/ }).click();
 
@@ -242,6 +265,8 @@ async function jalan(nama, viewport) {
   const durasi = parseFloat(durasiTeks.replace(',', '.'));
   const qcKartu = () => page.locator('.stat', { has: page.locator('small', { hasText: /^Ketepatan potong$/ }) }).first().locator('b').innerText();
   const qcSebelum = await qcKartu();
+  const tempo5 = (await page.locator('.stat', { has: page.locator('small', { hasText: /^Tempo$/ }) }).first().locator('b').innerText()).trim();
+  check(`${nama} tempo langkah 1 dan langkah 5 sama`, !!tempo1 && tempo1 === tempo5, `${tempo1} vs ${tempo5}`);
   check(`${nama} L5 ketepatan potong terisi (bukan "–")`, qcSebelum !== '–' && qcSebelum.length > 1, qcSebelum);
   await tanpaInggris('L5');
   check(`${nama} L5 durasi tidak melebihi sound 23,43 dtk`, Number.isFinite(durasi) && durasi <= 23.43, `Durasi = "${durasiTeks}"`);

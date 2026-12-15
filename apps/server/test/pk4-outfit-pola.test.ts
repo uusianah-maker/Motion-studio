@@ -68,9 +68,11 @@ async function setup() {
   const stateDir = path.join(dir, 'state');
   const imageAi = await openImageAiStore(stateDir, '11'.repeat(32));
   const seen: { prompt: string }[] = [];
+  let gerbang: Promise<void> | null = null; // uji: tahan jawaban AI palsu supaya gambar tetap "membuat"
   const fetchImpl = (async (_url: string | URL, init?: RequestInit) => {
     const form = init?.body as FormData;
     seen.push({ prompt: String(form.get('prompt')) });
+    if (gerbang) await gerbang;
     return new Response(JSON.stringify({ data: [{ b64_json: PNG.toString('base64') }] }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
   let role: Role = 'editor';
@@ -135,7 +137,15 @@ async function setup() {
     await tunggu(async () => (await call(`/api/projects/b/pola/${jid}`)).json.pola?.job?.state === 'siap');
     return jid;
   };
-  return { ws, svc, call, until, tunggu, footage, contoh, katalog, brandId: kit.brand_id, imageAi, seen, asRole: (r: Role) => (role = r), mulaiPola, dir };
+  const tahanAi = () => {
+    let buka: () => void = () => undefined;
+    gerbang = new Promise<void>((ok) => (buka = ok));
+    return () => {
+      gerbang = null;
+      buka();
+    };
+  };
+  return { ws, svc, call, until, tunggu, tahanAi, footage, contoh, katalog, brandId: kit.brand_id, imageAi, seen, asRole: (r: Role) => (role = r), mulaiPola, dir };
 }
 
 /** 6 adegan seperti video contoh PRD (jalan 2-4-5-5-5-4, diam 4-3-3-3-4-3) bergantian footage jalan-1 / jalan-2. */
@@ -363,6 +373,52 @@ describe('PK-4 ronde 3: biaya, peran, dan klik ganda', () => {
     await t.until(j2, ['siap']);
     expect(t.seen).toHaveLength(v.perkiraan_gambar);
     expect((await t.call(`/api/projects/b/outfit/${jid}`)).json.outfit.mulai_gambar).toBe(false);
+  }, 180_000);
+
+  it.skipIf(!hasFfmpeg)('/ubah pada job pola yang gambarnya sudah dimulai: tidak memanggil AI gambar, job lama ditandai diganti, ubah kedua ditolak', async () => {
+    const t = await setup();
+    const { jid } = await siap(t, null, null);
+    const bg = await t.call(`/api/projects/b/outfit/${jid}/buat-gambar`, { kunci: ['a1'], look: { a1: { atasan: 'kemeja/biru', bawahan: 'lucy-pants/black' } } });
+    expect(bg.status, JSON.stringify(bg.json)).toBe(200);
+    const j2 = bg.json.job.job_id as string;
+    const v2 = await t.until(j2, ['siap']);
+    const dibuat = t.seen.length;
+    expect(dibuat).toBe(v2.perkiraan_gambar);
+    const ubah = { look: { a1: { atasan: 'kemeja/krem', bawahan: 'lucy-pants/ivory' } }, kunci: ['a1'] };
+    const u = await t.call(`/api/projects/b/outfit/${j2}/ubah`, ubah);
+    expect([u.status, u.json.error?.message]).toEqual([200, undefined]);
+    const j3 = u.json.job.job_id as string;
+    const v3 = await t.until(j3, ['menunggu_gambar']);
+    expect(v3.mulai_gambar).toBe(false); // gambar hanya bisa dimulai lewat "Buat gambar"
+    await new Promise((ok) => setTimeout(ok, 500));
+    expect(t.seen).toHaveLength(dibuat); // AI gambar tidak dipanggil lagi
+    // Job lama sudah diganti: ubah kedua dari tab lama ditolak, buat-gambar dari job lama juga.
+    const u2 = await t.call(`/api/projects/b/outfit/${j2}/ubah`, { look: { a1: { atasan: 'kemeja/biru', bawahan: 'lucy-pants/ivory' } }, kunci: ['a1'] });
+    expect(u2.status).toBe(409);
+    expect(u2.json.error.message).toMatch(/job baru/);
+    expect((await t.call(`/api/projects/b/outfit/${j2}/buat-gambar`, ubah)).status).toBe(409);
+    expect(t.seen).toHaveLength(dibuat);
+  }, 180_000);
+
+  it.skipIf(!hasFfmpeg)('"buat gambar" kedua dengan look beda selagi gambar masih dibuat: 409, tidak ada job baru, tidak ada gambar tambahan', async () => {
+    const t = await setup();
+    const { jid } = await siap(t, null, null);
+    const buka = t.tahanAi();
+    const a = { kunci: ['a1'], look: { a1: { atasan: 'kemeja/biru', bawahan: 'lucy-pants/black' } } };
+    const b = { kunci: ['a1'], look: { a1: { atasan: 'kemeja/krem', bawahan: 'lucy-pants/ivory' } } };
+    const r1 = await t.call(`/api/projects/b/outfit/${jid}/buat-gambar`, a);
+    expect(r1.status, JSON.stringify(r1.json)).toBe(200);
+    const j2 = r1.json.job.job_id as string;
+    await t.tunggu(async () => t.seen.length >= 1); // gambar pertama sedang dibuat (ditahan)
+    const r2 = await t.call(`/api/projects/b/outfit/${j2}/buat-gambar`, b);
+    expect(r2.status).toBe(409);
+    expect(r2.json.error.message).toMatch(/masih dibuat/);
+    expect((await t.call(`/api/projects/b/outfit/${j2}/ubah`, b)).status).toBe(409);
+    buka();
+    const v2 = await t.until(j2, ['siap']);
+    expect(t.seen).toHaveLength(v2.perkiraan_gambar);
+    // Sesudah selesai, look beda boleh (job baru, dibayar sekali untuk yang berubah).
+    expect((await t.call(`/api/projects/b/outfit/${j2}/buat-gambar`, b)).status).toBe(200);
   }, 180_000);
 
   it.skipIf(!hasFfmpeg)('batas bulanan dan pemakaian AI gambar hanya dilihat owner; editor dan reviewer hanya harga dan total', async () => {

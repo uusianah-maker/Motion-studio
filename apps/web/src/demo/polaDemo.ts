@@ -11,7 +11,7 @@ const F = data.F as Record<string, string>;
 const KAT = data.KAT as { nama: string; jenis: 'atasan' | 'bawahan'; warna: { nama: string; img: string }[] }[];
 export const DEMO_LOGO = data.LOGO as string;
 
-const BPM = 120;
+const BPM = 119.93; // sama dengan hasil baca video contoh (langkah 1) supaya angka tempo di semua langkah demo sama
 const SPB = 60 / BPM;
 const JALAN = [2, 4, 5, 5, 5, 4];
 const DIAM = [4, 3, 3, 3, 4, 3];

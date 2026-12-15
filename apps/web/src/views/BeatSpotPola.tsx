@@ -730,6 +730,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
     if (lama ? !lamaCur : !ovView || !['membuat_gambar', 'merakit', 'siap'].includes(ovView.tahap)) return 3;
     return lama || ovView?.tahap === 'siap' ? 5 : 4;
   })();
+  const ALASAN_LANGKAH: Record<number, string> = { 2: 'Baca video contoh dan pilih pola dulu di langkah 1', 3: 'Pilih footage tiap adegan dulu di langkah 2', 4: 'Buat gambar dulu di langkah 3', 5: 'Cek hasil dulu di langkah 4' };
   const bisaKe = (n: number) => n <= maks || n <= step;
   const kePilih = (n: number) => {
     if (bisaKe(n)) setStep(n);
@@ -809,7 +810,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
           {LANGKAH.map((nama, i) => {
             const n = i + 1;
             return (
-              <button key={nama} type="button" className={`bpStep${step === n ? ' on' : ''}${n < step ? ' ok' : ''}`} aria-current={step === n ? 'step' : undefined} disabled={!bisaKe(n)} onClick={() => kePilih(n)}>
+              <button key={nama} type="button" className={`bpStep${step === n ? ' on' : ''}${n < step ? ' ok' : ''}`} aria-current={step === n ? 'step' : undefined} disabled={!bisaKe(n)} title={bisaKe(n) ? undefined : ALASAN_LANGKAH[n]} onClick={() => kePilih(n)}>
                 <b>{n < step ? '✓' : n}</b>
                 <span>{nama}</span>
               </button>
@@ -839,7 +840,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
               {contohFile && (
                 <span className="bpFileName">
                   {infoContoh.gambar && <img src={infoContoh.gambar} alt="Gambar kecil video contoh" style={{ height: 40, width: 'auto', borderRadius: 4, marginRight: 8, verticalAlign: 'middle' }} />}
-                  <b>{contohFile.name}</b> <span className="muted small">{infoContoh.durasi !== null ? `${dtk(infoContoh.durasi, 1)} · ` : ''}dari komputer</span>
+                  <b title={contohFile.name}>{contohFile.name}</b> <span className="muted small">{infoContoh.durasi !== null ? `${dtk(infoContoh.durasi, 1)} · ` : ''}dari komputer</span>
                 </span>
               )}
               <span className="muted small">atau</span>
