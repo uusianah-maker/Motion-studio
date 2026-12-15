@@ -24,6 +24,10 @@ import { MODEL_9ROUTER, type Mt2SlotMuat, type Mt2SlotStore, basisPenyedia } fro
 const MAKS_ACUAN_OPENAI = 16;
 const MAKS_ACUAN_NANO = 4;
 const MAKS_ACUAN_9ROUTER = 10;
+const ARAH_9ROUTER: Record<Mt2Ukuran, string> = {
+  '1024x1536': '\n\nVertical portrait orientation, tall 2:3 frame (1024x1536).',
+  '1024x1024': '\n\nSquare 1:1 frame (1024x1024).',
+};
 const MAKS_GAMBAR_BELIAPI = 5 * 1024 * 1024;
 const MAKS_TUNGGU_GAMBAR_MS = 15 * 60_000;
 const MAKS_TUNGGU_VIDEO_MS = 20 * 60_000;
@@ -149,7 +153,8 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
       r = await fetchImpl(`${m.alamat}/v1/images/generations`, {
         method: 'POST',
         headers: { authorization: `Bearer ${m.kunci}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ model, prompt: i.prompt, size: i.ukuran, n: 1, quality: 'high', ...(acuan.length ? { images: acuan.map(dataUri) } : {}) }),
+        // Tested 15 Des: 9router (Codex) ignores `size` and makes 1536x1024 unless the shape is in the prompt.
+        body: JSON.stringify({ model, prompt: `${i.prompt}${ARAH_9ROUTER[i.ukuran]}`, size: i.ukuran, n: 1, quality: 'high', ...(acuan.length ? { images: acuan.map(dataUri) } : {}) }),
         signal,
         redirect: 'error',
       });

@@ -67,7 +67,8 @@ describe('MT2 GPT Image lewat 9router (fetch palsu, tanpa biaya)', () => {
     const c = f.calls.at(-1)!;
     expect(c).toMatchObject({ url: 'http://192.168.1.20:20128/v1/images/generations', method: 'POST' });
     expect(c.headers.authorization).toBe(`Bearer ${KUNCI}`);
-    expect(c.json).toMatchObject({ model: 'cx/gpt-image-2.5', prompt: 'same person', size: '1024x1536', n: 1 });
+    expect(c.json).toMatchObject({ model: 'cx/gpt-image-2.5', size: '1024x1536', n: 1 });
+    expect(c.json!.prompt).toMatch(/^same person\n\nVertical portrait orientation, tall 2:3 frame/);
     expect((c.json!.images as string[]).length).toBe(3);
     expect((c.json!.images as string[])[0]).toMatch(/^data:image\/png;base64,/);
   });
