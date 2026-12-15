@@ -74,6 +74,10 @@ function pecah(x: unknown): string[] {
   if (!Array.isArray(x) || x.length > 15 || x.some((s) => typeof s !== 'string' || !/^s\d{1,2}$/.test(s))) throw bad('Potongan ragu yang dipilih tidak sah: muat ulang halaman');
   return x as string[];
 }
+/** Buang angka biaya/batas (mis. "$0.50", "(terpakai ...)") dari kalimat: hanya owner yang boleh tahu angkanya. */
+const tanpaAngkaBiaya = (t: string): string =>
+  t.replace(/\(\s*terpakai[^)]*\)/gi, '').replace(/\$\s?\d[\d.,]*/g, '').replace(/\s{2,}/g, ' ').replace(/\s+([,.)])/g, '$1').trim();
+
 const ringkasan = (p: Parameters<typeof polaTampil>[0], peringatan: string[]) => ({ pola: p, adegan: polaTampil(p), tanda: polaKeTanda(p), ketukan: polaKetukan(p), detik: polaDetik(p), peringatan });
 
 /** Yang dibutuhkan pembacaan video contoh + AI pemeriksa; semuanya opsional supaya rute Pola tersimpan tetap bisa dipakai sendiri. */
@@ -183,7 +187,7 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         // Batas biaya / koneksi gagal: tidak ada yang dikirim atau biaya sudah dicatat router.
         const kode = e instanceof ApiError ? e.code : '';
         const spent = e instanceof ApiError ? e.spent_usd : 0;
-        const teks = kode === 'BUDGET_EXCEEDED' ? `batas biaya AI: ${e instanceof Error ? e.message : ''}` : e instanceof Error ? e.message : 'AI gagal';
+        const teks = kode === 'BUDGET_EXCEEDED' ? `batas biaya AI: ${tanpaAngkaBiaya(e instanceof Error ? e.message : '')}`.trim() : e instanceof Error ? e.message : 'AI gagal'; // tanpa angka: isian ini terlihat semua peran
         await updatePolaApp(ws, p, j, (s) => {
           // Biaya panggilan yang gagal tapi mungkin tertagih (500 / timeout) sudah masuk buku biaya: jumlahkan juga di sini.
           if (spent > 0) s.ai.biaya_usd = Math.round((s.ai.biaya_usd + spent) * 1e6) / 1e6;
@@ -247,6 +251,12 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
     return v;
   };
   const lihat = async (p: string, j: string): Promise<PolaView> => tandai(p, j, await readPolaView(ws, p, j));
+  /** Biaya AI (dan angka batas dalam pesan lama) hanya untuk owner, sama seperti /api/ai/usage di roles.ts. */
+  const untukPeran = (v: PolaView, role: string): PolaView => {
+    if (role === 'owner') return v;
+    const bersih = (t: string | null) => (t === null ? t : tanpaAngkaBiaya(t));
+    return { ...v, ai: { ...v.ai, biaya_usd: 0, alasan: bersih(v.ai.alasan), pesan: bersih(v.ai.pesan ?? null) } };
+  };
   const user = (actor: string) => {
     if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin atau AI');
   };
@@ -283,10 +293,10 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
     {
       method: 'GET',
       path: '/api/projects/:project_id/pola/:job_id',
-      handle: async ({ params }) => {
+      handle: async ({ params, role }) => {
         const j = jobParam(params.job_id);
         await pulihkanGantung(params.project_id!, j);
-        return { pola: await lihat(params.project_id!, j) };
+        return { pola: untukPeran(await lihat(params.project_id!, j), role) };
       },
     },
     {
@@ -302,7 +312,7 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
     {
       method: 'POST',
       path: '/api/projects/:project_id/pola/:job_id/pilih',
-      handle: async ({ req, params, actor }) => {
+      handle: async ({ req, params, actor, role }) => {
         user(actor);
         const body = await readJsonBody(req);
         onlyKeys(body, ['pilihan', 'geser', 'hapus', 'tambah', 'expected_revisi']);
@@ -312,13 +322,13 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         const geser = body.geser === undefined ? undefined : geserMap(body.geser);
         if (body.hapus !== undefined && (!Array.isArray(body.hapus) || body.hapus.length > 15 || body.hapus.some((h) => typeof h !== 'string' || !/^a\d{1,2}$/.test(h)))) throw bad('Adegan yang dihapus tidak sah: muat ulang halaman');
         if (body.tambah !== undefined && (typeof body.tambah !== 'number' || !Number.isSafeInteger(body.tambah) || body.tambah < 0 || body.tambah > 5)) throw bad('Jumlah adegan tambahan harus 0–5');
-        return { pola: tandai(params.project_id!, j, await pilihPola(ws, params.project_id!, j, { ...(pilihan ? { pilihan } : {}), ...(geser ? { geser } : {}), ...(body.hapus ? { hapus: body.hapus as string[] } : {}), ...(body.tambah !== undefined ? { tambah: body.tambah as number } : {}), expected_revisi: rev })) };
+        return { pola: untukPeran(tandai(params.project_id!, j, await pilihPola(ws, params.project_id!, j, { ...(pilihan ? { pilihan } : {}), ...(geser ? { geser } : {}), ...(body.hapus ? { hapus: body.hapus as string[] } : {}), ...(body.tambah !== undefined ? { tambah: body.tambah as number } : {}), expected_revisi: rev })), role) };
       },
     },
     {
       method: 'POST',
       path: '/api/projects/:project_id/pola/:job_id/periksa-ai',
-      handle: async ({ req, params, actor }) => {
+      handle: async ({ req, params, actor, role }) => {
         user(actor);
         const body = await readJsonBody(req);
         onlyKeys(body, []);
@@ -341,7 +351,7 @@ export function createPola(ws: Workspace, deps: PolaDeps = {}): { routes: Route[
         } finally {
           memulai.delete(kunci(p, j));
         }
-        return { pola: await lihat(p, j) };
+        return { pola: untukPeran(await lihat(p, j), role) };
       },
     },
     ...tersimpanRoutes(ws),
@@ -376,6 +386,18 @@ function geserMap(x: unknown): Record<string, -1 | 0 | 1> {
   );
 }
 
+const simpanAntre = new Map<string, Promise<unknown>>();
+/** Jalankan `f` setelah simpan sebelumnya untuk brand yang sama selesai (berhasil atau gagal). */
+const antreSimpan = <T>(brand: string, f: () => Promise<T>): Promise<T> => {
+  const jalan = (simpanAntre.get(brand) ?? Promise.resolve()).catch(() => undefined).then(f);
+  const ekor = jalan.catch(() => undefined);
+  simpanAntre.set(brand, ekor);
+  void ekor.then(() => {
+    if (simpanAntre.get(brand) === ekor) simpanAntre.delete(brand);
+  });
+  return jalan;
+};
+
 function tersimpanRoutes(ws: Workspace): Route[] {
   const tulis = (actor: string) => {
     if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh mengubah pola tersimpan');
@@ -398,21 +420,25 @@ function tersimpanRoutes(ws: Workspace): Route[] {
         if (body.pakai_pilihan === true && body.pecah !== undefined) throw bad('Pilihan tim tidak bisa digabung dengan potongan ragu yang dipecah (sudah termuat di pilihan tim)');
         const rev = revisi(body.expected_revision);
         const ubah: PolaUbah = validateUbah(body.ubah);
-        // Cek murah dulu (nama, batas 30, revisi) SEBELUM menyalin apa pun ke media bersama.
-        await cekSimpanPola(ws, params.brand_id!, body.nama, rev);
-        // Angka pola dibaca server dari hasil mesin; browser hanya memilih (pecah / ubah).
-        const dasar = await polaDariJob(ws, dj.project_id, dj.job_id, { pecah: pecah(body.pecah) });
-        samaBrand(dasar, params.brand_id!);
-        // `pakai_pilihan`: simpan pola AKHIR yang dilihat tim (pilihan sistem / AI, geser, hapus, tambah), bukan hasil sistem mentah.
-        if (body.pakai_pilihan === true) {
-          const v = await readPolaView(ws, dj.project_id, dj.job_id);
-          if (!v.pola_akhir) throw new ApiError(409, 'NOT_READY', v.masalah[0] ?? 'Pola akhir belum sah, selesaikan pilihan dulu');
-          dasar.pola = v.pola_akhir;
-        }
-        const hasil = terapkanUbah(dasar.pola, ubah, { durasi_sound: dasar.durasi });
-        const sampul = await sampulDariJob(ws, dj.project_id, dj.job_id);
-        const s = await simpanPola(ws, params.brand_id!, { nama: body.nama, catatan: body.catatan, pola: hasil.pola, sound: dasar.sound, sampul, dari_job: dj }, rev);
-        return { id: s.entri.id, peringatan: hasil.peringatan, ...(await daftarPola(ws, params.brand_id!)) };
+        // Satu simpan pada satu waktu per brand: cek (nama, revisi) -> salin sampul/sound -> tulis tidak boleh disela simpan lain,
+        // kalau tidak dua anggota tim yang menyimpan bersamaan meninggalkan salinan media bersama tanpa pemilik.
+        return antreSimpan(params.brand_id!, async () => {
+          // Cek murah dulu (nama, batas 30, revisi) SEBELUM menyalin apa pun ke media bersama.
+          await cekSimpanPola(ws, params.brand_id!, body.nama, rev);
+          // Angka pola dibaca server dari hasil mesin; browser hanya memilih (pecah / ubah).
+          const dasar = await polaDariJob(ws, dj.project_id, dj.job_id, { pecah: pecah(body.pecah) });
+          samaBrand(dasar, params.brand_id!);
+          // `pakai_pilihan`: simpan pola AKHIR yang dilihat tim (pilihan sistem / AI, geser, hapus, tambah), bukan hasil sistem mentah.
+          if (body.pakai_pilihan === true) {
+            const v = await readPolaView(ws, dj.project_id, dj.job_id);
+            if (!v.pola_akhir) throw new ApiError(409, 'NOT_READY', v.masalah[0] ?? 'Pola akhir belum sah, selesaikan pilihan dulu');
+            dasar.pola = v.pola_akhir;
+          }
+          const hasil = terapkanUbah(dasar.pola, ubah, { durasi_sound: dasar.durasi });
+          const sampul = await sampulDariJob(ws, dj.project_id, dj.job_id);
+          const s = await simpanPola(ws, params.brand_id!, { nama: body.nama, catatan: body.catatan, pola: hasil.pola, sound: dasar.sound, sampul, dari_job: dj }, rev);
+          return { id: s.entri.id, peringatan: hasil.peringatan, ...(await daftarPola(ws, params.brand_id!)) };
+        });
       },
     },
     {

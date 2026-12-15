@@ -70,7 +70,7 @@ async function setup(opts: Opts = {}) {
   if (opts.kedua) await store.add({ provider: 'openai', label: 'Copilot cadangan', model: 'model-cadangan', capabilities: ['planner'], base_url: fake.url, priority: 2, enabled: true, prices: PRICES, api_key: KEY });
   const ledger = await openSpendGate({ ws, store, stateDir });
   const router = createRouter({ ws, store, gate: ledger.gate, sleep: async () => undefined });
-  let role: Role = 'editor';
+  let role: Role = 'owner'; // biaya AI hanya terlihat owner (rute pola menyaring biaya untuk peran lain); tes peran memakai asRole
   const copilot = createCopilot(ws);
   let settled: (s: Parameters<NonNullable<Parameters<typeof createEngine>[1]['onSettled']>>[0]) => void = () => undefined;
   const config: EngineConfig = { root: path.join(dir, 'engine'), command: process.execPath, script: FAKE, timeout_ms: 60_000 };
@@ -343,6 +343,32 @@ describe('PK-2 AI pemeriksa: AI mati, gagal, jawaban rusak, batas biaya habis (a
     expect(v.ai.sisa_ulang).toBe(2); // "periksa ulang" paling banyak 2 kali, walau belum ada pemeriksaan sama sekali
     expect(t.fake.state.requests).toHaveLength(0); // tidak ada yang dikirim
     await alurJalan(t, v, job);
+  });
+
+  it('biaya AI pemeriksa hanya terlihat owner: editor dan reviewer tidak melihat biaya maupun angka batas', async () => {
+    // (1) pemeriksaan berhasil: biaya_usd > 0 untuk owner, 0 untuk peran lain
+    const t = await setup();
+    t.fake.state.planJson = aiSama();
+    const job = await t.mulai();
+    t.asRole('owner');
+    const vo = await t.tunggu(job, ['selesai']);
+    expect(vo.ai.biaya_usd).toBeGreaterThan(0);
+    for (const r of ['editor', 'reviewer'] as const) {
+      t.asRole(r);
+      const x = (await t.lihat(job)).json;
+      expect(x.pola.ai.biaya_usd).toBe(0);
+      expect(JSON.stringify(x)).not.toMatch(/\$\s?\d|terpakai/);
+    }
+    // (2) batas biaya habis: alasan yang tersimpan dan dibaca peran lain tidak berisi angka dolar
+    const b = await setup({ budget: { daily_usd: 0, monthly_usd: 0, per_request_usd: 0 } });
+    const jb = await b.mulai();
+    const vb = await b.tunggu(jb, ['gagal']);
+    expect(vb.ai.alasan).toMatch(/^batas biaya AI/);
+    for (const r of ['editor', 'reviewer', 'owner'] as const) {
+      b.asRole(r);
+      const x = (await b.lihat(jb)).json;
+      expect(JSON.stringify(x.pola.ai), r).not.toMatch(/\$\s?\d|terpakai|perkiraan \d/i);
+    }
   });
 
   it('harga model belum diisi -> diblokir sebelum memanggil (gerbang biaya yang sama dengan fitur AI lain)', async () => {

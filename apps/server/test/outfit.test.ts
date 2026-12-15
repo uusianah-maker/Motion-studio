@@ -229,6 +229,13 @@ describe('§29 Ganti Outfit API', () => {
     const v2 = await t.until(j2, ['gagal']);
     expect(v2.items.map((i: { gambar: { status: string } }) => i.gambar.status).sort()).toEqual(['gagal', 'siap']);
     expect(v2.items.find((i: { gambar: { status: string } }) => i.gambar.status === 'gagal').gambar.alasan).toMatch(/Batas biaya/);
+    // Alasan ikut terkirim ke semua peran: tanpa angka batas/terpakai (hanya owner yang boleh tahu).
+    for (const r of ['editor', 'reviewer'] as const) {
+      t.asRole(r);
+      const x = await t.call(`/api/projects/b/outfit/${j2}`);
+      expect(JSON.stringify(x.json)).not.toMatch(/(?<![\d.])5000(?![\d])|\d+ dari \d+/);
+    }
+    t.asRole('editor');
     expect(t.seen).toHaveLength(1);
     t.asRole('owner'); // pemakaian AI gambar: menu AI, khusus owner (roles.ts)
     const pakai = (await t.call('/api/ai/gambar/pakai')).json.pakai;

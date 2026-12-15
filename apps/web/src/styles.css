@@ -747,3 +747,28 @@ kbd { font-size: 10px; border: 1px solid #ffffff44; border-radius: 4px; padding:
   .bpPair img, .bpPair .bpImgWait { width: 21px; height: 38px; }
   .bpNudge button { width: 20px; height: 20px; }
 }
+
+/* HP sempit (360-400 px): kolom gambar dan tombol -/+ dikecilkan supaya tabel pola muat tanpa digeser */
+.bpTambahAdegan { max-width: 100%; white-space: normal; text-align: center; }
+@media (max-width: 400px) {
+  .bpTable th:nth-child(1) { width: 28%; }
+  .bpTable th:nth-child(2) { width: 24%; }
+  .bpTable th:nth-child(3), .bpTable th:nth-child(4) { width: 24%; }
+  .bpTable td:nth-child(2) .bpUnit { white-space: normal; }
+  .bpPair { gap: 2px; }
+  .bpNo { min-width: 10px; }
+  .bpPair img, .bpPair .bpImgWait { width: 19px; height: 34px; }
+  .bpNudge { gap: 1px; }
+  .bpNudge button { width: 18px; height: 18px; font-size: 12px; line-height: 1; }
+  .bpNudge b { min-width: 12px; }
+  .bpTable .bpPill { font-size: 9.5px; padding: 1px 4px; }
+}
+
+/* Tab "Potong di ketukan": kartu pertama menempel ke tab seperti di tab "Ganti baju" (contoh tampilan) */
+.bpLama > section.card:first-of-type { border-top-left-radius: 0; }
+
+/* Judul Katalog Produk: pilihan brand turun ke baris sendiri di HP, tanpa tanda titik tengah yang menggantung */
+.bpKatalogJudul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+@media (max-width: 480px) {
+  .bpKatalogJudul .bpDot { display: none; }
+}

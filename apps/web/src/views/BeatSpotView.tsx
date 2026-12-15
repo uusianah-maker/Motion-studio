@@ -327,7 +327,7 @@ function BeatSpotLama({ api, role = 'owner', projects, active = true, onOpenProj
 
   return (
     <>
-      <div className="body enginePage">
+      <div className="body enginePage bpPage bpLama">
         <ErrorNotice error={error ?? jobError} />
         {installed === false && (
           <div className="notice warn">

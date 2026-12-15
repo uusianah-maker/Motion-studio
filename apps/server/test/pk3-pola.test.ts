@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOST, createApp } from '../src/app.js';
-import { StorageService, createProject, engineJobDir, initWorkspace, loadRegistry, openWorkspace } from '../src/core.js';
+import { StorageService, createProject, engineJobDir, initWorkspace, loadRegistry, openWorkspace, readPolaSimpan } from '../src/core.js';
 import { polaRoutes } from '../src/pola.js';
 import type { Role } from '../src/roles.js';
 import { apiRoutes } from '../src/routes.js';
@@ -231,6 +231,30 @@ describe('PK-3 /api/beatspot-pola', () => {
     // yang benar menambah (sound + sampul)
     expect((await t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: 'Ok', expected_revision: 0 })).status).toBe(200);
     expect(await bersama()).toBeGreaterThan(awal);
+  });
+
+  it('ronde 4: dua simpan bersamaan (revisi atau nama sama) tidak meninggalkan salinan media bersama tanpa pemilik', async () => {
+    const t = await mulai();
+    const { brand, job } = await siapBahan(t);
+    const dj = { project_id: 'b', job_id: job };
+    const bersamaIds = async () => Object.values((await loadRegistry(t.ws)).media).filter((m) => m.scope.kind === 'shared').map((m) => m.media_id).sort();
+    expect(await bersamaIds()).toEqual([]);
+    for (const [nama1, nama2] of [['Kembar', 'Kembar'], ['Satu', 'Dua']] as const) {
+      const rev = (await t.call('GET', `/api/beatspot-pola/${brand}`)).json.revision as number;
+      const [a, b] = await Promise.all([
+        t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: nama1, expected_revision: rev }),
+        t.call('POST', `/api/beatspot-pola/${brand}`, { dari_job: dj, nama: nama2, expected_revision: rev }),
+      ]);
+      expect([a.status, b.status].sort(), `${a.raw} | ${b.raw}`).toEqual([200, expect.any(Number)]);
+      expect([a.status, b.status].filter((x) => x === 200)).toHaveLength(1); // yang kedua ditolak (revisi / nama)
+      // semua media bersama dimiliki sebuah pola tersimpan (sound + sampul): tidak ada yatim
+      const dipakai = new Set<string>();
+      for (const e of (await readPolaSimpan(t.ws, brand)).pola) {
+        dipakai.add(e.sound.media_id);
+        if (e.sampul) dipakai.add(e.sampul.media_id);
+      }
+      expect((await bersamaIds()).filter((id) => !dipakai.has(id)), 'media bersama tanpa pemilik').toEqual([]);
+    }
   });
 
   it('job yang bukan pembacaan video contoh atau belum selesai ditolak', async () => {

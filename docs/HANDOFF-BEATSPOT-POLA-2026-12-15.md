@@ -1,6 +1,6 @@
 # Catatan serah terima: Beat Spot ikut video contoh (cabang `fitur/beatspot-pola`)
 
-Diperbarui 15 Des 2026, sesudah perbaikan audit ronde 3. Dibaca bersama `PRD-BEATSPOT-IKUT-VIDEO-CONTOH-2026-12-15.md`
+Diperbarui 15 Des 2026, sesudah perbaikan audit ronde 4 (ronde 5 di bawah). Dibaca bersama `PRD-BEATSPOT-IKUT-VIDEO-CONTOH-2026-12-15.md`
 dan `KONTRAK-ENGINE.md` §33 (repo mesin).
 
 ## Siapa mengerjakan apa
@@ -46,3 +46,30 @@ Sampai ada jawaban, syarat lulus H1c ("tidak ada gambar diam atau hitam di akhir
   alasan tombol nonaktif; keterangan garis waktu saat AI mati; label tombol geser memakai nomor adegan; lencana tidak
   patah di HP; tempo satu angka di belakang koma dan jumlah titik ganti baju dari hasil baca; pesan mesin belum siap
   ramah bagi bukan owner.
+
+## Perbaikan ronde 4 dan sesudahnya (ringkas)
+
+- Job berpola yang diubah lewat `/ubah` selalu menahan gambar dan job lama ditandai diganti; gambar yang tidak berubah
+  dipakai ulang tanpa biaya setelah "Buat gambar" (ada tesnya: pemakaian AI gambar hanya bertambah untuk adegan yang berubah).
+- Penutup brand yang lebih pendek dari 1 ketukan: frame terakhir diulang sampai pas ketukan, dan tim diberi peringatan
+  `penutup_pendek` (kontrak §33.5). Thread ffmpeg dan OpenCV dibatasi 2 (`BATCH_FFMPEG_THREADS`, README mesin).
+- Batas biaya bulanan dan biaya AI pemeriksa hanya terlihat owner: pesan galat dan alasan gambar untuk peran lain tanpa
+  angka ("hubungi owner"); biaya AI pemeriksa pada rute pola disaring per peran.
+- Simpan pola bersamaan dalam satu brand diantre satu per satu (tidak ada salinan media bersama tanpa pemilik).
+- Tempo ditulis sama di semua tahap (satu angka di belakang koma, mis. 119,9). Pesan tolak memakai kalimat sehari-hari.
+- Tabel pola di HP lebar 360 dan 375 muat tanpa geser; tombol "Tambah adegan" tidak keluar kartu; tab "Potong di ketukan"
+  menempel ke kartu seperti tab pertama; judul Katalog Produk tanpa titik menggantung. Uji halaman kini juga memotret
+  lebar 360 dan 375 dan memeriksa tombol tidak melewati tepi kartu.
+- Skrip uji sementara auditor (`audit/**/_tmp_*`) diabaikan eslint; taruh skrip sementara di folder scratchpad, bukan di worktree.
+
+## Catatan untuk owner: footage latihan
+
+Dua dari empat footage latihan terlalu pendek untuk adegan 5 ketukan (butuh sekitar 2,6 detik): `IMG_0799` (1,8 dtk) dan
+`IMG_0795` (2,48 dtk). Susunan "adegan 1-4 = footage 1-4" karena itu ditolak dengan pesan yang menyebut panjangnya. Untuk uji,
+pakai footage yang lebih panjang atau susun ulang. Ide berikutnya (belum dikerjakan): di langkah 2, sarankan otomatis footage
+terpanjang untuk adegan dengan bagian jalan terpanjang.
+
+## Masih menunggu (tidak bisa dikerjakan tanpa owner)
+
+Tiga pertanyaan H1c di atas (diam terakhir 1 ketukan, awal hitam dan akhir diam penutup `ending2`), video contoh kedua untuk
+uji ambang pembaca, dan satu kali uji AI sungguhan. PRD §8 dan KONTRAK §33.2 baru bisa dicatat hasilnya sesudah itu.

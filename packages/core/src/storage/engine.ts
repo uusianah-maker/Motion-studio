@@ -632,7 +632,7 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
     if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(`Pengaturan ${what === 'look' ? 'pilihan produk' : 'target'} tidak sah: harus per ${modePola ? 'adegan' : 'footage'}`);
     const out: Record<string, T> = {};
     for (const [fid, val] of Object.entries(v as Record<string, unknown>)) {
-      if (!fids.has(fid)) bad(`${what === 'look' ? 'Pilihan produk' : 'Target'}: ${modePola ? 'adegan' : 'footage'} ${fid} tidak ada`);
+      if (!fids.has(fid)) bad(`${what === 'look' ? 'Pilihan produk' : 'Target'}: ${modePola ? 'ada adegan yang tidak dikenal, muat ulang halaman' : `footage ${fid} tidak ada`}`);
       out[fid] = one(val, fid);
     }
     return out;
@@ -647,8 +647,8 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
     return r;
   });
   const target = per(o.target, 'target', (v, fid) => (v === 'utama' || v === 'semua' ? v : bad(`${sebut(fid)}: target harus utama atau semua`)));
-  const seed = o.seed === undefined ? 1 : Number.isInteger(o.seed) && (o.seed as number) >= 0 && (o.seed as number) < 2 ** 31 ? (o.seed as number) : bad('outfit.seed harus bilangan bulat ≥ 0');
-  const siapkan_job = tahap === 'rakit' ? (isJobId(o.siapkan_job) ? (o.siapkan_job as string) : bad('outfit.siapkan_job wajib untuk tahap rakit')) : undefined;
+  const seed = o.seed === undefined ? 1 : Number.isInteger(o.seed) && (o.seed as number) >= 0 && (o.seed as number) < 2 ** 31 ? (o.seed as number) : bad('Angka acak harus bilangan bulat 0 atau lebih');
+  const siapkan_job = tahap === 'rakit' ? (isJobId(o.siapkan_job) ? (o.siapkan_job as string) : bad('Tahap merakit butuh nomor job penyiapan: muat ulang halaman')) : undefined;
   let kunci: string[] | undefined;
   let logo_pola: LogoPola | undefined;
   let penutup: PenutupPola | undefined;
@@ -664,7 +664,7 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
         if (pa && pa.diam_ketukan < 1) bad(`${sebut(k)} tidak ganti baju (diam 0 ketukan): tidak bisa dikunci`);
       }
     }
-    if (o.logo_pola !== undefined) logo_pola = (LOGO_POLA as readonly unknown[]).includes(o.logo_pola) ? (o.logo_pola as LogoPola) : bad(`outfit.logo_pola harus salah satu dari ${LOGO_POLA.join(', ')}`);
+    if (o.logo_pola !== undefined) logo_pola = (LOGO_POLA as readonly unknown[]).includes(o.logo_pola) ? (o.logo_pola as LogoPola) : bad('Pilihan pindah logo tidak dikenal: muat ulang halaman');
     if (o.penutup !== undefined) penutup = (PENUTUP_POLA as readonly unknown[]).includes(o.penutup) ? (o.penutup as PenutupPola) : bad('outfit.penutup harus brand | katalog | tanpa');
     if (o.mulai_gambar !== undefined) mulai_gambar = typeof o.mulai_gambar === 'boolean' ? o.mulai_gambar : bad('outfit.mulai_gambar harus true atau false');
   }

@@ -48,6 +48,23 @@ describe('PK-4 validateOutfitSettings mode pola', () => {
     expect(pesan({ look: { a3: { atasan: 'salah' } } })).toContain('Adegan 3: pilihan atasan tidak sah');
     expect(pesan({ target: { a3: 'ghoib' } })).toContain('Adegan 3: target harus utama atau semua');
     expect(pesan({ adegan: [{ id: 'a1', footage: 'f1' }, { id: 'zz', footage: 'f2' }, { id: 'a3', footage: 'f1' }] })).toContain('Adegan 2: id tidak sah');
+  });
+
+  it('ronde 4: pesan tolak lain juga tanpa id internal dan tanpa nama kolom teknis', () => {
+    const pesan = (o: Record<string, unknown>) => code(() => validateOutfitSettings({ ...dasar, ...o }, keys(2)));
+    const semua = [
+      pesan({ look: { a9: { atasan: 'kemeja/biru', bawahan: null } } }),
+      pesan({ target: { a9: 'utama' } }),
+      pesan({ seed: -1 }),
+      pesan({ logo_pola: 'aneh' }),
+      pesan({ tahap: 'rakit' }),
+    ];
+    for (const m of semua) {
+      expect(m).not.toMatch(/\ba9\b|outfit\.|siapkan_job|logo_pola|seed|[a-z]+_[a-z_]+/);
+      expect(m).toMatch(/^(BAD_REQUEST|VALIDATION|INVALID)?[A-Z_]*:/);
+    }
+    expect(semua[0]).toContain('ada adegan yang tidak dikenal');
+    expect(semua[3]).toContain('Pilihan pindah logo tidak dikenal');
     for (const o of [{ kunci: ['a3'] }, { look: { a3: { atasan: 'salah' } } }, { target: { a3: 'ghoib' } }]) expect(pesan(o)).not.toMatch(/\ba3\b|outfit\.look|outfit\.target/);
   });
 

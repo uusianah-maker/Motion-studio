@@ -192,7 +192,7 @@ export function PolaTabel({ api, projectId, jobId, adegan, bpm, awal = 0, warna,
       </table>
       </div>
       {tambah && (
-        <button type="button" className="btn small" disabled={!tambah.boleh} onClick={tambah.onTambah} style={{ marginTop: 8 }}>
+        <button type="button" className="btn small bpTambahAdegan" disabled={!tambah.boleh} onClick={tambah.onTambah} style={{ marginTop: 8 }}>
           ＋ Tambah adegan (salinan adegan terakhir)
         </button>
       )}

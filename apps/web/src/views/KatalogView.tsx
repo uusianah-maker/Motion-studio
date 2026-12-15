@@ -270,8 +270,11 @@ export function KatalogView({ api, role = 'owner', onKembali }: { api: Api; role
         <section className="card bpBoard" aria-label="Katalog Produk">
           <div className="row" style={{ justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <div>
-              <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>
-                📚 Katalog Produk ·{' '}
+              <h2 className="bpKatalogJudul" style={{ fontSize: 16, margin: '0 0 4px' }}>
+                <span>📚 Katalog Produk</span>
+                <span className="bpDot" aria-hidden="true">
+                  ·
+                </span>
                 <select aria-label="Brand" value={brandId} onChange={(e) => setBrandId(e.target.value)} style={{ width: 'auto', display: 'inline-block' }}>
                   {brands.map((b) => (
                     <option key={b.brand_id} value={b.brand_id}>

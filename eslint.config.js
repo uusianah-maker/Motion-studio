@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['.tmp/**', '**/dist/**', '**/dist-demo/**', 'demo/**', '**/coverage/**', '**/node_modules/**', 'prototype/**', 'audit/**/evidence/**', 'engine/**'] },
+  { ignores: ['.tmp/**', '**/dist/**', '**/dist-demo/**', 'demo/**', '**/coverage/**', '**/node_modules/**', 'prototype/**', 'audit/**/evidence/**', 'audit/**/_tmp_*', 'engine/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

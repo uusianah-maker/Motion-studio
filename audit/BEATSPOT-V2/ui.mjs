@@ -54,6 +54,23 @@ async function jalan(nama, viewport) {
         .map((el) => `${el.tagName} "${(el.innerText || el.getAttribute('aria-label') || '').slice(0, 40)}" kanan=${Math.round(el.getBoundingClientRect().right)}/${lebar}`);
     });
     check(`${nama} ${n} tidak ada yang keluar layar`, keluar.length === 0, keluar.slice(0, 4).join(' | '));
+    // Tombol tidak boleh melewati tepi kanan kartu / panel induknya (lolos dari cek lebar layar, tapi terlihat menonjol keluar kartu).
+    const keluarKartu = await page.evaluate(() =>
+      [...document.querySelectorAll('.card button, .card label, .card a, .card input, .card select, .card textarea')]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          if (!(r.width > 0 && r.height > 0) || getComputedStyle(el).display === 'none') return false;
+          const kartu = el.closest('.card');
+          if (!kartu) return false;
+          for (let p = el.parentElement; p && p !== kartu; p = p.parentElement) {
+            const o = getComputedStyle(p).overflowX;
+            if (o === 'auto' || o === 'scroll' || o === 'hidden') return false; // dipotong / digeser oleh wadahnya sendiri
+          }
+          return r.right > kartu.getBoundingClientRect().right + 1;
+        })
+        .map((el) => `${el.tagName} "${(el.innerText || el.getAttribute('aria-label') || '').slice(0, 40)}" kanan=${Math.round(el.getBoundingClientRect().right)} kartu=${Math.round(el.closest('.card').getBoundingClientRect().right)}`),
+    );
+    check(`${nama} ${n} tidak ada tombol yang menonjol keluar kartu`, keluarKartu.length === 0, keluarKartu.slice(0, 4).join(' | '));
   };
   // Semua tombol di dalam wadah yang bisa digeser menyamping (.bpScroll) harus terlihat TANPA menggeser (tim tidak tahu tabel bisa digeser).
   const terlihatTanpaGeser = async (n) => {
@@ -313,6 +330,8 @@ async function jalan(nama, viewport) {
 }
 await jalan('desktop', { width: 1280, height: 900 });
 await jalan('hp', { width: 390, height: 844 });
+await jalan('hp375', { width: 375, height: 812 });
+await jalan('hp360', { width: 360, height: 740 }); // HP Android umum
 await browser.close();
 await fsp.writeFile(path.join(here, 'hasil.json'), JSON.stringify(results, null, 1));
 const gagal = results.filter((r) => !r.ok);

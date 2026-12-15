@@ -110,7 +110,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     const u = await usage();
     if (u.batas === null) return;
     if (u.harga_per_gambar === null) throw new ImageGenError('Batas biaya AI gambar aktif: isi "perkiraan harga per gambar" dulu (menu AI → AI gambar)', 'config');
-    if (u.biaya + u.harga_per_gambar > u.batas) throw new ImageGenError(`Batas biaya AI gambar bulan ini tercapai (${u.biaya} dari ${u.batas} ${u.mata_uang}, ${u.gambar} gambar)`, 'quota');
+    if (u.biaya + u.harga_per_gambar > u.batas) throw new ImageGenError('Batas biaya AI gambar bulan ini tercapai, hubungi owner', 'quota'); // tanpa angka: isian ini terlihat semua peran (angka batas hanya untuk owner)
   };
 
   const queued = (p: string, j: string, fid: string) => queue.some((q) => q.p === p && q.j === j && q.fid === fid) || (busy?.p === p && busy.j === j && busy.fid === fid);
@@ -485,7 +485,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
       // (gambar dengan sidik sama dipakai lagi). Kunci AI gambar dan anggaran dicek SEBELUM mulai.
       method: 'POST',
       path: '/api/projects/:project_id/outfit/:job_id/buat-gambar',
-      handle: async ({ req, params, actor }) => {
+      handle: async ({ req, params, actor, role }) => {
         if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin');
         const p = params.project_id!;
         const j = jobParam(params.job_id);
@@ -506,7 +506,12 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
             await checkBudget();
             const u = await usage();
             if (u.batas !== null && u.harga_per_gambar !== null && jumlah > 0 && u.biaya + u.harga_per_gambar * jumlah > u.batas) {
-              throw new ImageGenError(`Perkiraan biaya ${jumlah} gambar (${Math.round(u.harga_per_gambar * jumlah * 100) / 100} ${u.mata_uang}) melewati batas bulan ini (terpakai ${u.biaya} dari ${u.batas} ${u.mata_uang})`, 'quota');
+              throw new ImageGenError(
+                role === 'owner'
+                  ? `Perkiraan biaya ${jumlah} gambar (${Math.round(u.harga_per_gambar * jumlah * 100) / 100} ${u.mata_uang}) melewati batas bulan ini (terpakai ${u.biaya} dari ${u.batas} ${u.mata_uang})`
+                  : `Perkiraan biaya ${jumlah} gambar melewati batas bulan ini, hubungi owner`,
+                'quota',
+              );
             }
           } catch (e) {
             if (e instanceof ImageGenError) throw new ApiError(409, 'BUSY', e.message);
