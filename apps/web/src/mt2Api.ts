@@ -41,6 +41,9 @@ export interface Mt2Transport {
 }
 
 const e = encodeURIComponent;
+/** 'kecil' = small preview for the screen; 'asli' = the full picture ("lihat ukuran asli"). */
+export type UkuranGambar = 'kecil' | 'asli';
+const uk = (ukuran: UkuranGambar) => (ukuran === 'kecil' ? '?kecil=1' : '');
 const fileHeaders = (f: File | Blob): Record<string, string> => ({ 'content-type': 'application/octet-stream', 'x-file-name': e(f instanceof File ? f.name : 'berkas') });
 
 export function createMt2Api({ call, blob }: Mt2Transport) {
@@ -82,7 +85,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
       call<{ karakter: Mt2Karakter; tugas: Mt2Tugas[] }>('POST', `${pb(brandId)}/karakter/${e(karakterId)}/buat`, { json: { ...pilihan, token } }),
     karakterBatal: (brandId: string, karakterId: string) => call<{ karakter: Mt2Karakter; dibatalkan: number }>('POST', `${pb(brandId)}/karakter/${e(karakterId)}/batal`, { json: {} }),
     /** bagian 'asli' = the uploaded face photo (sudut 'asli'). */
-    karakterGambar: (brandId: string, karakterId: string, bagian: BagianKarakter | 'asli', sudut: string) => blob(`${pb(brandId)}/karakter/${e(karakterId)}/gambar/${bagian}/${e(sudut)}?kecil=1`),
+    karakterGambar: (brandId: string, karakterId: string, bagian: BagianKarakter | 'asli', sudut: string, ukuran: UkuranGambar = 'kecil') => blob(`${pb(brandId)}/karakter/${e(karakterId)}/gambar/${bagian}/${e(sudut)}${uk(ukuran)}`),
     karakterGanti: (brandId: string, karakterId: string, bagian: BagianKarakter, sudut: string, f: File) =>
       up<{ karakter: Mt2Karakter }>(`${pb(brandId)}/karakter/${e(karakterId)}/gambar/${bagian}/${e(sudut)}`, f).then((r) => r.karakter),
 
@@ -97,7 +100,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
       call<{ pustaka: Mt2PustakaLokasi }>('POST', `${pb(brandId)}/lokasi/${e(lokasiId)}/atur`, { json: { expected_revision, ...patch } }).then((r) => r.pustaka),
     lokasiHapus: (brandId: string, lokasiId: string, expected_revision: number) =>
       call<{ pustaka: Mt2PustakaLokasi }>('POST', `${pb(brandId)}/lokasi/${e(lokasiId)}/hapus`, { json: { expected_revision } }).then((r) => r.pustaka),
-    lokasiGambar: (brandId: string, lokasiId: string) => blob(`${pb(brandId)}/lokasi/${e(lokasiId)}/gambar?kecil=1`),
+    lokasiGambar: (brandId: string, lokasiId: string, ukuran: UkuranGambar = 'kecil') => blob(`${pb(brandId)}/lokasi/${e(lokasiId)}/gambar${uk(ukuran)}`),
     lokasiGanti: (brandId: string, lokasiId: string, f: File) => up<{ pustaka: Mt2PustakaLokasi }>(`${pb(brandId)}/lokasi/${e(lokasiId)}/gambar`, f).then((r) => r.pustaka),
 
     // ---- project (step 1 links the existing engine transfer job: api.engineTransfer / api.transfer)
@@ -112,7 +115,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
     produkKatalog: (projectId: string, produk_id: string, warna_id: string) => call<P>('POST', `${pp(projectId)}/produk/katalog`, { json: { produk_id, warna_id } }).then((r) => r.proyek),
     produkAtur: (projectId: string, produkId: string, patch: { jenis?: Mt2JenisProduk; nama?: string }) => call<P>('POST', `${pp(projectId)}/produk/${e(produkId)}/atur`, { json: patch }).then((r) => r.proyek),
     produkHapus: (projectId: string, produkId: string) => call<P>('POST', `${pp(projectId)}/produk/${e(produkId)}/hapus`, { json: {} }).then((r) => r.proyek),
-    produkGambar: (projectId: string, produkId: string) => blob(`${pp(projectId)}/produk/${e(produkId)}/gambar?kecil=1`),
+    produkGambar: (projectId: string, produkId: string, ukuran: UkuranGambar = 'kecil') => blob(`${pp(projectId)}/produk/${e(produkId)}/gambar${uk(ukuran)}`),
     musikPilih: (projectId: string, pilihan: Mt2PilihanMusik, ref?: Mt2Ref) => call<P>('POST', `${pp(projectId)}/musik`, { json: { pilihan, ...(ref ? { ref } : {}) } }).then((r) => r.proyek),
     musikAmbil: (projectId: string) => call<PT>('POST', `${pp(projectId)}/musik/ambil`, { json: {} }),
     musikDengar: (projectId: string) => blob(`${pp(projectId)}/musik/dengar`),
@@ -124,7 +127,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
     adeganBuat: (projectId: string, pilihan: Mt2AdeganPilihan, token: string) => call<PT>('POST', `${pp(projectId)}/adegan/buat`, { json: { ...pilihan, token } }),
     adeganBatal: (projectId: string) => call<P & { dibatalkan: number }>('POST', `${pp(projectId)}/adegan/batal`, { json: {} }),
     adeganSetujuiSemua: (projectId: string, variasi_ids?: string[]) => call<P>('POST', `${pp(projectId)}/adegan/setujui-semua`, { json: variasi_ids ? { variasi_ids } : {} }).then((r) => r.proyek),
-    adeganGambar: (projectId: string, variasiId: string, kunci: string) => blob(`${pp(projectId)}/adegan/${e(variasiId)}/${e(kunci)}/gambar?kecil=1`),
+    adeganGambar: (projectId: string, variasiId: string, kunci: string, ukuran: UkuranGambar = 'kecil') => blob(`${pp(projectId)}/adegan/${e(variasiId)}/${e(kunci)}/gambar${uk(ukuran)}`),
     adeganGanti: (projectId: string, variasiId: string, kunci: string, f: File) => up<P>(`${pp(projectId)}/adegan/${e(variasiId)}/${e(kunci)}/gambar`, f).then((r) => r.proyek),
     adeganPutuskan: (projectId: string, variasiId: string, kunci: string, keputusan: Extract<Mt2Keputusan, 'setuju' | 'belum'>) =>
       call<P>('POST', `${pp(projectId)}/adegan/${e(variasiId)}/${e(kunci)}/putuskan`, { json: { keputusan } }).then((r) => r.proyek),

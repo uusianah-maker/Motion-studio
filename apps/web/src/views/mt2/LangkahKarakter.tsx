@@ -149,7 +149,7 @@ export function LangkahKarakter({ ctx }: { ctx: Mt2Ctx }) {
             <div className="card">
               <h3>① Foto muka</h3>
               <div className="mt2Tile mt2Src mt2Sq">
-                <GambarBlob muat={() => mt2.karakterGambar(brandId, k.karakter_id, 'asli', 'asli')} versi={k.foto_asli.versi} aktif={fotoSiap} alt="Foto muka asli" kosong="belum ada foto" />
+                <GambarBlob muat={() => mt2.karakterGambar(brandId, k.karakter_id, 'asli', 'asli')} muatAsli={() => mt2.karakterGambar(brandId, k.karakter_id, 'asli', 'asli', 'asli')} versi={k.foto_asli.versi} aktif={fotoSiap} alt="Foto muka asli" kosong="belum ada foto" />
               </div>
               <p className="mt2Note">Wajah jelas, cahaya terang, tanpa kacamata hitam. Hanya foto talent yang sudah setuju.</p>
               {!readOnly && <TombolBerkas teks={fotoSiap ? 'Ganti foto' : '⬆ Unggah foto muka'} disabled={busy} onPilih={(f) => void jalankan(() => mt2.karakterFoto(brandId, k.karakter_id, f)).then(() => ctx.muatKarakter())} />}
@@ -169,7 +169,7 @@ export function LangkahKarakter({ ctx }: { ctx: Mt2Ctx }) {
                   const m = k.muka[s];
                   return (
                     <div key={s} className={`mt2Tile mt2Sq${m.status === 'siap' ? ' mt2Chk' : ''}`} data-sudut={s}>
-                      <GambarBlob muat={() => mt2.karakterGambar(brandId, k.karakter_id, 'muka', s)} versi={m.versi} aktif={m.status === 'siap'} alt={`Muka ${SUDUT_MUKA_LABEL[s]}`} kosong={m.status === 'gagal' ? 'gagal' : m.status === 'kosong' ? 'belum dibuat' : 'dibuat…'} />
+                      <GambarBlob muat={() => mt2.karakterGambar(brandId, k.karakter_id, 'muka', s)} muatAsli={() => mt2.karakterGambar(brandId, k.karakter_id, 'muka', s, 'asli')} versi={m.versi} aktif={m.status === 'siap'} alt={`Muka ${SUDUT_MUKA_LABEL[s]}`} kosong={m.status === 'gagal' ? 'gagal' : m.status === 'kosong' ? 'belum dibuat' : 'dibuat…'} />
                       <span className="mt2Cap">
                         {SUDUT_MUKA_LABEL[s]}
                         {m.kemiripan !== null ? ` · ${Math.round(m.kemiripan)}` : ''}
@@ -260,7 +260,7 @@ export function LangkahKarakter({ ctx }: { ctx: Mt2Ctx }) {
                 const b = k.badan[a];
                 return (
                   <div key={a} className="mt2Frame ai" data-arah={a}>
-                    <GambarBlob muat={() => mt2.karakterGambar(brandId, k.karakter_id, 'badan', a)} versi={b.versi} aktif={b.status === 'siap'} alt={`Badan ${ARAH_BADAN_LABEL[a]}`} kosong={b.status === 'gagal' ? 'gagal' : b.status === 'kosong' ? 'belum dibuat' : 'dibuat…'} />
+                    <GambarBlob muat={() => mt2.karakterGambar(brandId, k.karakter_id, 'badan', a)} muatAsli={() => mt2.karakterGambar(brandId, k.karakter_id, 'badan', a, 'asli')} versi={b.versi} aktif={b.status === 'siap'} alt={`Badan ${ARAH_BADAN_LABEL[a]}`} kosong={b.status === 'gagal' ? 'gagal' : b.status === 'kosong' ? 'belum dibuat' : 'dibuat…'} />
                     <span className="mt2Cap">{ARAH_BADAN_LABEL[a]}</span>
                     {!readOnly && mukaSiap === SUDUT_MUKA.length && (
                       <span className="mt2Re">

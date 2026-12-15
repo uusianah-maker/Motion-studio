@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ErrorNotice } from '../../ui';
+import { ErrorNotice, Modal } from '../../ui';
 import { MT2_NILAI_QC, MT2_NILAI_QC_LABEL } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Mt2Perkiraan, Mt2Qc, Mt2Tugas } from '../../mt2Api';
 import { PESAN_BELUM_TERSEDIA, belumTersedia, bolehSetuju, pesanTenang, kelasSkor, lebarBar, perkiraanKedaluwarsa, ringkasTugas, STATE_TUGAS, teksHariIni, teksPerkiraan, tugasAktif, warnaNilai } from './helpers';
@@ -58,13 +58,56 @@ export function useBlobUrl(muat: () => Promise<Blob>, versi: string | number, ak
 }
 
 /** A picture served by `api.mt2.*Gambar` (needs the auth header, so it is fetched, not linked). */
-export function GambarBlob({ muat, versi, aktif = true, alt, kosong, kelas = 'mt2Img' }: { muat: () => Promise<Blob>; versi: string | number; aktif?: boolean; alt: string; kosong?: ReactNode; kelas?: string }) {
+export function GambarBlob({ muat, muatAsli, versi, aktif = true, alt, kosong, kelas = 'mt2Img' }: { muat: () => Promise<Blob>; muatAsli?: () => Promise<Blob>; versi: string | number; aktif?: boolean; alt: string; kosong?: ReactNode; kelas?: string }) {
   const { url, gagal } = useBlobUrl(muat, versi, aktif);
-  if (url) return <img className={kelas} src={url} alt={alt} />;
+  const [buka, setBuka] = useState(false);
+  if (url)
+    return (
+      <>
+        <img className={kelas} src={url} alt={alt} />
+        {muatAsli && (
+          <button type="button" className="mt2Mini mt2Asli" title="Lihat ukuran asli" aria-label={`Lihat ukuran asli: ${alt}`} onClick={() => setBuka(true)}>
+            ⤢
+          </button>
+        )}
+        {buka && muatAsli && <LihatAsli muat={muatAsli} versi={versi} alt={alt} onClose={() => setBuka(false)} />}
+      </>
+    );
   return (
     <div className={`${kelas} mt2ImgKosong`} role="img" aria-label={alt}>
       {gagal ? 'gambar tidak bisa dimuat' : aktif ? 'memuat…' : (kosong ?? 'belum ada')}
     </div>
+  );
+}
+
+/** The full picture (the screen shows a small preview): to check skin, hair edges and fabric before going on. */
+export function LihatAsli({ muat, versi, alt, onClose }: { muat: () => Promise<Blob>; versi: string | number; alt: string; onClose: () => void }) {
+  const { url, gagal } = useBlobUrl(muat, versi, true);
+  const [ukuran, setUkuran] = useState<{ w: number; h: number } | null>(null);
+  const [kb, setKb] = useState<number | null>(null);
+  // Click the picture: every pixel at 100% (scroll to look around), click again to fit.
+  const [penuh, setPenuh] = useState(false);
+  useEffect(() => {
+    if (!url) return;
+    void fetch(url).then((r) => r.blob()).then((b) => setKb(Math.round(b.size / 1024)), () => undefined);
+  }, [url]);
+  return (
+    <Modal title={`${alt} · ukuran asli`} onClose={onClose}>
+      <div className={`mt2AsliBox${penuh ? ' mt2Penuh' : ''}`}>
+        {url ? (
+          <img className="mt2AsliImg" src={url} alt={`${alt} (ukuran asli)`} title={penuh ? 'Klik untuk muat di layar' : 'Klik untuk lihat 100% (tiap piksel)'} onClick={() => setPenuh((v) => !v)} onLoad={(e) => setUkuran({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+        ) : (
+          <div className="mt2ImgKosong mt2AsliImg">{gagal ? 'gambar asli tidak bisa dimuat' : 'memuat ukuran asli… (bisa beberapa detik)'}</div>
+        )}
+      </div>
+      <div className="row wrap mt2Gap">
+        <span className="mt2Meta">{ukuran ? `${ukuran.w} × ${ukuran.h} piksel${kb !== null ? ` · ${kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`}` : ''} · ini file yang dipakai mesin · klik gambar untuk ${penuh ? 'muat di layar' : 'zoom 100%'}` : ' '}</span>
+        <span className="grow" />
+        <button className="btn" onClick={onClose}>
+          Tutup
+        </button>
+      </div>
+    </Modal>
   );
 }
 

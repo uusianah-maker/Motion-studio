@@ -85,7 +85,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
                   <div className="mt2Pair">
                     <div className="mt2Frame ref">{s.frame ? <img className="mt2Img" src={s.frame} alt={`Contoh adegan ${i + 1}`} /> : <span>contoh<br />adegan {i + 1}</span>}</div>
                     <div className="mt2Frame ai">
-                      {a ? <GambarBlob muat={() => mt2.adeganGambar(pid, a.variasi_id, a.kunci)} versi={a.gambar.versi} aktif={a.gambar.status === 'siap'} alt={`Gambar adegan ${i + 1} ${nomorVariasi(vid)}`} kosong={a.gambar.status === 'gagal' ? (a.gambar.alasan ?? 'gagal') : st.teks} /> : <span>{st.teks}</span>}
+                      {a ? <GambarBlob muat={() => mt2.adeganGambar(pid, a.variasi_id, a.kunci)} muatAsli={() => mt2.adeganGambar(pid, a.variasi_id, a.kunci, 'asli')} versi={a.gambar.versi} aktif={a.gambar.status === 'siap'} alt={`Gambar adegan ${i + 1} ${nomorVariasi(vid)}`} kosong={a.gambar.status === 'gagal' ? (a.gambar.alasan ?? 'gagal') : st.teks} /> : <span>{st.teks}</span>}
                     </div>
                   </div>
                   <div className="mt2SceneBody">

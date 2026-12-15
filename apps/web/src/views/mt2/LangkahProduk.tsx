@@ -134,7 +134,7 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
               return (
               <div key={p.produk_id} className="mt2ProdCard" data-produk={p.produk_id}>
                 <div className="mt2Tile mt2Sq">
-                  <GambarBlob muat={() => mt2.produkGambar(pid, p.produk_id)} versi={p.gambar.versi} aktif={p.gambar.status === 'siap'} alt={`Foto ${p.nama}`} kosong={IKON_JENIS[p.jenis]} />
+                  <GambarBlob muat={() => mt2.produkGambar(pid, p.produk_id)} muatAsli={() => mt2.produkGambar(pid, p.produk_id, 'asli')} versi={p.gambar.versi} aktif={p.gambar.status === 'siap'} alt={`Foto ${p.nama}`} kosong={IKON_JENIS[p.jenis]} />
                 </div>
                 <div className="small">
                   <b>{p.nama}</b>

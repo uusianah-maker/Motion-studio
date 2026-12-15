@@ -86,7 +86,7 @@ export function LangkahLokasi({ ctx }: { ctx: Mt2Ctx }) {
           ) : (
             <div key={t.l.lokasi_id} className={`mt2Tile mt2Loc${dipakai.includes(t.l.lokasi_id) ? ' mt2Chk' : lokasiSiap(t.l) ? ' mt2Off' : ''}`} data-lokasi={t.l.lokasi_id}>
               <button className="mt2LocBtn" disabled={readOnly || !lokasiSiap(t.l) || busy} aria-pressed={dipakai.includes(t.l.lokasi_id)} aria-label={`Pakai lokasi ${t.l.nama}`} onClick={() => void toggle(t.l)}>
-                <GambarBlob muat={() => mt2.lokasiGambar(brandId, t.l.lokasi_id)} versi={t.l.gambar.versi} aktif={lokasiSiap(t.l)} alt={`Lokasi ${t.l.nama}`} kosong={t.l.gambar.status === 'gagal' ? (t.l.gambar.alasan ?? 'gagal') : t.l.gambar.status === 'kosong' ? 'belum dibuat' : 'dibuat…'} />
+                <GambarBlob muat={() => mt2.lokasiGambar(brandId, t.l.lokasi_id)} muatAsli={() => mt2.lokasiGambar(brandId, t.l.lokasi_id, 'asli')} versi={t.l.gambar.versi} aktif={lokasiSiap(t.l)} alt={`Lokasi ${t.l.nama}`} kosong={t.l.gambar.status === 'gagal' ? (t.l.gambar.alasan ?? 'gagal') : t.l.gambar.status === 'kosong' ? 'belum dibuat' : 'dibuat…'} />
               </button>
               <span className="mt2Cap">
                 {t.l.favorit ? '⭐ ' : ''}
