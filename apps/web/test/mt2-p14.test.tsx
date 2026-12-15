@@ -54,19 +54,35 @@ describe('langkah 7: ulang berbayar bisa dibatalkan di tempat', () => {
   });
 });
 
+describe('langkah 7: kotak membuat ulang hanya untuk potongan yang diulang', () => {
+  const t = (id: string, state: string, sasaran: string, dibuat_at = 10) => ({ tugas_id: id, jenis: 'gerak', state, sasaran, label: sasaran, dibuat_at, alasan: null });
+  it('pembuatan pertama di langkah 6 (potongan belum pernah jadi) tidak ikut dihitung', () => {
+    const p = { ...proyekV3, potongan: [klip('v1', 'a1', { versi: 0, status: 'antre' })], tugas: [t('t1', 'jalan', 'v1/a1')] };
+    expect(renderToStaticMarkup(<LangkahQc ctx={ctx(p)} />)).not.toContain('Membuat ulang potongan');
+  });
+  it('semua tugas sudah selesai atau dibatalkan: kotak hilang', () => {
+    const p = { ...proyekV3, tugas: [t('t1', 'siap', 'v1/a1'), t('t2', 'batal', 'v2/a1')] };
+    expect(renderToStaticMarkup(<LangkahQc ctx={ctx(p)} />)).not.toContain('Membuat ulang potongan');
+  });
+  it('ada yang diulang: hanya tugas sejak ulang itu yang dihitung', () => {
+    const p = { ...proyekV3, tugas: [t('t0', 'siap', 'v1/a1', 1), t('t1', 'jalan', 'v1/a1', 10), t('t2', 'siap', 'v2/a1', 11)] };
+    expect(renderToStaticMarkup(<LangkahQc ctx={ctx(p)} />)).toContain('1 dari 2 selesai');
+  });
+});
+
 describe('langkah 8: arah yang benar untuk variasi yang belum bisa digabung', () => {
   it('gambar belum disetujui: menyuruh ke langkah 5, bukan langkah 7', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctx(proyekV3)} />);
-    expect(html).toContain('gambar adegannya belum disetujui (langkah 5, lalu digerakkan di langkah 6)');
-    expect(html).not.toContain('belum semua disetujui (langkah 7)');
+    expect(html).toContain('di antaranya karena gambar adegannya belum semua disetujui (langkah 5, lalu digerakkan di langkah 6)');
+    expect(html).not.toContain('potongannya belum semua disetujui (langkah 7)');
   });
   it('potongan belum disetujui: tetap menyuruh ke langkah 7', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctx({ variasi: [variasi('v1', null, null)], adegan: [adegan('v1', 'a1')], potongan: [klip('v1', 'a1', { keputusan: 'belum' })] })} />);
-    expect(html).toContain('potongannya belum semua disetujui (langkah 7)');
+    expect(html).toContain('di antaranya karena potongannya belum semua disetujui (langkah 7)');
   });
   it('potongan belum dibuat: menyuruh ke langkah 6', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctx({ variasi: [variasi('v1', null, null)], adegan: [adegan('v1', 'a1')], potongan: [] })} />);
-    expect(html).toContain('belum digerakkan atau perlu digerakkan ulang (langkah 6)');
+    expect(html).toContain('di antaranya karena potongannya belum digerakkan atau perlu digerakkan ulang (langkah 6)');
   });
 });
 

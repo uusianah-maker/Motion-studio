@@ -181,7 +181,7 @@ export const produkRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const { jadi, berjalan } = await variasiBerhasilDipakai(ws, deps, pid, produkId, null);
         if (berjalan.length > 0) throw new ApiError(409, 'BUSY', `Produk "${ada.nama}" sedang dipakai variasi yang gambar atau videonya masih dibuat (${berjalan.map(nomorV).join(', ')}) dan biayanya sudah ditagih. Tunggu selesai atau batalkan dulu, baru produknya boleh dibuang.`);
         const pakai = jadi;
-        if (pakai.length > 0) throw new ApiError(409, 'CONFLICT', `Produk "${ada.nama}" sudah dipakai variasi yang gambar atau videonya sudah jadi (${pakai.map(nomorV).join(', ')}). Produk ini dibiarkan supaya hasilnya tidak hilang. Kalau variasinya tidak dipakai lagi, cukup hilangkan centangnya di langkah 4.`);
+        if (pakai.length > 0) throw new ApiError(409, 'CONFLICT', `Produk "${ada.nama}" sudah dipakai variasi yang gambar atau videonya sudah jadi (${pakai.map(nomorV).join(', ')}). Produk ini dibiarkan supaya hasilnya tidak hilang (menghilangkan centang variasi di langkah 4 tidak menghapus hasil itu).`);
         await ubahJson<Mt2Produk[]>(fileProyek(ws, pid, 'produk'), [], (daftar) => {
           const i = daftar.findIndex((x) => x.produk_id === produkId);
           if (i < 0) throw new ApiError(404, 'NOT_FOUND', 'Produk tidak ada');

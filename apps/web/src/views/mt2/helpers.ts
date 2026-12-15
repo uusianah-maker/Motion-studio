@@ -271,3 +271,17 @@ export function hambatanVariasi(adegan: Mt2GambarAdegan[], potongan: Mt2Potongan
   const langkah = milik.length === 0 || h.gambar > 0 ? 5 : h.gerak + h.usang > 0 ? 6 : h.setuju > 0 ? 7 : null;
   return { ...h, langkah };
 }
+
+/**
+ * Tugas gerak yang memang pembuatan ULANG potongan (langkah 7). Pembuatan pertama di langkah 6 tidak ikut:
+ * kotaknya hanya ada selama ada tugas aktif untuk potongan yang sudah pernah jadi (versi > 0), dan yang
+ * dihitung hanya tugas sejak tugas ulang paling awal yang masih berjalan.
+ */
+export function tugasUlangPotongan(tugas: Mt2Tugas[], potongan: Mt2Potongan[]): Mt2Tugas[] {
+  const gerak = tugas.filter((t) => t.jenis === 'gerak');
+  const pernahJadi = (t: Mt2Tugas) => potongan.some((p) => `${p.variasi_id}/${p.kunci}` === t.sasaran && p.versi > 0);
+  const ulangAktif = gerak.filter((t) => (t.state === 'antre' || t.state === 'jalan') && pernahJadi(t));
+  if (ulangAktif.length === 0) return [];
+  const mulai = Math.min(...ulangAktif.map((t) => t.dibuat_at ?? 0));
+  return gerak.filter((t) => (t.dibuat_at ?? 0) >= mulai && pernahJadi(t));
+}

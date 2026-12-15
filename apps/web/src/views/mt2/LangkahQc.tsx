@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Mt2ItemAdegan, Mt2Potongan } from '../../mt2Api';
 import { DaftarTugas, Kaki, PerkiraanBox, SkorQc, TombolBerkas, VideoBlob } from './pieces';
 import type { Mt2Ctx } from './konteks';
-import { KEPUTUSAN_TEKS, nomorVariasi, potonganUsang } from './helpers';
+import { KEPUTUSAN_TEKS, nomorVariasi, potonganUsang, tugasUlangPotongan } from './helpers';
 
 /** Step 7: scored clips. Nothing is rejected automatically; the team decides (✓ / ↻ / ✎) and it is logged. */
 export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
@@ -58,7 +58,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
         </span>
       </div>
       <DaftarTugas tugas={tugas} judul="Menilai" readOnly />
-      <DaftarTugas tugas={proyek.tugas.filter((t) => t.jenis === 'gerak')} judul="Membuat ulang potongan" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid)).then((x) => x && ctx.setProyek(x.proyek))} />
+      <DaftarTugas tugas={tugasUlangPotongan(proyek.tugas, proyek.potongan)} judul="Membuat ulang potongan" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid)).then((x) => x && ctx.setProyek(x.proyek))} />
       {siap.length === 0 && sedangUlang.length === 0 && (
         <div className="notice info">
           Belum ada potongan video yang jadi. Gerakkan gambarnya dulu di langkah 6.{' '}

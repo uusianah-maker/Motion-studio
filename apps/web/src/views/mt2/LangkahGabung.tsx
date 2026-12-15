@@ -32,9 +32,9 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
   const hambatan = perluGabung.filter((v) => !bisaGabung(v.variasi_id)).map((v) => hambatanVariasi(proyek.adegan, proyek.potongan, v.variasi_id).langkah);
   const jumlahDi = (n: 5 | 6 | 7) => hambatan.filter((x) => x === n).length;
   const alasanBelumBisa = [
-    jumlahDi(5) > 0 && `${jumlahDi(5)} gambar adegannya belum disetujui (langkah 5, lalu digerakkan di langkah 6)`,
-    jumlahDi(6) > 0 && `${jumlahDi(6)} potongannya belum digerakkan atau perlu digerakkan ulang (langkah 6)`,
-    jumlahDi(7) > 0 && `${jumlahDi(7)} potongannya belum semua disetujui (langkah 7)`,
+    jumlahDi(5) > 0 && `${jumlahDi(5)} di antaranya karena gambar adegannya belum semua disetujui (langkah 5, lalu digerakkan di langkah 6)`,
+    jumlahDi(6) > 0 && `${jumlahDi(6)} di antaranya karena potongannya belum digerakkan atau perlu digerakkan ulang (langkah 6)`,
+    jumlahDi(7) > 0 && `${jumlahDi(7)} di antaranya karena potongannya belum semua disetujui (langkah 7)`,
   ].filter((x): x is string => !!x);
   const usangIni = usang(vid);
   const klip = proyek.potongan.filter((p) => p.variasi_id === vid).sort((a, b) => Number(/\d+/.exec(a.kunci)?.[0] ?? 0) - Number(/\d+/.exec(b.kunci)?.[0] ?? 0));
