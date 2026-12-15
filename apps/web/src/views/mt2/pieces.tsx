@@ -63,7 +63,7 @@ export function GambarBlob({ muat, versi, aktif = true, alt, kosong, kelas = 'mt
   if (url) return <img className={kelas} src={url} alt={alt} />;
   return (
     <div className={`${kelas} mt2ImgKosong`} role="img" aria-label={alt}>
-      {gagal ? 'gambar tidak bisa dimuat' : (kosong ?? (aktif ? 'memuat…' : 'belum ada'))}
+      {gagal ? 'gambar tidak bisa dimuat' : aktif ? 'memuat…' : (kosong ?? 'belum ada')}
     </div>
   );
 }

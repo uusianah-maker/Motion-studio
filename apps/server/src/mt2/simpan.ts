@@ -15,12 +15,16 @@
 import { createReadStream, promises as fsp } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import os from 'node:os';
 import type { Workspace } from '../core.js';
 // Not re-exported by the core index; same built module the index uses (like routes.ts).
 import { LAYOUT, projectRel } from '../../../../packages/core/dist/storage/workspace.js';
 import { ApiError } from '../errors.js';
 import { sendBytes } from '../stream.js';
+import { ffmpegBin } from '../../../../packages/core/dist/storage/ffmpeg.js';
+import { lowerPriority } from '../../../../packages/core/dist/storage/priority.js';
 import type {
   ArahBadan,
   Mt2CatatanKeputusan,
@@ -327,9 +331,95 @@ export async function bacaUnggahanVideo(req: IncomingMessage, tmpDir: string, ma
 }
 
 /** Serve a stored file (picture / clip / audio) with Range support; 404 when missing. */
+/**
+ * Small preview of a picture for the screen (15 Des: 8 face angles of ~2 MB each took 1–2 minutes to show
+ * through the office PC → VPS line). JPEG, at most 512 px wide, made once with ffmpeg at low priority (max 2
+ * at a time) and kept in the temp folder keyed by path + size + time. null = cannot make one (original sent).
+ */
+const KECIL_DIR = path.join(os.tmpdir(), 'msc-mt2-kecil');
+const KECIL_MIN_BYTES = 200_000;
+let kecilJalan = 0;
+const kecilAntre: (() => void)[] = [];
+const kecilSlot = async (): Promise<() => void> => {
+  if (kecilJalan >= 2) await new Promise<void>((r) => kecilAntre.push(r));
+  kecilJalan++;
+  return () => {
+    kecilJalan--;
+    kecilAntre.shift()?.();
+  };
+};
+const kecilSedang = new Map<string, Promise<string | null>>();
+
+export async function gambarKecil(file: string, st: { size: number; mtimeMs: number }, buat: (masuk: string, keluar: string) => Promise<boolean> = buatKecilFfmpeg, dir = KECIL_DIR): Promise<string | null> {
+  const kunci = createHash('sha1').update(`${path.resolve(file)}|${st.size}|${Math.round(st.mtimeMs)}`).digest('hex');
+  const keluar = path.join(dir, `${kunci}.jpg`);
+  if ((await fsp.stat(keluar).catch(() => null))?.isFile()) return keluar;
+  const lagi = kecilSedang.get(keluar);
+  if (lagi) return lagi;
+  const kerja = (async () => {
+    const lepas = await kecilSlot();
+    try {
+      await fsp.mkdir(dir, { recursive: true });
+      const tmp = `${keluar}.${randomBytes(4).toString('hex')}.tmp`;
+      const ok = await buat(file, tmp).catch(() => false);
+      if (!ok || !(await fsp.stat(tmp).catch(() => null))?.size) {
+        await fsp.rm(tmp, { force: true }).catch(() => undefined);
+        return null;
+      }
+      await fsp.rename(tmp, keluar).catch(async () => fsp.rm(tmp, { force: true }).catch(() => undefined));
+      return (await fsp.stat(keluar).catch(() => null))?.isFile() ? keluar : null;
+    } finally {
+      lepas();
+    }
+  })();
+  kecilSedang.set(keluar, kerja);
+  try {
+    return await kerja;
+  } finally {
+    kecilSedang.delete(keluar);
+  }
+}
+
+function buatKecilFfmpeg(masuk: string, keluar: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let selesai = false;
+    let timer: NodeJS.Timeout | undefined;
+    const fin = (v: boolean) => {
+      if (selesai) return;
+      selesai = true;
+      clearTimeout(timer);
+      resolve(v);
+    };
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(ffmpegBin(), ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'image2pipe', '-i', 'pipe:0', '-frames:v', '1', '-vf', "scale='min(512,iw)':-2", '-q:v', '4', '-f', 'mjpeg', keluar], { windowsHide: true, stdio: ['pipe', 'ignore', 'ignore'] });
+    } catch {
+      return resolve(false);
+    }
+    lowerPriority(child);
+    timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      fin(false);
+    }, 30_000);
+    child.on('error', () => fin(false));
+    child.on('close', (code) => fin(code === 0));
+    child.stdin!.on('error', () => undefined);
+    createReadStream(masuk).on('error', () => child.stdin!.end()).pipe(child.stdin!);
+  });
+}
+
 export async function kirimBerkas(req: IncomingMessage, res: ServerResponse, file: string, mime?: string): Promise<undefined> {
   const st = await fsp.stat(file).catch(() => null);
   if (!st?.isFile()) throw new ApiError(404, 'NOT_FOUND', 'File tidak ada');
+  // ?kecil=1 (pictures on screen): a small JPEG preview instead of the full picture.
+  if (!mime && st.size >= KECIL_MIN_BYTES && /[?&]kecil=1(&|$)/.test(req.url ?? '')) {
+    const kecil = await gambarKecil(file, st);
+    const sk = kecil ? await fsp.stat(kecil).catch(() => null) : null;
+    if (kecil && sk?.isFile()) {
+      await sendBytes(req, res, { size: sk.size, mime: 'image/jpeg', open: async (r) => createReadStream(kecil, r ? { start: r.start, end: r.end } : {}) });
+      return undefined;
+    }
+  }
   let type = mime;
   if (!type) {
     const fh = await fsp.open(file, 'r');
