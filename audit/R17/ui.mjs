@@ -94,7 +94,7 @@ try {
   const r1 = await until(async () => (await page.evaluate(() => location.hash)) === '#/buat/motion-transfer');
   await page.goto(`${base}#/generate`);
   await page.reload();
-  const r2 = await until(async () => (await page.getByRole('heading', { name: 'Generate Otomatis', level: 1 }).isVisible()) && (await page.evaluate(() => location.hash)) === '#/buat/video-iklan');
+  const r2 = await until(async () => (await page.getByRole('heading', { name: 'Video iklan', level: 1 }).isVisible()) && (await page.evaluate(() => location.hash)) === '#/buat/video-iklan');
   await page.goto(`${base}#/editor`);
   await page.reload();
   const r3 = await until(async () => (await page.evaluate(() => location.hash)) === '#/edit');
@@ -105,16 +105,16 @@ try {
 
   // A draft ends in "Buka di Edit" → lands in 2. Edit.
   const form = page.getByRole('region', { name: 'Video dan brief' });
+  await form.locator('details.tambahan').evaluate((d) => { d.open = true; }); // Pengaturan tambahan terlipat
   await until(async () => (await form.getByLabel('Brand').inputValue()) !== '');
   await form.getByLabel('Video bicara').setInputFiles(talk);
   await form.getByLabel('Produk').selectOption('Loose Pants');
   await form.getByRole('button', { name: /Susun draf otomatis/ }).click();
   const planCard = page.getByRole('region', { name: 'Rencana edit' });
   await planCard.waitFor({ timeout: 30000 });
-  await planCard.getByRole('button', { name: /Terapkan ke timeline/ }).click();
-  await page.getByRole('button', { name: /Buka di Edit/ }).click();
+  await planCard.getByRole('button', { name: /Setuju & buka di Edit/ }).click();
   const inEdit = await until(async () => (await page.evaluate(() => location.hash)) === '#/edit' && (await nav.getByRole('button', { name: /^2\. Edit$/ }).getAttribute('aria-current')) === 'page');
-  check('R17-07 Setelah draf jadi: tombol "Buka di Edit" membuka 2. Edit', inEdit);
+  check('R17-07 Setelah draf jadi: tombol "Setuju & buka di Edit" langsung membuka 2. Edit', inEdit);
 
   // Phone width: the menu and the cards fit.
   const phone = await ctx.newPage();

@@ -29,7 +29,21 @@ UMUM_DEPAN = {"di", "ke", "dari", "online", "offline", "official", "ini", "itu",
               "celana", "sepatu", "sandal", "tas", "aksesoris", "kosmetik", "skincare", "makeup", "beauty",
               "grosir", "reseller", "distro", "butik", "boutique", "local", "lokal", "brandlokal", "kids", "anak",
               "pria", "wanita", "cewek", "cowok", "men", "women", "best", "terbaik", "favorit", "langganan",
-              "murah", "second", "preloved", "thrift", "vintage", "kain", "tekstil", "konveksi", "olshop", "e"}
+              "murah", "second", "preloved", "thrift", "vintage", "kain", "tekstil", "konveksi", "olshop", "e",
+              # kata biasa dalam kalimat ("Ada outlet kami di mall", "Di sini juga ada shop kecil"): bukan nama toko
+              "ada", "juga", "lagi", "sudah", "udah", "masih", "cuma", "hanya", "semua", "setiap", "banyak", "punya",
+              "tersedia", "buka", "sini", "situ", "sana", "tuh", "nih", "aja", "saja", "pun", "bisa", "mau", "buat",
+              "untuk", "dengan", "sama", "tapi", "kalau", "jadi", "baru", "lama", "kecil", "besar", "satu", "dua", "tiga"}
+
+
+# Kata sehari-hari yang kadang dipakai jadi nama merek: baru dianggap merek lain bila berdampingan dengan store/shop.
+KATA_SEHARI = {"nyaman", "cantik", "murah", "bagus", "mantap", "keren", "manis", "cerah", "santai", "elegan", "lembut",
+               "segar", "hemat", "untung", "indah", "cocok", "praktis", "simpel", "rapi", "adem", "halus", "kuat",
+               # tambahan: kata biasa yang sering jadi nama merek. Daftar ini perlu ditambah bila ada merek baru bernama kata biasa.
+               "anggun", "ceria", "pesona", "senja", "ayu", "riang", "bersih", "putih", "hitam", "lucu", "ramah", "sejuk",
+               "hangat", "mewah", "sederhana", "harum", "wangi", "pagi", "sore", "malam", "fajar", "bintang", "bulan",
+               "mawar", "melati", "pelangi", "cahaya", "berkah", "jaya", "makmur", "sukses", "maju", "sentosa", "abadi",
+               "lestari", "mulia", "megah", "gagah", "cemerlang", "bersinar", "ringan", "tebal", "tipis", "dingin", "sehat"}
 
 
 def lev(a: str, b: str) -> int:
@@ -88,9 +102,17 @@ def _nama_dari_kit(d: dict) -> list[str]:
 
 
 class Pendeteksi:
-    def __init__(self, sendiri: list[str], lain: list[str]):
+    def __init__(self, sendiri: list[str], lain: list[str], persis: set[str] | None = None):
+        # persis: nama merek satu kata (dari ruang kerja) yang dicocokkan persis, tanpa toleransi salah eja, di mana saja
+        # ("Kalyca juga jual ..."). Bila namanya kata sehari-hari ("nyaman", "cantik"), baru dianggap merek kalau
+        # berdampingan dengan store/shop supaya kalimat biasa tidak ikut terbuang.
+        self.persis = {p.lower() for p in (persis or set())}
+        self.umum = {p for p in self.persis if p in KATA_SEHARI or p in UMUM_DEPAN}
         self.sendiri = [c for n in sendiri for c in [inti(n)] if c]
         self.sendiri_tok = {t for c in self.sendiri for t in c} | {"".join(c) for c in self.sendiri}
+        # Nama LENGKAP merek sendiri ("Aysilla Factory Store"): semua kata namanya (termasuk kata generik seperti
+        # "factory") aman di depan "store/shop"; kalau tidak, "factory store" dikira toko lain.
+        self.sendiri_penuh = {t for n in sendiri for t in token(n.lstrip("@")) if len(t) >= 2}
         lain_inti = {}
         for n in lain:
             c = inti(n)
@@ -107,23 +129,45 @@ class Pendeteksi:
         toks = token(teks)
         for core, asli in self.lain.items():
             n = len(core)
+            kecil = asli.lower()
+            tepat = kecil in self.persis
+            umum = kecil in self.umum
+            cocok = (lambda a, b: a == b) if tepat else mirip
             for i in range(len(toks) - n + 1):
-                if all(mirip(toks[i + k], core[k]) for k in range(n)):
+                if umum and not ({*toks[max(0, i - 1):i], *toks[i + n:i + n + 1]} & SUFIKS):
+                    continue  # kata sehari-hari dari ruang kerja: hanya dianggap merek bila berdampingan dengan store/shop
+                if all(cocok(toks[i + k], core[k]) for k in range(n)):
                     return asli.lstrip("@")
             joined = "".join(core)
             if n > 1 and any(mirip(t, joined) for t in toks):
                 return asli.lstrip("@")
         for i, t in enumerate(toks[1:], 1):
             d = toks[i - 1]
-            if t in SUFIKS and d not in UMUM_DEPAN and not d.isdigit() and len(d) >= 2 \
-                    and not any(mirip(d, s) for s in self.sendiri_tok):
+            if t in SUFIKS and d not in UMUM_DEPAN and d not in GENERIK and d not in self.sendiri_penuh \
+                    and not d.isdigit() and len(d) >= 2 and not any(mirip(d, s) for s in self.sendiri_tok):
                 return f"{d} {t}"
         return None
 
 
+def nama_ruang_kerja(daftar) -> list[str]:
+    """job.merek_ruang_kerja: daftar nama merek di ruang kerja aplikasi. Boleh teks biasa atau objek
+    {nama, handle|akun, kode}; isian yang tidak dikenal dilewati (tidak menggagalkan batch)."""
+    out = []
+    for x in daftar if isinstance(daftar, list) else []:
+        if isinstance(x, str):
+            out.append(x)
+        elif isinstance(x, dict):
+            out += _nama_dari_kit(x)
+            for k in ("akun", "handle_tiktok"):
+                if isinstance(x.get(k), str):
+                    out.append(x[k])
+    return [n for n in out if isinstance(n, str) and n.strip()]
+
+
 def dari_job(brand_raw: dict, brand: dict, akun_sendiri: list[str], akun_watermark: list[str],
-             brandkit_dir: Path | None = None) -> Pendeteksi:
-    """Brand job = brand_kit job (+ akun_sendiri). Brand lain = brandkit/*.json lain + akun watermark lain."""
+             brandkit_dir: Path | None = None, merek_ruang_kerja=None) -> Pendeteksi:
+    """Brand job = brand_kit job (+ akun_sendiri). Brand lain = brandkit/*.json lain + akun watermark lain +
+    semua merek ruang kerja dari aplikasi (job.merek_ruang_kerja) selain merek aktif."""
     sendiri = _nama_dari_kit(brand_raw) + _nama_dari_kit(brand) + list(akun_sendiri)
     lain = []
     kode_sendiri = ((brand_raw.get("brand") or {}).get("kode") or "").lower()
@@ -138,4 +182,9 @@ def dari_job(brand_raw: dict, brand: dict, akun_sendiri: list[str], akun_waterma
             continue
         lain += nama
     lain += list(akun_watermark)
-    return Pendeteksi(sendiri, lain)
+    dari_kit = {n.lower() for n in lain}
+    ruang = [n for n in nama_ruang_kerja(merek_ruang_kerja) if n.lower() not in {s.lower() for s in sendiri}]
+    lain += ruang
+    # satu kata huruf saja, dan bukan nama yang juga ada di brandkit/*.json atau akun watermark (itu tetap longgar)
+    persis = {n.strip() for n in ruang if re.fullmatch(r"[A-Za-z]+", n.strip()) and n.strip().lower() not in dari_kit}
+    return Pendeteksi(sendiri, lain, persis)

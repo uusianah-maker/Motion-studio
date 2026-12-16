@@ -183,8 +183,9 @@ try {
   // ---- D. Buat video: overlays before Generate, preview, then in the engine's draft (+ auto logo).
   await nav.getByRole('button', { name: /Buat video/ }).click();
   await page.getByRole('button', { name: /^Buka Video iklan/ }).click();
-  await page.getByRole('heading', { name: 'Generate Otomatis' }).waitFor();
+  await page.getByRole('heading', { name: 'Video iklan', level: 1 }).waitFor();
   const f = page.getByRole('region', { name: 'Video dan brief' });
+  await f.locator('details.tambahan').evaluate((d) => { d.open = true; }); // Pengaturan tambahan terlipat
   await until(async () => (await f.getByLabel('Brand').inputValue()) !== '');
   await f.getByLabel('Video bicara').setInputFiles(video);
   await f.getByLabel('Preset').fill('aysilla-konversi');
@@ -203,7 +204,7 @@ try {
   await f.getByRole('button', { name: /Susun draf otomatis/ }).click();
   const planned = await until(() => page.getByRole('region', { name: 'Rencana edit' }).isVisible(), 40000);
   if (!planned) console.log('DEBUG', (await page.getByRole('alert').allInnerTexts()).join(' | '), (await page.locator('.enginePage').innerText()).slice(0, 1500));
-  await page.getByRole('button', { name: '✓ Terapkan ke timeline' }).click();
+  await page.getByRole('button', { name: '✓ Setuju & buka di Edit' }).click();
   const newId = (await core.listProjectIds(await open())).find((id) => !before.has(id));
   const applied = await until(async () => ovs(await proj(newId)).length >= 2, 15000);
   const gp = applied ? ovs(await proj(newId)) : [];

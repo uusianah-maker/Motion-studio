@@ -98,8 +98,9 @@ try {
   // ---- Video iklan (Generate).
   await nav.getByRole('button', { name: /Buat video/ }).click();
   await page.getByRole('button', { name: /^Buka Video iklan/ }).click();
-  await page.getByRole('heading', { name: 'Generate Otomatis' }).waitFor();
+  await page.getByRole('heading', { name: 'Video iklan', level: 1 }).waitFor();
   const f = page.getByRole('region', { name: 'Video dan brief' });
+  await f.locator('details.tambahan').evaluate((d) => { d.open = true; }); // Pengaturan tambahan terlipat
   await until(async () => (await f.getByLabel('Brand').inputValue()) !== '');
   const suara = f.getByRole('group', { name: 'Sumber suara' });
   check('R37-01 Video iklan: pilihan "Suara: dari footage | VO dari Library" (bawaan dari footage)', (await suara.getByLabel('Suara dari footage').isChecked()) && (await suara.getByLabel('VO dari Library').isEnabled()));

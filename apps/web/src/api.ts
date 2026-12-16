@@ -841,7 +841,21 @@ export interface EngineJob {
   started_at: number | null;
   finished_at: number | null;
   exit_code: number | null;
+  /** Alasan gagal / ditolak, sudah kalimat biasa (tampilkan apa adanya). */
   alasan: string | null;
+  /** C7: dibatalkan pemakai: tulis "Dibatalkan", bukan "gagal". */
+  dibatalkan?: boolean;
+  /** Mesin yang terpasang belum mendukung perintah ini (panel menampilkan pesan khusus). */
+  mesin_belum_mendukung?: boolean;
+}
+/** A2: sebab Batch Remix ditolak mesin ("tidak ada varian"); semua kalimat biasa, siap tampil. */
+export interface PenolakanBatch {
+  alasan: string;
+  /** "Narasi yang tidak dipakai beserta sebabnya"; `tindakan` kosong = jangan tampilkan baris saran. */
+  narasi_tidak_dipakai: { id: string; pesan: string; tindakan: string }[];
+  /** "Kenapa calon varian ditolak". */
+  calon_ditolak: { jumlah: number; pesan: string; tindakan: string }[];
+  saran: string[];
 }
 export interface EngineBrief {
   produk: string;
@@ -858,7 +872,7 @@ export interface EngineStart {
   ai: boolean;
   mode_ops?: 'kompat' | 'u3';
   audio_pilihan?: AudioPilihan;
-  batch?: { batch: string; jumlah: number; tujuan: string; hak_pakai_jelas?: boolean; akun_sendiri?: string[]; vo_batch?: string; izinkan_musik_tanpa_lisensi?: boolean; buang_otomatis?: string[] };
+  batch?: { batch: string; jumlah: number; tujuan: string; hak_pakai_jelas?: boolean; akun_sendiri?: string[]; vo_batch?: string; /** Tidak dipakai lagi (16 Des): Batch Remix dikunci narasi saja; server mengabaikannya. */ izinkan_musik_tanpa_lisensi?: boolean; buang_otomatis?: string[] };
   /** R26: overlays chosen before Generate (app only; added to the draft as overlay clips). */
   overlay?: JobOverlay[];
   /** R28: end card for this job — a file, null = none; absent = Brand Kit default. */
@@ -974,6 +988,8 @@ export interface PisahResult {
   files: { file: string; video: boolean; vokal: boolean; musik: boolean }[];
   /** Uploads the engine skipped (broken / not a video). */
   ditolak: { file: string; alasan: string }[];
+  /** Video rusak / gagal diproses: dilewati, video lain tetap selesai. `alasan` kalimat biasa. */
+  video_gagal: { file: string; alasan: string }[];
   alasan: string | null;
 }
 /** One batch in the engine's konten/ (`engine daftar_batch`). */
@@ -988,6 +1004,14 @@ export interface EngineBatchInfo {
   shot_library: boolean;
   jumlah_shot: number;
   siap_batch: boolean;
+  /** Waktu folder batch terakhir berubah; daftar sudah terurut dengannya (terbaru di atas). */
+  diubah_pada: number | null;
+  /** Daftar potongan rusak (proses terputus): tidak siap; unggah ulang videonya. */
+  pustaka_rusak: boolean;
+  /** Potongan yang sudah dicek gambar diam; null = belum ada Shot Library. */
+  beku_dicek: number | null;
+  /** Kalimat biasa untuk pemakai (tampilkan apa adanya di samping nama batch). */
+  peringatan: string[];
 }
 export interface LibraryShot {
   id: string;
@@ -1070,6 +1094,20 @@ export interface BatchRow {
   kalimat_sumber?: 'mesin' | 'ops' | null;
   /** Contract v0.3.3 §10: the engine found this row invalid (reason); never approvable. */
   rusak?: string;
+  /** Kontrak §34: hasil cek semua peringatan. ⚠ di tabel bila `qc_lulus === false` atau `bukan_iklan`. */
+  status_cek?: 'lulus' | 'perhatian' | 'gagal';
+  /** Klik ⚠: daftar alasan. Level `block` paling atas. `pesan` kalimat biasa (sudah memuat saran). */
+  peringatan?: BatchPeringatan[];
+  /** Kalimat narasi yang dibuang mesin di varian ini (mis. menyebut merek lain), dengan teks aslinya. */
+  kalimat_dibuang?: { teks: string; pesan: string; kelompok: string; dari: number | null; sampai: number | null }[];
+  /** Aturan "Pilih semua": false untuk varian ⚠, UJI, atau rusak (boleh dipilih satu-satu setelah alasannya terlihat). */
+  ikut_pilih_semua?: boolean;
+}
+export interface BatchPeringatan {
+  level: 'info' | 'warn' | 'block';
+  jenis: string;
+  pesan: string;
+  detik?: number;
 }
 export type BatchRowStatus = 'usul' | 'disetujui' | 'dicoret';
 /** A row's saved decision; `rusak` = the engine's plan cannot become a timeline (row stays unapproved). */
@@ -1084,6 +1122,12 @@ export interface BatchTable {
   jumlah_jadi?: number;
   alasan_kurang?: string | null;
   vo_batch?: string | null;
+  /** Narasi yang tidak dipakai beserta sebabnya. `tindakan` kosong = jangan tampilkan baris saran. Entri "hanya jadi gambar" boleh disembunyikan. */
+  vo_ditolak?: { id: string; pesan: string; tindakan: string }[];
+  /** Kenapa calon varian ditolak (urut dari yang terbanyak). */
+  calon_ditolak_pesan?: { jumlah: number; pesan: string; tindakan: string }[];
+  saran_tindakan?: string[];
+  musik_dilewati?: { pesan: string }[];
   varian: BatchRow[];
 }
 
@@ -1097,6 +1141,8 @@ export interface MediaVisuals {
   thumbs: { interval_ms: number; count: number; frame_w: number; frame_h: number; jpeg: string } | null;
 }
 
+/** C8: paling banyak gambar kecil per panggilan ke server (sama dengan THUMBS_PER_CALL di core). */
+export const THUMBS_PER_CALL = 20;
 /** Des 2026: how long a prefetched project / media answer may be used by the editor. */
 export const PREFETCH_TTL_MS = 10_000;
 /** Des 2026: how old the cached whole-workspace media list may be to draw a re-opened editor first. */
@@ -1348,6 +1394,9 @@ export function createApi(token: string | null, base = '') {
     transcript: (id: string, tid: string) => call<{ transcript: TranscriptFull }>('GET', `/api/projects/${encodeURIComponent(id)}/transcripts/${encodeURIComponent(tid)}`).then((r) => r.transcript),
     transcriptSave: (id: string, tid: string, expected_rev: number, cues: { cue_id?: string; start_ms: number; end_ms: number; text: string }[]) =>
       call<{ transcript: TranscriptFull }>('POST', `/api/projects/${encodeURIComponent(id)}/transcripts/${encodeURIComponent(tid)}`, { json: { expected_rev, cues } }).then((r) => r.transcript),
+    /** A11: SATU pintu status render semua varian sebuah proyek batch; pantau ini (jeda 3–5 detik), bukan per varian. */
+    variantRenderStatus: (id: string) =>
+      call<{ varian: { project_id: string; name: string; state: string; render: { job_id: string; status: RenderStatus; progress: number; output_name: string; problems: unknown[]; error: { code: string; message: string } | null } | null }[]; ringkas: { menunggu: number; berjalan: number; selesai: number; gagal: number; dibatalkan: number; aktif: number } }>('GET', `/api/projects/${encodeURIComponent(id)}/variants/render-status`),
     variants: (id: string) => call<{ variants: VariantRow[] }>('GET', `/api/projects/${encodeURIComponent(id)}/variants`).then((r) => r.variants),
     createVariants: (id: string, briefs: { label?: string; ratio?: string; hook?: string; cta?: string }[]) =>
       call<{ variants: VariantRow[] }>('POST', `/api/projects/${encodeURIComponent(id)}/variants`, { json: { briefs } }).then((r) => r.variants),
@@ -1418,7 +1467,8 @@ export function createApi(token: string | null, base = '') {
     rencanaTertunda: () => call<{ tertunda: { project_id: string; job_id: string; mode: EngineJob['mode'] }[] }>('GET', '/api/engine/rencana-tertunda').then((r) => r.tertunda),
     engineJobs: (id: string) => call<{ jobs: EngineJob[] }>('GET', `/api/projects/${encodeURIComponent(id)}/engine/jobs`).then((r) => r.jobs),
     engineStart: (id: string, body: EngineStart) => call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs`, { json: body }).then((r) => r.job),
-    engineJob: (id: string, jobId: string) => call<{ job: EngineJob; log: string | null }>('GET', `/api/projects/${encodeURIComponent(id)}/engine/jobs/${encodeURIComponent(jobId)}`),
+    /** `penolakan` hanya terisi untuk Batch Remix yang ditolak mesin (state 'ditolak'). */
+    engineJob: (id: string, jobId: string) => call<{ job: EngineJob; log: string | null; penolakan?: PenolakanBatch | null }>('GET', `/api/projects/${encodeURIComponent(id)}/engine/jobs/${encodeURIComponent(jobId)}`),
     /** R1: "Tetap lanjut" — a new Generate job that skips the engine's song check. */
     engineContinue: (id: string, jobId: string) => call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs/${encodeURIComponent(jobId)}/lanjut`, { json: {} }).then((r) => r.job),
     engineCancel: (id: string, jobId: string) => call<{ ok?: true; job?: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs/${encodeURIComponent(jobId)}/cancel`, { json: {} }),
@@ -1457,7 +1507,17 @@ export function createApi(token: string | null, base = '') {
     engineShots: (batch: string) => call<{ library: ShotLibrary; kecualikan: string[]; tag?: Record<string, ShotTag> }>('GET', `/api/engine/batches/${encodeURIComponent(batch)}/shots`),
     /** Owner only: claim tags per shot; returns the batch's full tag map. */
     engineSetShotTags: (batch: string, change: ShotTagChange) => call<{ tag: Record<string, ShotTag> }>('POST', `/api/engine/batches/${encodeURIComponent(batch)}/tag`, { json: change }).then((r) => r.tag),
-    engineThumbs: (batch: string, ids: string[]) => call<{ thumbs: Record<string, string> }>('GET', `/api/engine/batches/${encodeURIComponent(batch)}/thumbs?ids=${encodeURIComponent(ids.join(','))}`).then((r) => r.thumbs),
+    // C8: server melayani paling banyak 20 gambar kecil per panggilan; daftar yang lebih panjang dipecah di sini.
+    engineThumbs: async (batch: string, ids: string[]) => {
+      const out: Record<string, string> = {};
+      for (let i = 0; i < ids.length; i += THUMBS_PER_CALL) {
+        const r = await call<{ thumbs: Record<string, string> }>('GET', `/api/engine/batches/${encodeURIComponent(batch)}/thumbs?ids=${encodeURIComponent(ids.slice(i, i + THUMBS_PER_CALL).join(','))}`);
+        Object.assign(out, r.thumbs);
+      }
+      return out;
+    },
+    /** C5: hanya perubahan orang ini (aman bila dua orang menyunting bersamaan); mengembalikan daftar lengkap terbaru. */
+    engineUbahKecuali: (batch: string, ubah: { tambah?: string[]; hapus?: string[] }) => call<{ kecualikan: string[] }>('POST', `/api/engine/batches/${encodeURIComponent(batch)}/kecualikan`, { json: ubah }).then((r) => r.kecualikan),
     engineSetExcluded: (batch: string, shots: string[]) => call<{ kecualikan: string[] }>('POST', `/api/engine/batches/${encodeURIComponent(batch)}/kecualikan`, { json: { shots } }).then((r) => r.kecualikan),
     outputUrl: (id: string, name: string, download = false) =>
       call<{ url: string; expires_at: number }>('GET', `/api/projects/${encodeURIComponent(id)}/output-url?${new URLSearchParams({ name, ...(download ? { download: '1' } : {}) })}`),

@@ -121,7 +121,7 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
     return k === 'audio' && !inList.has(m.media_id) && !!versionOf(m)?.probe?.audio_codec && versionOf(m)?.lifecycle === 'active';
   });
   const running = job && current && job.job_id === current.job_id && (job.state === 'menunggu' || job.state === 'berjalan');
-  const engineMissing = job?.state === 'gagal' && /tidak dikenal|unknown|invalid choice|belum (ada|tersedia)|no such/i.test(job.alasan ?? '');
+  const engineMissing = job?.state === 'gagal' && (job.mesin_belum_mendukung === true || /tidak dikenal|invalid choice|belum (ada|tersedia)/i.test(job.alasan ?? '')); // cadangan untuk job lama tanpa penanda
 
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(what);

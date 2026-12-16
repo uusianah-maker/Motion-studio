@@ -73,8 +73,9 @@ try {
   // ---- U4 Generate Otomatis
   await nav.getByRole('button', { name: /Buat video/ }).click();
   await page.getByRole('button', { name: /^Buka Video iklan/ }).click();
-  await page.getByRole('heading', { name: 'Generate Otomatis' }).waitFor();
+  await page.getByRole('heading', { name: 'Video iklan', level: 1 }).waitFor();
   const form = page.getByRole('region', { name: 'Video dan brief' });
+  await form.locator('details.tambahan').evaluate((d) => { d.open = true; }); // Pengaturan tambahan terlipat
   await until(async () => (await form.getByLabel('Brand').inputValue()) !== '');
   await form.getByLabel('Video bicara').setInputFiles(talk);
   await form.getByLabel('Produk').selectOption('Loose Pants');
@@ -86,6 +87,9 @@ try {
   check('U4-02 Upload + brief → mesin jalan (progres) → kartu "Rencana edit siap, render ditahan"', shown);
   const status = page.getByRole('status', { name: 'Status mesin' });
   check('U4-03 Status job: Rencana siap (job id AYS-YYYYMMDD-001)', /AYS-\d{8}-001/.test(await status.innerText()) && (await status.getAttribute('data-state')) === 'siap');
+  const ringkas = await card.getByRole('list', { name: 'Yang dikerjakan mesin' }).innerText();
+  check('U4-04a Ringkasan bahasa biasa: panjang video, bagian dibuang, kalimat pembuka, subtitle, musik', ringkas.includes('Panjang video 3,0 dtk jadi 1,5 dtk') && ringkas.includes('Celana adem') && ringkas.includes('Subtitle otomatis') && /Musik: /.test(ringkas), ringkas.replace(/\n/g, ' | '));
+  await card.locator('details.rincian > summary').click();
   const cardText = await card.innerText();
   check('U4-04 Kartu rencana: hook, durasi mentah → akhir, kata yang perlu dicek', cardText.includes('tanpa batas durasi · saran 15–30 dtk') && cardText.includes('Celana adem') && /3,0 dtk → 1,5 dtk/.test(cardText) && cardText.includes('Periksa kata "adem"'), cardText.split('\n').slice(0, 6).join(' | '));
   const qcList = card.getByRole('list', { name: 'Cek rencana mesin' });
@@ -95,15 +99,13 @@ try {
   const before = await core.readProject(ws, pid);
   check('U4-05 Sebelum disetujui timeline tidak berubah (brand proyek = brand terpilih)', before.revision <= 1 && !before.timeline.tracks.some((t) => t.clips.length) && !!before.brand_id);
   await page.screenshot({ path: path.join(EVID, 'generate-plan.png') });
-  await card.getByRole('button', { name: /Terapkan ke timeline/ }).click();
-  await page.getByRole('region', { name: 'Draf diterapkan' }).waitFor();
+  check('U4-08 Riwayat job proyek tampil', await until(() => page.getByRole('region', { name: 'Riwayat job mesin' }).getByRole('cell', { name: /AYS-\d{8}-001/ }).isVisible()));
+  await card.getByRole('button', { name: /Setuju & buka di Edit/ }).click();
+  check('U4-09 "Setuju & buka di Edit" langsung membuka proyek draf untuk render & QC', await until(() => page.getByRole('heading', { name: before.name }).isVisible()));
   const after = await core.readProject(ws, pid);
   check('U4-06 Terapkan = diterapkan ke timeline sebagai satu langkah (video + subtitle kata + musik mesin)', after.revision === before.revision + 1 && after.timeline.tracks.map((t) => t.kind).join(',') === 'video,subtitle,music', after.timeline.tracks.map((t) => t.kind).join(','));
   const sub = after.timeline.tracks.find((t) => t.kind === 'subtitle').clips[0];
   check('U4-07 Caption per kata + sorot dari mesin terbawa (words + pop + highlight)', sub.words?.length === 2 && sub.style?.anim === 'pop' && sub.style?.highlight?.words?.[0] === 'adem');
-  check('U4-08 Riwayat job proyek tampil', await until(() => page.getByRole('region', { name: 'Riwayat job mesin' }).getByRole('cell', { name: /AYS-\d{8}-001/ }).isVisible()));
-  await page.getByRole('button', { name: /Buka di Edit/ }).click();
-  check('U4-09 "Buka di Editor" membuka proyek draf untuk render & QC', await until(() => page.getByRole('heading', { name: before.name }).isVisible()));
 
   // ---- U5 Batch Remix
   await nav.getByRole('button', { name: /Buat video/ }).click();

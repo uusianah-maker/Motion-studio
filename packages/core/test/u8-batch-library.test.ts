@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { loadLeases } from '../src/storage/deps.js';
-import { type EngineConfig, listEngineJobs, prepareEngineJob, readEngineBatchView, readPisahResult, runEngineJob, scrubPaths, settleOrphanJob, validateEngineJob } from '../src/storage/engine.js';
+import { type EngineConfig, listEngineJobs, prepareEngineJob, readEngineBatchView, readEngineLog, readPisahResult, runEngineJob, scrubPaths, settleOrphanJob, validateEngineJob } from '../src/storage/engine.js';
 import { listEngineBatches, parseBatchList, readShotExclusions, readShotLibrary, readShotThumbs, setShotExclusions } from '../src/storage/engineLibrary.js';
 import { isStorageError } from '../src/storage/errors.js';
 import { StorageService } from '../src/storage/service.js';
@@ -92,7 +92,7 @@ describe('U8 Batch Remix library', () => {
     expect(await fsp.stat(path.join(jdir, 'masuk')).catch(() => null)).toBeNull(); // the engine's copies, not kept twice
     expect((await loadLeases(ws)).leases.filter((l) => l.job === 'engine')).toHaveLength(0);
     const r = await readPisahResult(ws, 'f', s.job_id);
-    expect(r).toEqual({ batch: '2026-11-14_baru', alasan: null, ditolak: [], files: [{ file: 'IN1.mp4', video: true, vokal: true, musik: true }, { file: 'IN2.mp4', video: true, vokal: true, musik: true }] });
+    expect(r).toEqual({ batch: '2026-11-14_baru', alasan: null, ditolak: [], video_gagal: [], files: [{ file: 'IN1.mp4', video: true, vokal: true, musik: true }, { file: 'IN2.mp4', video: true, vokal: true, musik: true }] });
     expect(JSON.stringify(r)).not.toMatch(/[A-Za-z]:[\\/]/); // no local paths
 
     // Batch dropdown.
@@ -109,7 +109,7 @@ describe('U8 Batch Remix library', () => {
     const thumbs = await readShotThumbs(cfg, '2026-11-14_baru', ['IN1#00', 'IN2#01', 'X#99']);
     expect(Object.keys(thumbs).sort()).toEqual(['IN1#00', 'IN2#01']); // X#99 points at C:/Windows/win.ini: refused
     expect(thumbs['IN1#00']).toMatch(/^data:image\/jpeg;base64,/);
-    expect(await code(() => readShotThumbs(cfg, '2026-11-14_baru', Array.from({ length: 61 }, (_, i) => `IN1#${i}`)))).toBe('EDIT_INVALID');
+    expect(await code(() => readShotThumbs(cfg, '2026-11-14_baru', ['bukan id']))).toBe('EDIT_INVALID');
     expect(await code(() => readShotLibrary(cfg, '..'))).toBe('EDIT_INVALID');
     expect(await code(() => readShotLibrary(cfg, 'belum-ada'))).toBe('NOT_FOUND');
 
@@ -125,7 +125,8 @@ describe('U8 Batch Remix library', () => {
     const gp = await prepareEngineJob(ws, validateEngineJob({ project_id: 'f', mode: 'pisah', sources: [{ kunci: '$sumber:IN1', ref: a }], pisah: { batch: 'gagal-polos' } }));
     const gps = await runEngineJob(ws, cfg, 'f', gp.job_id);
     expect(gps.state).toBe('gagal');
-    expect(gps.alasan).toContain('Traceback');
+    expect(gps.alasan).toMatch(/^Mesin berhenti sebelum selesai/); // 16 Des: kalimat biasa; Traceback hanya di log job
+    expect(await readEngineLog(ws, 'f', gp.job_id)).toContain('Traceback');
     expect(gps.alasan).not.toMatch(/[A-Za-z]:[\\/]/);
     // A refused split (exit 2) keeps the engine's reason.
     const t = await prepareEngineJob(ws, validateEngineJob({ project_id: 'f', mode: 'pisah', sources: [{ kunci: '$sumber:IN1', ref: a }], pisah: { batch: 'tolak' } }));
@@ -162,7 +163,7 @@ describe('U8 Batch Remix library', () => {
   });
 
   it('batch list parsing tolerates the engine shapes and drops bad names', () => {
-    expect(parseBatchList('{"schema":"daftar-batch/1","batch":[{"batch":"a","footage":3,"vo":2,"musik":1,"shot_library":true,"jumlah_shot":9}]}')[0]).toEqual({ batch: 'a', upload: 0, footage: 3, vo: 2, musik: 1, dipisah: true, dipisah_pada: null, shot_library: true, jumlah_shot: 9, siap_batch: true });
+    expect(parseBatchList('{"schema":"daftar-batch/1","batch":[{"batch":"a","footage":3,"vo":2,"musik":1,"shot_library":true,"jumlah_shot":9}]}')[0]).toEqual({ batch: 'a', upload: 0, footage: 3, vo: 2, musik: 1, dipisah: true, dipisah_pada: null, shot_library: true, jumlah_shot: 9, siap_batch: true, diubah_pada: null, pustaka_rusak: false, beku_dicek: null, peringatan: [] });
     expect(parseBatchList('log\n[{"batch":"../x"},{"batch":"b","footage":-1}]').map((b) => [b.batch, b.footage, b.siap_batch])).toEqual([['b', 0, false]]);
     expect(() => parseBatchList('bukan json')).toThrow();
   });

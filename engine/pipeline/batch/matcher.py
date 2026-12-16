@@ -48,24 +48,25 @@ def _blur_watermark(meta: dict, dari: float, sampai: float) -> list[dict]:
     wm = meta["watermark"]
     out = []
 
-    def kotak(box, a, b):
+    def kotak(box, a, b, jenis):
+        # `jenis` (logo|footer|teks) dipakai perencana.blur_valid: kotak logo/akun diutamakan kalau area melebihi batas.
         if b - a > 0.01:
             x0, y0, x1, y1 = box
             out.append({"x": x0, "y": y0, "w": round(x1 - x0, 3), "h": round(y1 - y0, 3),
-                        "dari_ms": round(a * 1000), "sampai_ms": round(b * 1000), "radius": 12})
+                        "dari_ms": round(a * 1000), "sampai_ms": round(b * 1000), "radius": 12, "jenis": jenis})
 
     if wm["tiktok"]:
         p = wm["pindah_detik"]
-        kotak(wm["kotak_awal"], dari, min(sampai, p + 0.05))
-        kotak(wm["kotak_akhir"], max(dari, p - 0.05), sampai)
+        kotak(wm["kotak_awal"], dari, min(sampai, p + 0.05), "logo")
+        kotak(wm["kotak_akhir"], max(dari, p - 0.05), sampai, "logo")
     if wm["footer"]:
-        kotak(wm["kotak_footer"], dari, sampai)
+        kotak(wm["kotak_footer"], dari, sampai, "footer")
     # Teks bawaan hasil OCR Shot Library (kotak presisi, sedikit diperlebar).
     for a, b, k in meta.get("_teks", []):
         lo, hi = max(dari, a), min(sampai, b)
         if hi - lo > 0.01:
             x, y, w, h = k
-            kotak((max(0, x - 0.02), max(0, y - 0.01), min(1, x + w + 0.02), min(1, y + h + 0.01)), lo, hi)
+            kotak((max(0, x - 0.02), max(0, y - 0.01), min(1, x + w + 0.02), min(1, y + h + 0.01)), lo, hi, "teks")
     return out
 
 
@@ -368,15 +369,73 @@ def susun_shot(rencana_vo: dict, lib: dict, footage_boleh: set[str], rng: random
         else:
             gabung.append(p)
     potongan = gabung
+    catatan_bibir = _jaga_ujung_sinkron(potongan, lib, broll_pool, dipakai, rng, aman, pakai_aman, adegan)
     for p in potongan:
         if p["jenis"] == "broll":
             global_pakai[p["shot"]] += 1
     n_sync = sum(p["dur"] for p in potongan if p["jenis"] == "sinkron")
     hasil = {"potongan": potongan, "vo_klip": vo_klip, "durasi": total,
              "rasio_sinkron": round(n_sync / max(total, 1e-6), 2)}
+    hasil["peringatan"] = list(catatan_bibir)
     if mode_klaim:
-        hasil["kalimat_klaim"], hasil["peringatan"] = _laporan_klaim(ks, vo_klip, klaim_k, potongan, by_id)
+        hasil["kalimat_klaim"], warn = _laporan_klaim(ks, vo_klip, klaim_k, potongan, by_id)
+        hasil["peringatan"] += warn
     return hasil
+
+
+MIN_KLIP = 0.1  # Motion Studio menolak klip < 100 ms
+
+
+def _jaga_ujung_sinkron(potongan, lib, broll_pool, dipakai, rng, aman, pakai_aman, adegan) -> list[dict]:
+    """Potongan sinkron (bibir kreator) yang melewati ujung file sumber, biasanya ajakan beli + tahan 1,5 dtk di
+    rekaman yang berhenti kurang dari 1,5 dtk sesudah kata terakhir. Dulu perencana menggeser `in` MUNDUR sehingga bibir
+    ketinggalan sampai 1,5 dtk dari suara (audit 15 Des A7). Sekarang: klip sinkron DIPENDEKKAN sampai ujung file dan
+    sisa waktunya disambung gambar lain (b-roll); `in` sinkron tidak pernah digeser. Return catatan (peringatan info)."""
+    catatan = []
+    i = 0
+    while i < len(potongan):
+        p = potongan[i]
+        dmax = lib["footage"][p["footage"]]["durasi"]
+        if p["jenis"] != "sinkron" or p["in"] + p["dur"] <= dmax + 1e-6:
+            i += 1
+            continue
+        tersisa = round(dmax - 0.03 - p["in"], 3)  # sisakan satu frame supaya tidak melewati file
+        sisa = round(p["dur"] - max(tersisa, 0.0), 3)
+        terakhir = i == len(potongan) - 1
+        if tersisa < MIN_KLIP:
+            tersisa, sisa = 0.0, p["dur"]  # hampir seluruh klip sudah di luar file: ganti seluruhnya
+        if sisa < MIN_KLIP:
+            if terakhir:  # sisa ekor < 100 ms di ujung video: cukup dipendekkan
+                p["dur"] = round(p["dur"] - sisa, 3)
+                p["blur"] = _blur_watermark(lib["footage"][p["footage"]], p["in"], p["in"] + p["dur"])
+            i += 1  # bukan di ujung dan terlalu pendek untuk klip sendiri: biarkan (perencana menggeser + peringatan)
+            continue
+        ada = [x for x in broll_pool if pakai_aman(x) >= sisa and x["footage"] != p["footage"]]
+        if not ada:
+            i += 1  # tidak ada gambar lain yang cukup panjang: perilaku lama + peringatan dari perencana
+            continue
+        baru = [x for x in ada if not dipakai[x["id"]]] or ada
+        sh = max(baru, key=lambda x: FRAMING_BONUS.get(x["framing"], 0) + rng.random())
+        lo, hi = aman(sh)
+        in_f = round(lo + (rng.uniform(0, hi - lo - sisa) if hi - lo > sisa else 0.0), 3)
+        mulai_f = round(p["start"] + (p["dur"] - sisa), 3)
+        f = {"jenis": "broll", "footage": sh["footage"], "shot": sh["id"],
+             "alasan": "menyambung ujung rekaman kreator", "start": mulai_f, "dur": sisa, "in": in_f}
+        f["blur"] = _blur_watermark(lib["footage"][sh["footage"]], in_f, in_f + sisa)
+        dipakai[sh["id"]] += 1
+        if tersisa == 0.0:
+            potongan[i] = f
+            langkah = 1
+        else:
+            langkah = 2
+            p["dur"] = tersisa
+            p["blur"] = _blur_watermark(lib["footage"][p["footage"]], p["in"], p["in"] + p["dur"])
+            potongan.insert(i + 1, f)
+        _t = (f"Rekaman kreator habis {sisa:.1f}".replace(".", ",") + " detik lebih cepat dari video; sisanya disambung "
+              "gambar lain supaya bibir tetap pas dengan suara.")
+        catatan.append({"level": "info", "jenis": "bibir_dipendekkan", "detik": round(mulai_f, 2), "teks": _t, "pesan": _t})
+        i += langkah
+    return catatan
 
 
 def _laporan_klaim(ks, vo_klip, klaim_k, potongan, by_id):
@@ -400,8 +459,8 @@ def _laporan_klaim(ks, vo_klip, klaim_k, potongan, by_id):
         if demo and cocok_p is None:
             teks = (k.get("teks") or "").strip()
             teks = teks if len(teks) <= 60 else teks[:57] + "..."
+            pesan = (f"Kalimat \"{teks}\" belum punya potongan gambar yang memperagakannya ({', '.join(demo)}). "
+                     "Tandai potongan yang cocok di menu Potongan, atau ganti gambarnya di Edit.")
             warn.append({"level": "info", "jenis": "klaim_tanpa_shot", "detik": round(a, 2), "kalimat": k["id"],
-                         "klaim": demo,
-                         "teks": f"Kalimat '{teks}' belum punya shot demo ({', '.join(demo)}). "
-                                 "Tandai shot di Shot Library atau ganti di editor."})
+                         "klaim": demo, "teks": pesan, "pesan": pesan})
     return lap, warn

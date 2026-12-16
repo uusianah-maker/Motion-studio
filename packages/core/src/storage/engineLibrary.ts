@@ -13,7 +13,7 @@ import fsp from 'node:fs/promises';
 import { lowerPriority } from './priority.js';
 import path from 'node:path';
 import { audit } from './audit.js';
-import { type EngineConfig, type Spawner, engineEnv, isBatchName, killTree, scrubPaths } from './engine.js';
+import { type EngineConfig, type Spawner, engineCode, engineEnv, isBatchName, killTree, scrubPaths } from './engine.js';
 import { StorageError } from './errors.js';
 import { writeJsonAtomic } from './jsonStore.js';
 import { isInside } from './paths.js';
@@ -47,6 +47,14 @@ export interface EngineBatchInfo {
   jumlah_shot: number;
   /** Usable as the picture batch (footage + Shot Library). */
   siap_batch: boolean;
+  /** Waktu terakhir folder batch berubah (epoch ms); daftar dari engine sudah terurut dengannya, terbaru di atas. */
+  diubah_pada: number | null;
+  /** shots.json ada tetapi tidak terbaca (proses terputus): tidak siap dipakai, unggah ulang videonya. */
+  pustaka_rusak: boolean;
+  /** Jumlah potongan yang sudah dicek gambar diam; null = belum ada Shot Library. */
+  beku_dicek: number | null;
+  /** Kalimat biasa untuk pemakai (pustaka rusak / lama / belum dicek / video belum dianalisa); tampilkan apa adanya. */
+  peringatan: string[];
 }
 
 const int = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
@@ -82,7 +90,11 @@ export function parseBatchList(stdout: string): EngineBatchInfo[] {
       dipisah_pada: typeof r.dipisah_pada === 'number' && Number.isFinite(r.dipisah_pada) ? r.dipisah_pada : null,
       shot_library: lib,
       jumlah_shot: int(r.jumlah_shot),
-      siap_batch: typeof r.siap_batch === 'boolean' ? r.siap_batch : footage > 0 && lib,
+      siap_batch: (typeof r.siap_batch === 'boolean' ? r.siap_batch : footage > 0 && lib) && r.pustaka_rusak !== true,
+      diubah_pada: typeof r.diubah_pada === 'number' && Number.isFinite(r.diubah_pada) ? r.diubah_pada : null,
+      pustaka_rusak: r.pustaka_rusak === true,
+      beku_dicek: typeof r.beku_dicek === 'number' && Number.isFinite(r.beku_dicek) && r.beku_dicek >= 0 ? Math.floor(r.beku_dicek) : null,
+      peringatan: (Array.isArray(r.peringatan) ? r.peringatan : []).filter((t): t is string => typeof t === 'string' && t.trim().length > 0).map((t) => scrubPaths(t).slice(0, 300)).slice(0, 10),
     });
   }
   return out;
@@ -179,13 +191,59 @@ async function readShotsFile(cfg: EngineConfig, batch: string): Promise<{ dir: s
   try {
     text = await fsp.readFile(path.join(dir, 'shots.json'), 'utf8');
   } catch {
-    throw new StorageError('NOT_FOUND', `Shot Library batch ${batch} belum dibuat (jalankan Pisah Audio dulu)`);
+    throw new StorageError('NOT_FOUND', 'Bahan ini belum dianalisa. Unggah videonya dulu.');
   }
   try {
     return { dir, data: JSON.parse(text) as Record<string, unknown> };
   } catch {
-    throw new StorageError('PRECONDITION', 'shots.json dari mesin rusak');
+    throw new StorageError('PRECONDITION', 'Daftar potongan bahan ini rusak. Unggah ulang videonya.');
   }
+}
+
+/**
+ * Batch lama tanpa tanda "gambar diam" (beku): sebelum Susun memakainya, jalankan `beku.py <batch>`
+ * sekali (prioritas Idle, maks 2 thread di sisi mesin), hanya untuk video yang belum punya tanda.
+ * Tanpa tombol baru. Video yang pemutarnya pernah gagal (`beku_gagal`) tidak diulang tiap Susun.
+ * Mengembalikan 'dicek' | 'dilewati' | 'gagal'; tidak pernah melempar (Susun jalan terus dengan peringatan mesin).
+ */
+export async function cekBekuBatchLama(cfg: EngineConfig, batch: string, opts: { spawnImpl?: Spawner; signal?: AbortSignal; timeout_ms?: number } = {}): Promise<'dicek' | 'dilewati' | 'gagal'> {
+  let jumlahPerlu = 0;
+  try {
+    const { data } = await readShotsFile(cfg, batch);
+    const shots = (Array.isArray(data.shots) ? data.shots : []) as Record<string, unknown>[];
+    const gagal = new Set((Array.isArray(data.beku_gagal) ? (data.beku_gagal as unknown[]) : []).map(String));
+    const perlu = new Set(shots.filter((s) => s && typeof s === 'object' && !('beku' in s) && typeof s.footage === 'string').map((s) => s.footage as string));
+    for (const f of gagal) perlu.delete(f);
+    if (!perlu.size) return 'dilewati';
+    jumlahPerlu = perlu.size;
+  } catch {
+    return 'dilewati'; // belum ada / rusak: bukan urusan cek ini
+  }
+  return new Promise<'dicek' | 'gagal'>((resolve) => {
+    let child: ReturnType<Spawner>;
+    try {
+      child = (opts.spawnImpl ?? spawn)(cfg.command, [path.join(engineCode(cfg), 'pipeline', 'batch', 'beku.py'), batch], { cwd: cfg.root, windowsHide: true, env: engineEnv(process.env, cfg) });
+      lowerPriority(child, undefined, 'idle');
+    } catch {
+      resolve('gagal');
+      return;
+    }
+    const timer = setTimeout(() => killTree(child), opts.timeout_ms ?? Math.max(30 * 60_000, jumlahPerlu * 30_000));
+    const onAbort = () => killTree(child);
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+    if (opts.signal?.aborted) onAbort();
+    child.stdout?.resume();
+    child.stderr?.resume();
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve('gagal');
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onAbort);
+      resolve(code === 0 ? 'dicek' : 'gagal');
+    });
+  });
 }
 
 export async function readShotLibrary(cfg: EngineConfig, batch: string): Promise<ShotLibrary> {
@@ -230,11 +288,14 @@ export async function readShotLibrary(cfg: EngineConfig, batch: string): Promise
 
 const THUMB_EXT: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
-/** Engine-made thumbnails of some shots, as data URLs (≤ 60 per call; each file ≤ 1 MB). */
+/** C8: gambar kecil per panggilan (dulu 60, ±2-3 MB sekali kirim). */
+export const THUMBS_PER_CALL = 20;
+/** Engine-made thumbnails of some shots, as data URLs (≤ 20 per call; each file ≤ 1 MB). */
 export async function readShotThumbs(cfg: EngineConfig, batch: string, ids: unknown): Promise<Record<string, string>> {
-  if (!Array.isArray(ids) || ids.length > 60 || !ids.every(isShotId)) bad('ids harus daftar 1–60 id shot');
+  if (!Array.isArray(ids) || !ids.every(isShotId)) bad(`Daftar potongan yang diminta tidak sah (1 sampai ${THUMBS_PER_CALL} potongan).`);
+  // Halaman lama yang masih terbuka meminta 60: dipotong ke yang pertama, bukan ditolak.
   const { dir, data } = await readShotsFile(cfg, batch);
-  const want = new Set(ids as string[]);
+  const want = new Set((ids as string[]).slice(0, THUMBS_PER_CALL));
   const out: Record<string, string> = {};
   for (const s of (Array.isArray(data.shots) ? data.shots : []) as Record<string, unknown>[]) {
     if (!s || !want.has(s.id as string) || typeof s.thumb !== 'string') continue;
@@ -294,12 +355,21 @@ const exclFile = (ws: Workspace, batch: string) => {
 
 const cleanKlaim = (v: unknown): KlaimId[] | null => (Array.isArray(v) ? [...new Set(v.filter(isKlaimId))].sort() : null);
 
-async function readStore(ws: Workspace, batch: string): Promise<ShotStore> {
+async function readStore(ws: Workspace, batch: string, salinBilaRusak = false): Promise<ShotStore> {
   const file = exclFile(ws, batch);
   let d: { shots?: unknown; tag?: unknown };
+  let teks: string;
   try {
-    d = JSON.parse(await fsp.readFile(file, 'utf8')) as typeof d;
+    teks = await fsp.readFile(file, 'utf8');
   } catch {
+    return { shots: [], tag: {} }; // belum ada
+  }
+  try {
+    d = JSON.parse(teks) as typeof d;
+  } catch {
+    // C5: file rusak jangan hilang diam-diam saat tulisan berikutnya menimpanya: simpan salinannya dulu.
+    // Hanya di jalur tulis (satu kali sebelum ditimpa), bukan tiap baca, supaya salinan tidak menumpuk.
+    if (salinBilaRusak) await fsp.copyFile(file, `${file}.rusak-${Date.now()}`).catch(() => undefined);
     return { shots: [], tag: {} };
   }
   const shots = Array.isArray(d?.shots) ? d.shots.filter(isShotId).slice(0, MAX_EXCLUDED) : [];
@@ -324,7 +394,7 @@ async function updateStore<T>(ws: Workspace, batch: string, fn: (s: ShotStore) =
   const file = exclFile(ws, batch);
   const prev = writing.get(file) ?? Promise.resolve();
   const run = prev.catch(() => undefined).then(async () => {
-    const s = await readStore(ws, batch);
+    const s = await readStore(ws, batch, true);
     const out = await fn(s);
     await fsp.mkdir(path.dirname(file), { recursive: true });
     await writeJsonAtomic(file, { schema: 'shot-kecuali/2', batch, shots: s.shots, tag: s.tag, updated_at: ws.clock.now() });
@@ -342,17 +412,42 @@ export async function readShotExclusions(ws: Workspace, batch: string): Promise<
   return (await readStore(ws, batch)).shots;
 }
 
-/** Replace the batch's excluded shots (ids are not checked against shots.json: a re-run may renumber). */
-export async function setShotExclusions(ws: Workspace, input: { batch: string; shots: unknown; actor: 'user' }): Promise<string[]> {
+/**
+ * Change the batch's excluded shots (ids are not checked against shots.json: a re-run may renumber).
+ *  - `shots`: the whole list (replaces; as before);
+ *  - `tambah` / `hapus` (C5): only what this person changed, applied to the CURRENT list inside the
+ *    file lock, so two people editing at once never wipe each other's choices. Not together with `shots`.
+ */
+export async function setShotExclusions(ws: Workspace, input: { batch: string; shots?: unknown; tambah?: unknown; hapus?: unknown; actor: 'user' }): Promise<string[]> {
   exclFile(ws, input.batch);
-  if (!Array.isArray(input.shots) || !input.shots.every(isShotId)) bad('shots harus daftar id shot');
-  const shots = [...new Set(input.shots as string[])].sort();
-  if (shots.length > MAX_EXCLUDED) bad(`Maksimal ${MAX_EXCLUDED} shot dikecualikan per batch`);
-  await updateStore(ws, input.batch, (s) => {
-    s.shots = shots;
+  const ids = (v: unknown): string[] => {
+    if (!Array.isArray(v) || !v.every(isShotId)) bad('Daftar potongan tidak sah.');
+    return [...new Set(v as string[])];
+  };
+  const delta = input.tambah !== undefined || input.hapus !== undefined;
+  if (delta && input.shots !== undefined) bad('Kirim seluruh daftar, atau hanya perubahannya, jangan keduanya.');
+  if (!delta) {
+    const shots = ids(input.shots).sort();
+    if (shots.length > MAX_EXCLUDED) bad(`Maksimal ${MAX_EXCLUDED} potongan yang boleh dikecualikan per batch`);
+    await updateStore(ws, input.batch, (s) => {
+      s.shots = shots;
+    });
+    await audit(ws, { op: 'engine.shot_exclude', actor: input.actor, outcome: 'ok', batch: input.batch, shots: shots.length });
+    return shots;
+  }
+  const tambah = input.tambah === undefined ? [] : ids(input.tambah);
+  const hapus = input.hapus === undefined ? [] : ids(input.hapus);
+  const now = await updateStore(ws, input.batch, (s) => {
+    const set = new Set(s.shots);
+    for (const id of tambah) set.add(id);
+    for (const id of hapus) set.delete(id);
+    const next = [...set].sort();
+    if (next.length > MAX_EXCLUDED) bad(`Maksimal ${MAX_EXCLUDED} potongan yang boleh dikecualikan per batch`);
+    s.shots = next;
+    return next;
   });
-  await audit(ws, { op: 'engine.shot_exclude', actor: input.actor, outcome: 'ok', batch: input.batch, shots: shots.length });
-  return shots;
+  await audit(ws, { op: 'engine.shot_exclude', actor: input.actor, outcome: 'ok', batch: input.batch, shots: now.length, tambah: tambah.length, hapus: hapus.length });
+  return now;
 }
 
 /** The owner's claim tags of a batch (`{}` when none). */
@@ -392,7 +487,7 @@ export async function setShotTags(
   if (input.set !== undefined) {
     if (!input.set || typeof input.set !== 'object' || Array.isArray(input.set)) bad('set harus objek {id shot: [klaim] | null}');
     const entries = Object.entries(input.set as Record<string, unknown>);
-    if (entries.length > MAX_TAGGED) bad(`Maksimal ${MAX_TAGGED} shot sekali ubah`);
+    if (entries.length > MAX_TAGGED) bad(`Maksimal ${MAX_TAGGED} potongan sekali ubah`);
     for (const [id, v] of entries) {
       if (!isShotId(id)) bad('set: id shot tidak valid');
       set.push([id, v === null ? null : klaimList(v, `set.${id}`)]);
@@ -424,7 +519,7 @@ export async function setShotTags(
         next[id] = { klaim: [...cur].sort(), sumber: 'owner', updated_at: now };
         changed++;
       }
-    if (Object.keys(next).length > MAX_TAGGED) bad(`Maksimal ${MAX_TAGGED} shot bertag per batch`);
+    if (Object.keys(next).length > MAX_TAGGED) bad(`Maksimal ${MAX_TAGGED} potongan bertanda per batch`);
     s.tag = next;
     return next;
   });

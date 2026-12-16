@@ -39,7 +39,7 @@ const NAV: { group: string; items: { id: View; sym: string; label: string }[] }[
     group: 'Bahan',
     items: [
       { id: 'media', sym: '◇', label: 'Media' },
-      { id: 'shots', sym: '▣', label: 'Shot' },
+      { id: 'shots', sym: '▣', label: 'Potongan' },
       { id: 'brand', sym: '◆', label: 'Brand' },
     ],
   },
@@ -275,7 +275,7 @@ export function App({ api, workspaceId, account = null, role = 'owner' }: { api:
         {keep('beatspot', <BeatSpotView api={api} role={role} projects={projects ?? []} active={view === 'beatspot'} onOpenProject={(id) => void openNew(id)} onProjectsChanged={() => void loadProjects()} onBukaKatalog={() => setView('katalog')} onBukaBrand={() => setView('brand')} />)}
         {keep('suara', <SuaraView api={api} role={role} projects={projects ?? []} onOpenProject={(id) => void openNew(id)} onProjectsChanged={() => void loadProjects()} />)}
         {keep('transfer', <MotionTransferView api={api} role={role} projects={projects ?? []} active={view === 'transfer'} onProjectsChanged={() => void loadProjects()} onOpenProject={(id) => void openNew(id)} />)}
-        {keep('shots', <ShotLibraryView api={api} role={role} active={view === 'shots'} />)}
+        {keep('shots', <ShotLibraryView api={api} active={view === 'shots'} />)}
         {keep('hasil', <HasilView api={api} active={view === 'hasil'} onOpenProject={(id) => void openNew(id)} />)}
         {keep('media', <MediaView api={api} role={role} projects={projects ?? []} selectedProject={selected} />)}
         {(view === 'brand' || view === 'katalog') && (

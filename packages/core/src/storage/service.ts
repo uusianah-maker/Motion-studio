@@ -144,7 +144,7 @@ export class StorageService {
     return engine
       .readEngineStatus(this.ws, input.project_id, input.job_id)
       .then((s) => {
-        if (s.mode !== 'batch') throw new StorageError('EDIT_INVALID', 'Job ini bukan Batch Remix');
+        if (s.mode !== 'batch') throw new StorageError('EDIT_INVALID', 'Pekerjaan ini bukan Batch Remix.');
         if (s.state !== 'siap') throw new StorageError('EDIT_INVALID', 'Batch belum siap');
       })
       .then(() => engine.loadBatchPlans(this.ws, input.config, input.project_id, input.job_id, input.rows).then((plans) =>

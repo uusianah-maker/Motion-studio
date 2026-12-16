@@ -22,6 +22,7 @@ beban.siapkan_env()  # sebelum import cv2/mediapipe (thread + prioritas + cache)
 
 import json  # noqa: E402
 
+from jalur import buka_video  # noqa: E402  (beban sudah menambah pipeline/batch ke sys.path)
 from jalur_posisi import SCHEMA, gabung_deteksi, validasi  # noqa: E402
 
 MODEL_WAJAH = "blaze_face_short_range.tflite"
@@ -66,7 +67,7 @@ def deteksi(video: Path, jenis: tuple[str, ...] = ("wajah", "objek"), hz: float 
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
-    cap = cv2.VideoCapture(str(video))
+    cap = buka_video(cv2, video)  # pembaca video dibatasi 2 thread (cv2.setNumThreads tidak membatasinya)
     if not cap.isOpened():
         raise beban.Ditolak(f"video tidak bisa dibuka: {video.name}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0

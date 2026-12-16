@@ -89,7 +89,8 @@ describe('U6 engine runner', () => {
     expect(validateEngineJob({ project_id: 'g', mode: 'batch', sources: [], preset: 'p', brief: {}, batch: { batch: '2026-11-13_winning', jumlah: 20, tujuan: 'konversi', hak_pakai_jelas: true } }).batch).toMatchObject({ jumlah: 20, hak_pakai_jelas: true });
     // Contract §8 (v0.3.x): VO from another batch, auto-drop reasons, optional duration limit (default none).
     const full = validateEngineJob({ project_id: 'g', mode: 'batch', sources: [], preset: 'p', brief: {}, batch: { batch: 'gambar', jumlah: 2, vo_batch: 'vo-lain', buang_otomatis: ['urgensi', ' urgensi', 'superlatif'], batas_durasi: [15, 30], izinkan_musik_tanpa_lisensi: true } }).batch;
-    expect(full).toMatchObject({ vo_batch: 'vo-lain', buang_otomatis: ['urgensi', 'superlatif'], batas_durasi: [15, 30], izinkan_musik_tanpa_lisensi: true });
+    expect(full).toMatchObject({ vo_batch: 'vo-lain', buang_otomatis: ['urgensi', 'superlatif'], batas_durasi: [15, 30] });
+    expect(full).not.toHaveProperty('izinkan_musik_tanpa_lisensi'); // 16 Des: Batch dikunci narasi saja, "musik tanpa lisensi" diabaikan
     const plain = validateEngineJob({ project_id: 'g', mode: 'batch', sources: [], preset: 'p', brief: {}, batch: { batch: 'gambar', jumlah: 2, vo_batch: 'gambar', buang_otomatis: [], batas_durasi: null } }).batch!;
     expect(plain.vo_batch).toBeUndefined(); // same batch = default, not written
     expect(plain).toMatchObject({ buang_otomatis: [], batas_durasi: null });
@@ -162,6 +163,7 @@ describe('U6 engine runner', () => {
     expect(await run('tolak0')).toMatchObject({ state: 'ditolak', alasan: 'durasi di luar target' }); // L3: rencana.status wins over exit 0
     const failed = await run('gagal');
     expect(failed).toMatchObject({ state: 'gagal', exit_code: 1 });
+    // Fitur selain Batch/Pisah (di sini Generate): alasan tetap ekor log yang sudah dibersihkan, seperti dulu.
     expect(failed.alasan).toContain('whisper model tidak ada');
     expect(await run('lambat', { ...cfg, timeout_ms: 1500 })).toMatchObject({ state: 'gagal' });
     expect((await run('', { ...cfg, command: path.join(cfg.root, 'tidak-ada.exe') })).state).toBe('gagal'); // engine not installed

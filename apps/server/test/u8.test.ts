@@ -123,7 +123,8 @@ describe('U8 Batch Remix library API', () => {
     expect(b.status).toBe(200);
     const bid = b.json.job.job_id as string;
     const job = JSON.parse(await fsp.readFile(path.join(s.ws.root, 'PROJECTS', 'b', '06_ENGINE', bid, 'job.json'), 'utf8'));
-    expect(job).toMatchObject({ batch: '2026-11-14_baru', vo_batch: 'vo-lain', izinkan_musik_tanpa_lisensi: true, buang_otomatis: ['urgensi'], kecualikan_shot: ['IN1#00', 'IN2#01'] });
+    expect(job).toMatchObject({ batch: '2026-11-14_baru', vo_batch: 'vo-lain', audio_pilihan: 'vo', buang_otomatis: ['urgensi'], kecualikan_shot: ['IN1#00', 'IN2#01'] });
+    expect(job).not.toHaveProperty('izinkan_musik_tanpa_lisensi');
     expect((await s.until(`/api/projects/b/engine/jobs/${bid}`)).job.state).toBe('siap');
     const table = await s.call(`/api/projects/b/engine/jobs/${bid}/batch`);
     expect(table.json.batch.media).toBeUndefined();
@@ -155,11 +156,11 @@ describe('U8 Batch Remix library API', () => {
     expect(r.json.alasan).not.toMatch(/[A-Za-z]:[\\/]/);
   }, 60_000);
 
-  it('roles: everyone reads the library; only owner / editor change exclusions or run Pisah Audio', () => {
+  it('roles: everyone reads the library; exclusions are open to all roles (Batch Remix, no tiers)', () => {
     expect(allowedRoles('GET', '/api/engine/batches').join(',')).toBe('owner,editor,reviewer');
     expect(allowedRoles('GET', '/api/engine/batches/:batch/shots').join(',')).toBe('owner,editor,reviewer');
     expect(allowedRoles('GET', '/api/engine/batches/:batch/thumbs').join(',')).toBe('owner,editor,reviewer');
-    expect(allowedRoles('POST', '/api/engine/batches/:batch/kecualikan').join(',')).toBe('owner,editor');
-    expect(allowedRoles('POST', '/api/projects/:project_id/engine/jobs').join(',')).toBe('owner,editor');
+    expect(allowedRoles('POST', '/api/engine/batches/:batch/kecualikan').join(',')).toBe('owner,editor,reviewer');
+    expect(allowedRoles('POST', '/api/projects/:project_id/engine/jobs').join(',')).toBe('owner,editor,reviewer'); // Reviewer hanya mode batch (dicek di handler)
   });
 });

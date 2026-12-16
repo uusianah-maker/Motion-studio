@@ -16,13 +16,23 @@ Label per shot:
   wajah_tengah [cx, cy] pusat wajah (median, pecahan frame); tidak ada bila tanpa wajah / library lama
   potong_awal, potong_akhir  "adegan" | "pecah" | "tepi": jenis batas shot (margin aman b-roll di matcher)
 Per footage: watermark TikTok (kiri sebelum detik pindah, kanan bawah sesudahnya) + footer.
+  watermark.akun            @akun yang terbaca OCR (petunjuk pemilik footage)
+  watermark.logo_tanpa_akun logo TikTok terdeteksi tapi nama akun TIDAK terbaca: pemilik tidak bisa dipastikan (audit A5),
+                            perencana/app menampilkannya sebagai peringatan "logo akun tidak terbaca"
+
+Tahan terputus + hemat beban (audit A10/A11): shots.json disimpan SEGERA setelah tiap video selesai (lewat nama sementara
+lalu ganti nama); `--lanjut` hanya menganalisa video yang belum ada di shots.json; cek beku hanya untuk video yang baru
+dianalisa; video rusak dilewati dan dilaporkan; `--jsonl` menulis kemajuan per video (JSON per baris) di stdout.
+Semua kerja berat maks 2 thread + prioritas Idle (jalur.batasi_beban): OpenCV, OCR, Whisper, ffmpeg.
 """
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -30,7 +40,8 @@ import cv2
 import numpy as np
 
 from common import topik_dari  # noqa: E402
-from jalur import DATA, KONTEN, MAIN_PY, ROOT, relatif  # noqa: E402  (R20: ROOT = kode, DATA = data)
+from jalur import (DATA, KONTEN, MAIN_PY, PEKERJA_MAKS, ROOT, batasi_beban, buka_video, kw_proses_ringan,  # noqa: E402
+                   relatif, tulis_atomik)  # (R20: ROOT = kode, DATA = data)
 SAMPLE_FPS = 5
 MAX_SHOT = 3.0  # detik; shot panjang dipecah supaya label tetap lokal
 MIN_SHOT = 0.6
@@ -61,7 +72,10 @@ def bright_frac(gray, box):
 
 
 def analyse_video(path: Path):
-    cap = cv2.VideoCapture(str(path))
+    cv2.setNumThreads(PEKERJA_MAKS)  # deteksi wajah/orang (Haar, HOG) memakai semua inti kalau tidak dibatasi
+    cap = buka_video(cv2, path)
+    if not cap.isOpened():
+        raise ValueError("video tidak bisa dibuka")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     step = max(1, round(fps / SAMPLE_FPS))
@@ -189,6 +203,14 @@ def cut_shots(rows, dur, pakai_orang=False):
 _OCR = None
 
 
+def _buat_ocr(RapidOCR):
+    """RapidOCR dengan sesi ONNX dibatasi PEKERJA_MAKS thread (bawaannya semua inti)."""
+    try:
+        return RapidOCR(det_limit_side_len=1600, intra_op_num_threads=PEKERJA_MAKS, inter_op_num_threads=1)
+    except Exception:  # noqa: BLE001 - versi RapidOCR lain tanpa opsi thread
+        return RapidOCR(det_limit_side_len=1600)
+
+
 def ocr_frame(frame) -> list[dict]:
     """Teks di frame (RapidOCR, model ONNX bawaan paket). Kotak dalam pecahan frame."""
     global _OCR
@@ -196,7 +218,7 @@ def ocr_frame(frame) -> list[dict]:
         from rapidocr_onnxruntime import RapidOCR
         # Batas sisi deteksi dinaikkan: footage 4K (mis. DJI 1728x3072) diperkecil ke 736 px secara default,
         # tulisan kecil di latar (VOGUE di rak) jadi terlewat.
-        _OCR = RapidOCR(det_limit_side_len=1600)
+        _OCR = _buat_ocr(RapidOCR)
     h, w = frame.shape[:2]
     res, _ = _OCR(frame, use_det=True, use_cls=False, use_rec=True)
     out = []
@@ -360,23 +382,57 @@ def thumb_id(sid: str) -> str:
     return sid.replace("#", "__")
 
 
-def tulis_thumbs(video: Path, shots: list, thumb_dir: Path) -> dict:
-    """Satu JPG per shot dari frame tengahnya. File yang sudah ada tidak dibuat ulang."""
+def tulis_thumbs(video: Path, shots: list, thumb_dir: Path, timpa: bool = False) -> dict:
+    """Satu JPG per shot dari frame tengahnya. File yang sudah ada tidak dibuat ulang, KECUALI timpa=True (analisa ulang:
+    potongan bisa bergeser, jadi gambar kecil lama bukan lagi milik shot dengan nomor itu). Ditulis lewat nama sementara."""
     thumb_dir.mkdir(exist_ok=True)
-    cap = cv2.VideoCapture(str(video))
+    cap = buka_video(cv2, video)
     hasil = {}
     for sid, a, b in shots:
         out = thumb_dir / f"{thumb_id(sid)}.jpg"
-        if not out.exists():
+        if timpa or not out.exists():
             cap.set(cv2.CAP_PROP_POS_MSEC, (a + b) / 2 * 1000)
             ok, fr = cap.read()
             if not ok:
+                out.unlink(missing_ok=True)
                 continue
             h, w = fr.shape[:2]
             fr = cv2.resize(fr, (THUMB_W, int(round(h * THUMB_W / w))), interpolation=cv2.INTER_AREA)
-            cv2.imwrite(str(out), fr, [cv2.IMWRITE_JPEG_QUALITY, 82])
+            tmp = out.with_name(out.stem + ".tmp.jpg")
+            cv2.imwrite(str(tmp), fr, [cv2.IMWRITE_JPEG_QUALITY, 82])
+            os.replace(tmp, out)
         hasil[sid] = relatif(out)  # relatif ke root mesin, '/' (portabel Windows/Linux; app menggabung dengan root)
     cap.release()
+    return hasil
+
+
+def hapus_thumbs(thumb_dir: Path, footage: str, kecuali: set[str] | None = None) -> None:
+    """Buang gambar kecil footage ini (dan sisa .tmp), kecuali yang namanya ada di `kecuali`."""
+    pola = re.compile(rf"^{re.escape(footage)}__\d+(\.tmp)?\.jpg$")
+    if thumb_dir.is_dir():
+        for f in thumb_dir.iterdir():
+            if pola.match(f.name) and f.name not in (kecuali or set()):
+                f.unlink(missing_ok=True)
+
+
+def cocokkan_koreksi(shot_lama: list[dict], rentang_baru: list[tuple[float, float]], ambang: float = 0.5) -> dict[int, dict]:
+    """Koreksi tim dari shot LAMA yang punya `koreksi`, dipasang ke shot BARU berdasarkan rentang waktu (bukan nomor urut):
+    shot lama dan baru dicocokkan bila tumpang tindihnya >= `ambang` dari shot yang lebih pendek. Satu koreksi hanya
+    dipakai sekali (shot baru dengan tumpang tindih terbesar). Kembalikan {indeks shot baru: koreksi}."""
+    hasil, terpakai = {}, set()
+    pasangan = []
+    for i, (a, b) in enumerate(rentang_baru):
+        for j, o in enumerate(shot_lama):
+            if not o.get("koreksi"):
+                continue
+            tumpang = min(b, o["sampai"]) - max(a, o["dari"])
+            pendek = min(b - a, o["sampai"] - o["dari"])
+            if pendek > 0 and tumpang / pendek >= ambang:
+                pasangan.append((tumpang, i, j))
+    for tumpang, i, j in sorted(pasangan, reverse=True):
+        if i not in hasil and j not in terpakai:
+            hasil[i] = shot_lama[j]["koreksi"]
+            terpakai.add(j)
     return hasil
 
 
@@ -385,29 +441,144 @@ def tulis_thumbs(video: Path, shots: list, thumb_dir: Path) -> dict:
 BRANDKIT = ROOT / "brandkit" / "aysilla.json"
 
 
+def transkrip_utuh(p: Path) -> bool:
+    try:
+        return isinstance(json.loads(p.read_text(encoding="utf-8")).get("words"), list)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def ensure_transcript(batch_dir: Path, name: str) -> Path:
     out = batch_dir / "transkrip" / f"{name}.json"
-    if not out.exists():
+    if not out.exists() or not transkrip_utuh(out):  # berkas setengah jadi (proses terputus) dibuat ulang
         out.parent.mkdir(exist_ok=True)
         vokal = batch_dir / "vokal" / f"{name}.wav"
         print(f"  transkrip {name} ...", file=sys.stderr)
-        subprocess.run([str(MAIN_PY), str(ROOT / "pipeline" / "transcribe.py"), str(vokal), str(out),
+        tmp = out.with_name(out.stem + ".tmp.json")
+        subprocess.run([str(MAIN_PY), str(ROOT / "pipeline" / "transcribe.py"), str(vokal), str(tmp),
                         "--brandkit", str(BRANDKIT), "--gaya", "vo"],
-                       check=True, stdout=subprocess.DEVNULL, cwd=DATA)
+                       check=True, stdout=subprocess.DEVNULL, cwd=DATA, **kw_proses_ringan())
+        os.replace(tmp, out)
     return out
 
 
+def analisa_footage(v: Path, batch_dir: Path, lib: dict, old_shots: list[dict], tiktok: bool) -> list[dict]:
+    """Analisa SATU video bisu, isi lib["footage"][nama] dan kembalikan shot barunya (belum dimasukkan ke lib["shots"])."""
+    name = v.stem
+    has_vokal = (batch_dir / "vokal" / f"{name}.wav").exists()
+    words = []
+    if has_vokal:
+        tr = json.loads(ensure_transcript(batch_dir, name).read_text(encoding="utf-8"))
+        words = tr["words"]
+    rows, dur = analyse_video(v)
+    if not rows:
+        raise ValueError("tidak ada gambar yang bisa dibaca")
+    satu_take = not any(r["diff"] > 0.35 for r in rows)
+    for r, h in zip(rows, ada_orang(rows)):
+        r["hadir"] = h
+    shots_j = cut_shots_jenis(rows, dur, pakai_orang=satu_take)
+    shots = [(a, b) for a, b, _, _ in shots_j]
+    cap = buka_video(cv2, v)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    ocr_per_shot, akun, ada_logo, ada_footer = [], Counter(), False, False
+    for a, b in shots:
+        wm, footer, lain = pilah_teks(ocr_shot(cap, a, b, fps))
+        # OCR kadang membaca "_" sebagai spasi: "@aysilla factory" -> "@aysilla_factory".
+        akun.update(x["teks"].strip().replace(" ", "_") for x in wm if x["teks"].strip().startswith("@"))
+        ada_logo |= bool(wm)
+        ada_footer |= bool(footer)
+        # Teks sama yang terbaca di 2 frame cukup dicatat sekali.
+        uniq = {}
+        for x in lain:
+            uniq.setdefault(x["teks"].lower(), x)
+        ocr_per_shot.append(list(uniq.values()))
+    cap.release()
+    # Tulisan latar yang diam (rak, poster) muncul di banyak shot tapi kadang tertutup model di frame contoh.
+    # Kotak yang terbaca di >= 30% shot ditambahkan ke semua shot footage ini supaya blur-nya konsisten.
+    # Satu take tanpa potongan adegan (kamera diam, mis. DJI try-on): tulisan yang terbaca di >= 2 shot
+    # sudah pasti tulisan latar. Footage berpotongan (TikTok) pakai ambang 20% supaya caption tidak menyebar.
+    statis = teks_statis(ocr_per_shot, min_shot=2 if satu_take else None)
+    for k2, lst in enumerate(ocr_per_shot):
+        for t in statis:
+            if not any(_dekat(t["kotak"], x["kotak"], 0.0) for x in lst):
+                lst.append(t)
+        ocr_per_shot[k2] = gabung_kotak(lst)
+    lib["footage"][name] = {
+        "video": relatif(v),
+        "vokal": relatif(batch_dir / "vokal" / f"{name}.wav") if has_vokal else None,
+        "musik": relatif(batch_dir / "musik" / f"{name}.wav") if has_vokal else None,
+        "durasi": round(dur, 2),
+        "jumlah_kata": len(words),
+        "watermark": watermark_info(rows, tiktok or ada_logo),
+    }
+    wmi = lib["footage"][name]["watermark"]
+    wmi["footer"] = wmi["footer"] or ada_footer
+    # Akun di watermark = petunjuk pemilik footage (hak pakai). Bacaan OCR yang jarang = salah baca.
+    wmi["akun"] = [a for a, c in akun.most_common() if c >= max(akun.values(), default=0) / 3][:2]
+    # Logo TikTok ada tapi nama akun tidak terbaca: pemilik footage tidak bisa dipastikan. Tetap ditandai (audit A5).
+    wmi["logo_tanpa_akun"] = bool(ada_logo and not wmi["akun"])  # logo benar-benar terlihat (bukan hanya tanda --tiktok)
+    # Analisa ulang: potongan bisa bergeser. Koreksi tim dicocokkan lewat rentang waktu. Gambar kecil lama baru dibuang
+    # setelah semua langkah yang bisa gagal selesai (kalau gagal, footage lama tetap punya gambarnya).
+    koreksi = cocokkan_koreksi(old_shots, shots)
+    baru = []
+    for k, (a, b) in enumerate(shots):
+        sid = f"{name}#{k:02d}"
+        s = {"id": sid, "footage": name, "dari": a, "sampai": b, "thumb": None,
+             "potong_awal": shots_j[k][2], "potong_akhir": shots_j[k][3],
+             **label_shot(rows, words, a, b, ocr_per_shot[k], cek_kosong=satu_take)}
+        if k in koreksi:
+            s["koreksi"] = koreksi[k]
+            s.update(koreksi[k])
+        baru.append(s)
+    thumbs = tulis_thumbs(v, [(s["id"], s["dari"], s["sampai"]) for s in baru], batch_dir / "thumb", timpa=True)
+    for s in baru:
+        s["thumb"] = thumbs.get(s["id"])
+    hapus_thumbs(batch_dir / "thumb", name, kecuali={Path(t).name for t in thumbs.values()})
+    return baru
+
+
+def pilih_video(batch_dir: Path, old: dict, hanya: list[str] | None, lanjut: bool) -> tuple[list[Path], list[str]]:
+    """Video bisu yang dianalisa. --hanya = daftar itu saja; --lanjut = yang belum ada di shots.json (belum punya
+    potongan), kecuali yang vokalnya masih menunggu pemisahan suara (nanti, supaya ucapannya ikut terbaca).
+    Kembalikan (video, yang_menunggu)."""
+    vids = sorted((batch_dir / "video-bisu").glob("*.mp4"), key=lambda p: (len(p.stem), p.stem))
+    if hanya:
+        vids = [v for v in vids if v.stem in hanya]
+    menunggu = []
+    if lanjut:
+        vids = [v for v in vids if v.stem not in old["footage"]]
+        menunggu = [v.stem for v in vids if (batch_dir / "audio-asli" / f"{v.stem}.wav").exists()
+                    and not (batch_dir / "vokal" / f"{v.stem}.wav").exists()]
+        vids = [v for v in vids if v.stem not in menunggu]
+    return vids, menunggu
+
+
+MAKS_CEK_LAMA = 5  # footage lama yang dicek gambar diamnya per Pisah
+MAKS_DETIK_CEK_LAMA = 300
+
+
 def main() -> None:
+    batasi_beban()  # PC server: prioritas Idle + maks 2 thread (OpenCV, OCR, Whisper, ffmpeg)
     ap = argparse.ArgumentParser()
     ap.add_argument("batch")
     ap.add_argument("--tiktok", action="store_true", help="semua footage unduhan TikTok: paksa blur watermark + footer")
     ap.add_argument("--hanya", nargs="*", help="proses footage tertentu saja (nama tanpa .mp4)")
+    ap.add_argument("--lanjut", action="store_true", help="hanya video yang belum punya potongan di shots.json (melanjutkan proses terputus)")
+    ap.add_argument("--jsonl", action="store_true", help="kemajuan per video sebagai JSON per baris di stdout (dipakai pisah.py)")
     ap.add_argument("--brandkit", help="brand kit job (kosakata Whisper); bawaan brandkit/aysilla.json")
     ap.add_argument("--thumb-saja", action="store_true", help="lengkapi thumbnail shots.json yang sudah ada tanpa analisis ulang")
     args = ap.parse_args()
     if args.brandkit:
         global BRANDKIT
         BRANDKIT = Path(args.brandkit).resolve()
+
+    def lapor(teks: str, **d) -> None:
+        if args.jsonl:
+            if d:
+                print(json.dumps(d, ensure_ascii=False), flush=True)
+            print(teks, file=sys.stderr, flush=True)
+        else:
+            print(teks, flush=True)
 
     batch_dir = KONTEN / "2-dipisah" / args.batch
     if args.thumb_saja:
@@ -418,90 +589,90 @@ def main() -> None:
             th = tulis_thumbs(DATA / meta["video"], [(s["id"], s["dari"], s["sampai"]) for s in mine], batch_dir / "thumb")
             for s in mine:
                 s["thumb"] = th.get(s["id"])
-        lib_path.write_text(json.dumps(lib, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"-> {lib_path}: thumbnail {sum(1 for s in lib['shots'] if s.get('thumb'))}/{len(lib['shots'])} shot")
+        tulis_atomik(lib_path, json.dumps(lib, ensure_ascii=False, indent=1))
+        lapor(f"-> {lib_path}: thumbnail {sum(1 for s in lib['shots'] if s.get('thumb'))}/{len(lib['shots'])} shot")
         return
-    vids = sorted((batch_dir / "video-bisu").glob("*.mp4"), key=lambda p: (len(p.stem), p.stem))
-    if args.hanya:
-        vids = [v for v in vids if v.stem in args.hanya]
     lib_path = batch_dir / "shots.json"
-    old = json.loads(lib_path.read_text(encoding="utf-8")) if lib_path.exists() else {"footage": {}, "shots": []}
-    koreksi = {s["id"]: s["koreksi"] for s in old["shots"] if s.get("koreksi")}
+    old = {"footage": {}, "shots": []}
+    if lib_path.exists():
+        try:
+            old = json.loads(lib_path.read_text(encoding="utf-8"))
+            if not (isinstance(old, dict) and isinstance(old.get("footage"), dict) and isinstance(old.get("shots"), list)):
+                raise ValueError("struktur shots.json salah")
+        except (ValueError, OSError):  # pustaka rusak: simpan salinannya, mulai dari kosong (semua video dianalisa ulang)
+            rusak = lib_path.with_name(f"shots.rusak-{time.strftime('%Y%m%d-%H%M%S')}.json")
+            try:
+                os.replace(lib_path, rusak)
+            except OSError:
+                pass
+            print(f"  ! shots.json tidak terbaca, dipindah ke {rusak.name}; semua video dianalisa ulang", file=sys.stderr, flush=True)
+            old = {"footage": {}, "shots": []}
+    vids, menunggu = pilih_video(batch_dir, old, args.hanya, args.lanjut)
+    for m in menunggu:
+        lapor(f"  {m}: menunggu pemisahan suara, dianalisa nanti")
 
-    lib = {"schema": "shot-library/1", "batch": args.batch, "footage": dict(old["footage"]),
-           "shots": [s for s in old["shots"] if s["footage"] not in {v.stem for v in vids}]}
-    for v in vids:
-        name = v.stem
-        has_vokal = (batch_dir / "vokal" / f"{name}.wav").exists()
-        words = []
-        if has_vokal:
-            tr = json.loads(ensure_transcript(batch_dir, name).read_text(encoding="utf-8"))
-            words = tr["words"]
-        rows, dur = analyse_video(v)
-        satu_take = not any(r["diff"] > 0.35 for r in rows)
-        for r, h in zip(rows, ada_orang(rows)):
-            r["hadir"] = h
-        shots_j = cut_shots_jenis(rows, dur, pakai_orang=satu_take)
-        shots = [(a, b) for a, b, _, _ in shots_j]
-        cap = cv2.VideoCapture(str(v))
-        fps = cap.get(cv2.CAP_PROP_FPS) or 30
-        ocr_per_shot, akun, ada_logo, ada_footer = [], Counter(), False, False
-        for a, b in shots:
-            wm, footer, lain = pilah_teks(ocr_shot(cap, a, b, fps))
-            # OCR kadang membaca "_" sebagai spasi: "@aysilla factory" -> "@aysilla_factory".
-            akun.update(x["teks"].strip().replace(" ", "_") for x in wm if x["teks"].strip().startswith("@"))
-            ada_logo |= bool(wm)
-            ada_footer |= bool(footer)
-            # Teks sama yang terbaca di 2 frame cukup dicatat sekali.
-            uniq = {}
-            for x in lain:
-                uniq.setdefault(x["teks"].lower(), x)
-            ocr_per_shot.append(list(uniq.values()))
-        cap.release()
-        # Tulisan latar yang diam (rak, poster) muncul di banyak shot tapi kadang tertutup model di frame contoh.
-        # Kotak yang terbaca di >= 30% shot ditambahkan ke semua shot footage ini supaya blur-nya konsisten.
-        # Satu take tanpa potongan adegan (kamera diam, mis. DJI try-on): tulisan yang terbaca di >= 2 shot
-        # sudah pasti tulisan latar. Footage berpotongan (TikTok) pakai ambang 20% supaya caption tidak menyebar.
-        statis = teks_statis(ocr_per_shot, min_shot=2 if satu_take else None)
-        for k2, lst in enumerate(ocr_per_shot):
-            for t in statis:
-                if not any(_dekat(t["kotak"], x["kotak"], 0.0) for x in lst):
-                    lst.append(t)
-            ocr_per_shot[k2] = gabung_kotak(lst)
-        lib["footage"][name] = {
-            "video": relatif(v),
-            "vokal": relatif(batch_dir / "vokal" / f"{name}.wav") if has_vokal else None,
-            "musik": relatif(batch_dir / "musik" / f"{name}.wav") if has_vokal else None,
-            "durasi": round(dur, 2),
-            "jumlah_kata": len(words),
-            "watermark": watermark_info(rows, args.tiktok or ada_logo),
-        }
-        wmi = lib["footage"][name]["watermark"]
-        wmi["footer"] = wmi["footer"] or ada_footer
-        # Akun di watermark = petunjuk pemilik footage (hak pakai). Bacaan OCR yang jarang = salah baca.
-        wmi["akun"] = [a for a, c in akun.most_common() if c >= max(akun.values(), default=0) / 3][:2]
-        thumbs = tulis_thumbs(v, [(f"{name}#{k:02d}", a, b) for k, (a, b) in enumerate(shots)], batch_dir / "thumb")
-        for k, (a, b) in enumerate(shots):
-            sid = f"{name}#{k:02d}"
-            s = {"id": sid, "footage": name, "dari": a, "sampai": b, "thumb": thumbs.get(sid),
-                 "potong_awal": shots_j[k][2], "potong_akhir": shots_j[k][3],
-                 **label_shot(rows, words, a, b, ocr_per_shot[k], cek_kosong=satu_take)}
-            if sid in koreksi:
-                s["koreksi"] = koreksi[sid]
-                s.update(koreksi[sid])
-            lib["shots"].append(s)
-        n_wb = sum(1 for s in lib["shots"] if s["footage"] == name and s["wajah_bicara"])
-        n_tx = sum(1 for s in lib["shots"] if s["footage"] == name and s["teks_bawaan"])
-        print(f"{name}: {dur:.1f}s, {len(shots)} shot, {n_wb} wajah bicara, {n_tx} teks bawaan, "
-              f"watermark={wmi['tiktok']} akun={','.join(wmi['akun']) or '-'}", flush=True)
-    lib["shots"].sort(key=lambda s: (len(s["footage"]), s["footage"], s["dari"]))
-    # Shot yang gambarnya diam/beku (venus, 14 Nov): ditandai `beku`, matcher tidak memakainya.
+    lib = {"schema": "shot-library/1", "batch": args.batch, **{k: v for k, v in old.items() if k not in ("schema", "batch")},
+           "footage": dict(old["footage"]), "shots": list(old["shots"])}
     from beku import tandai as tandai_beku
-    video_fid = {fid: (Path(f["video"]) if Path(f["video"]).is_absolute() else DATA / f["video"])
-                 for fid, f in lib["footage"].items() if isinstance(f, dict) and f.get("video")}
-    n_beku = tandai_beku(lib, video_fid)
-    lib_path.write_text(json.dumps(lib, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"-> {lib_path} ({len(lib['shots'])} shot, {n_beku} beku)")
+    n_video, gagal = len(vids), []
+    for i, v in enumerate(vids):
+        name = v.stem
+        lapor(f"{name}: menganalisa ({i + 1}/{n_video}) ...", tahap="shot_library", persen=int(100 * i / max(1, n_video)),
+              pesan=f"Membaca potongan gambar {i + 1}/{n_video}: {name}")
+        old_footage = lib["footage"].get(name)
+        try:
+            shots_baru = analisa_footage(v, batch_dir, lib, [s for s in lib["shots"] if s["footage"] == name], args.tiktok)
+        except Exception as e:  # noqa: BLE001 - satu video rusak tidak boleh menggagalkan yang lain
+            if old_footage is not None:
+                lib["footage"][name] = old_footage
+            else:
+                lib["footage"].pop(name, None)
+            alasan = "Video ini gagal dianalisa potongannya, jadi dilewati."
+            gagal.append(name)
+            print(f"  ! rincian {name}: {type(e).__name__}: {e}"[:300], file=sys.stderr, flush=True)
+            lapor(f"  ! {name} dilewati: {alasan}", tahap="video_gagal", file=v.name, alasan=alasan)
+            continue
+        lib["shots"] = [s for s in lib["shots"] if s["footage"] != name] + shots_baru
+        # Cek beku HANYA untuk video baru ini (video lain tidak dibaca ulang).
+        video_fid = {name: v}
+        n_beku = tandai_beku(lib, video_fid, hanya={name})
+        lib["shots"].sort(key=lambda s: (len(s["footage"]), s["footage"], s["dari"]))
+        tulis_atomik(lib_path, json.dumps(lib, ensure_ascii=False, indent=1))  # tersimpan per video
+        wmi = lib["footage"][name]["watermark"]
+        n_wb = sum(1 for s in shots_baru if s["wajah_bicara"])
+        n_tx = sum(1 for s in shots_baru if s["teks_bawaan"])
+        lapor(f"{name}: {lib['footage'][name]['durasi']:.1f}s, {len(shots_baru)} shot, {n_wb} wajah bicara, {n_tx} teks bawaan, "
+              f"{n_beku} beku, watermark={wmi['tiktok']} akun={','.join(wmi['akun']) or '-'}"
+              f"{' (logo tanpa nama akun)' if wmi['logo_tanpa_akun'] else ''}",
+              tahap="shot_library", persen=int(100 * (i + 1) / max(1, n_video)),
+              pesan=f"Membaca potongan gambar {i + 1}/{n_video}: {name} selesai")
+    if args.lanjut:  # bahan lama yang belum dicek gambar diam: dicek pelan, dengan anggaran per Pisah
+        # Anggaran: maks 5 footage atau 5 menit sekali jalan; sisanya lanjut di Pisah berikutnya. Footage yang baru
+        # saja diperiksa di jalan ini dan yang tercatat gagal (beku_gagal) dilewati; yang gagal cukup dicoba lewat `beku.py <batch>`.
+        baru = {v.stem for v in vids}
+        lewati = baru | set(lib.get("beku_gagal", []))
+        lama = {n for n in {s["footage"] for s in lib["shots"] if "beku" not in s} if n in lib["footage"] and n not in lewati}
+        urut = sorted(lama)
+        jatah = urut[:MAKS_CEK_LAMA]
+        t0 = time.monotonic()
+        for k, n in enumerate(jatah):
+            if k and time.monotonic() - t0 > MAKS_DETIK_CEK_LAMA:
+                break
+            lapor(f"{n}: memeriksa gambar diam ({k + 1}/{len(jatah)}) ...", tahap="shot_library",
+                  persen=98, pesan=f"Memeriksa gambar diam bahan lama {k + 1}/{len(jatah)}: {n}")
+            tandai_beku(lib, {n: DATA / lib["footage"][n]["video"]}, hanya={n})
+            tulis_atomik(lib_path, json.dumps(lib, ensure_ascii=False, indent=1))
+            urut.remove(n)
+        sisa_cek = [n for n in urut if n in {s["footage"] for s in lib["shots"] if "beku" not in s}]
+        if sisa_cek:
+            lapor(f"{len(sisa_cek)} video bahan lama belum diperiksa gambar diamnya, dilanjutkan di Pisah berikutnya.",
+                  tahap="shot_library", persen=99,
+                  pesan=f"{len(sisa_cek)} video bahan lama belum diperiksa gambar diamnya, dilanjutkan nanti")
+    if vids and len(gagal) == len(vids):
+        lapor("Tidak ada video yang berhasil dianalisa.")
+    elif not lib_path.exists() and not args.lanjut:
+        tulis_atomik(lib_path, json.dumps(lib, ensure_ascii=False, indent=1))
+    lapor(f"-> {lib_path} ({len(lib['shots'])} shot, {len(vids) - len(gagal)} video baru, {len(gagal)} dilewati)")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,474 @@
+{
+ "ops.json": {
+  "aset_lokal": [
+   {
+    "kunci": "$outfit:f0_jalan",
+    "path": "out/outfit/f0_jalan.mp4"
+   },
+   {
+    "kunci": "$outfit:f0_diam",
+    "path": "out/outfit/f0_diam.mp4"
+   },
+   {
+    "kunci": "$outfit:f1_jalan",
+    "path": "out/outfit/f1_jalan.mp4"
+   },
+   {
+    "kunci": "$outfit:f1_diam",
+    "path": "out/outfit/f1_diam.mp4"
+   },
+   {
+    "kunci": "$outfit:f2_jalan",
+    "path": "out/outfit/f2_jalan.mp4"
+   },
+   {
+    "kunci": "$outfit:f2_diam",
+    "path": "out/outfit/f2_diam.mp4"
+   },
+   {
+    "kunci": "$outfit:end_card",
+    "path": "out/outfit/end_card.mp4"
+   }
+  ],
+  "mode": "u3",
+  "ops": [
+   {
+    "op": "set_canvas",
+    "ratio": "9:16"
+   },
+   {
+    "on": false,
+    "op": "set_brand_logo"
+   },
+   {
+    "lufs": -14,
+    "op": "set_loudness"
+   },
+   {
+    "duration_ms": 2000,
+    "in_ms": 0,
+    "media": "$outfit:f0_jalan",
+    "op": "add_clip",
+    "start_ms": 0,
+    "track_kind": "video",
+    "volume": 0
+   },
+   {
+    "duration_ms": 2000,
+    "in_ms": 0,
+    "media": "$outfit:f0_diam",
+    "op": "add_clip",
+    "start_ms": 2000,
+    "track_kind": "video"
+   },
+   {
+    "duration_ms": 1500,
+    "in_ms": 0,
+    "media": "$outfit:f1_jalan",
+    "op": "add_clip",
+    "start_ms": 4000,
+    "track_kind": "video",
+    "volume": 0
+   },
+   {
+    "duration_ms": 2000,
+    "in_ms": 0,
+    "media": "$outfit:f1_diam",
+    "op": "add_clip",
+    "start_ms": 5500,
+    "track_kind": "video"
+   },
+   {
+    "duration_ms": 2000,
+    "in_ms": 0,
+    "media": "$outfit:f2_jalan",
+    "op": "add_clip",
+    "start_ms": 7500,
+    "track_kind": "video",
+    "volume": 0
+   },
+   {
+    "duration_ms": 2000,
+    "in_ms": 0,
+    "media": "$outfit:f2_diam",
+    "op": "add_clip",
+    "start_ms": 9500,
+    "track_kind": "video"
+   },
+   {
+    "duration_ms": 2000,
+    "in_ms": 0,
+    "media": "$outfit:end_card",
+    "op": "add_clip",
+    "start_ms": 11500,
+    "track_kind": "video"
+   },
+   {
+    "duration_ms": 11500,
+    "op": "add_clip",
+    "start_ms": 0,
+    "style": {
+     "align": "center",
+     "bg": "#000000",
+     "bg_opacity": 0.0,
+     "bold": false,
+     "color": "#ffffff",
+     "font": "brand",
+     "outline": true,
+     "size": 4.2,
+     "width": 0.86,
+     "x": 0.5,
+     "y": 0.13
+    },
+    "text": "uji",
+    "track_kind": "text"
+   },
+   {
+    "duration_ms": 13500,
+    "in_ms": 250,
+    "media": "$sumber:snd",
+    "op": "add_clip",
+    "start_ms": 0,
+    "track_kind": "music",
+    "volume": 1.0
+   }
+  ],
+  "schema": "ms-ops/1"
+ },
+ "outfit.json": {
+  "bpm": 120.0,
+  "detik_per_ketukan": 0.4999,
+  "durasi": 13.498,
+  "items": [
+   {
+    "acuan_katalog": [
+     "<DIR>/Kemeja-biru.png",
+     "<DIR>/Kulot-hitam.png"
+    ],
+    "api": {
+     "gambar": "outfit/f0_api.png",
+     "lebar_pad": 1280,
+     "pad_kiri": 100,
+     "ukuran": "1024x1536"
+    },
+    "footage": "f0",
+    "frame": "outfit/f0_frame.png",
+    "hasil": "outfit/f0_hasil.png",
+    "jalan": {
+     "crop": {
+      "h": 1920,
+      "w": 1080,
+      "x_akhir": 0,
+      "x_awal": 0,
+      "y": 0
+     },
+     "deteksi": true,
+     "detik": 2.0,
+     "ketukan": 4,
+     "kotak": {
+      "h": 0.45,
+      "w": 0.2,
+      "x": 0.3793,
+      "y": 0.35
+     },
+     "mulai": 0.933,
+     "orang": 1
+    },
+    "klip": "outfit/f0_jalan.mp4",
+    "look": {
+     "atasan": {
+      "id": "kemeja/biru",
+      "jenis": "atasan",
+      "nama_produk": "Kemeja",
+      "path": "<DIR>/Kemeja-biru.png",
+      "produk": "kemeja",
+      "warna": "Biru"
+     },
+     "bawahan": {
+      "id": "kulot/hitam",
+      "jenis": "bawahan",
+      "nama_produk": "Kulot",
+      "path": "<DIR>/Kulot-hitam.png",
+      "produk": "kulot",
+      "warna": "Hitam"
+     },
+     "dipilih": "otomatis"
+    },
+    "nama": "f0.mp4",
+    "prompt": "EDIT image 1 (a real photo). Keep EVERYTHING else identical: same people, faces, hijabs or hair, bags, shoes, hands, pose, background, lighting, camera angle, framing and size. The blurred strips on the far left and right are only padding: keep them as they are. Change ONLY the clothes of ONLY the main person walking in the middle of the photo; do not change anyone else: (1) the top becomes the garment in image 2: 'Kemeja' in Biru; copy its exact colour, pattern, collar, sleeves and details from image 2; (2) the trousers / bottom become the garment in image 3: 'Kulot' in Hitam; copy its exact colour, cut, length and details from image 3. Natural folds that follow the walking pose, realistic shadows. No text, no logo, no extra people.",
+    "sumber": {
+     "durasi": 3.0,
+     "fps": 30.0,
+     "lebar": 1080,
+     "tinggi": 1920
+    },
+    "target": "utama"
+   },
+   {
+    "acuan_katalog": [
+     "<DIR>/Kemeja-krem.png",
+     "<DIR>/Kulot-ivory.png"
+    ],
+    "api": {
+     "gambar": "outfit/f1_api.png",
+     "lebar_pad": 1280,
+     "pad_kiri": 100,
+     "ukuran": "1024x1536"
+    },
+    "footage": "f1",
+    "frame": "outfit/f1_frame.png",
+    "hasil": "outfit/f1_hasil.png",
+    "jalan": {
+     "crop": {
+      "h": 1920,
+      "w": 1080,
+      "x_akhir": 0,
+      "x_awal": 0,
+      "y": 0
+     },
+     "deteksi": true,
+     "detik": 1.5,
+     "ketukan": 3,
+     "kotak": {
+      "h": 0.45,
+      "w": 0.2,
+      "x": 0.367,
+      "y": 0.35
+     },
+     "mulai": 0.2,
+     "orang": 1
+    },
+    "klip": "outfit/f1_jalan.mp4",
+    "look": {
+     "atasan": {
+      "id": "kemeja/krem",
+      "jenis": "atasan",
+      "nama_produk": "Kemeja",
+      "path": "<DIR>/Kemeja-krem.png",
+      "produk": "kemeja",
+      "warna": "Krem"
+     },
+     "bawahan": {
+      "id": "kulot/ivory",
+      "jenis": "bawahan",
+      "nama_produk": "Kulot",
+      "path": "<DIR>/Kulot-ivory.png",
+      "produk": "kulot",
+      "warna": "Ivory"
+     },
+     "dipilih": "otomatis"
+    },
+    "nama": "f1.mp4",
+    "prompt": "EDIT image 1 (a real photo). Keep EVERYTHING else identical: same people, faces, hijabs or hair, bags, shoes, hands, pose, background, lighting, camera angle, framing and size. The blurred strips on the far left and right are only padding: keep them as they are. Change ONLY the clothes of ONLY the main person walking in the middle of the photo; do not change anyone else: (1) the top becomes the garment in image 2: 'Kemeja' in Krem; copy its exact colour, pattern, collar, sleeves and details from image 2; (2) the trousers / bottom become the garment in image 3: 'Kulot' in Ivory; copy its exact colour, cut, length and details from image 3. Natural folds that follow the walking pose, realistic shadows. No text, no logo, no extra people.",
+    "sumber": {
+     "durasi": 1.8,
+     "fps": 30.0,
+     "lebar": 1080,
+     "tinggi": 1920
+    },
+    "target": "utama"
+   },
+   {
+    "acuan_katalog": [
+     "<DIR>/Kemeja-biru.png",
+     "<DIR>/Kulot-hitam.png"
+    ],
+    "api": {
+     "gambar": "outfit/f2_api.png",
+     "lebar_pad": 1280,
+     "pad_kiri": 100,
+     "ukuran": "1024x1536"
+    },
+    "footage": "f2",
+    "frame": "outfit/f2_frame.png",
+    "hasil": "outfit/f2_hasil.png",
+    "jalan": {
+     "crop": {
+      "h": 1920,
+      "w": 1080,
+      "x_akhir": 0,
+      "x_awal": 0,
+      "y": 0
+     },
+     "deteksi": true,
+     "detik": 2.0,
+     "ketukan": 4,
+     "kotak": {
+      "h": 0.45,
+      "w": 0.2,
+      "x": 0.3793,
+      "y": 0.35
+     },
+     "mulai": 0.933,
+     "orang": 1
+    },
+    "klip": "outfit/f2_jalan.mp4",
+    "look": {
+     "atasan": {
+      "id": "kemeja/biru",
+      "jenis": "atasan",
+      "nama_produk": "Kemeja",
+      "path": "<DIR>/Kemeja-biru.png",
+      "produk": "kemeja",
+      "warna": "Biru"
+     },
+     "bawahan": {
+      "id": "kulot/hitam",
+      "jenis": "bawahan",
+      "nama_produk": "Kulot",
+      "path": "<DIR>/Kulot-hitam.png",
+      "produk": "kulot",
+      "warna": "Hitam"
+     },
+     "dipilih": "otomatis"
+    },
+    "nama": "f2.mp4",
+    "prompt": "EDIT image 1 (a real photo). Keep EVERYTHING else identical: same people, faces, hijabs or hair, bags, shoes, hands, pose, background, lighting, camera angle, framing and size. The blurred strips on the far left and right are only padding: keep them as they are. Change ONLY the clothes of ONLY the main person walking in the middle of the photo; do not change anyone else: (1) the top becomes the garment in image 2: 'Kemeja' in Biru; copy its exact colour, pattern, collar, sleeves and details from image 2; (2) the trousers / bottom become the garment in image 3: 'Kulot' in Hitam; copy its exact colour, cut, length and details from image 3. Natural folds that follow the walking pose, realistic shadows. No text, no logo, no extra people.",
+    "sumber": {
+     "durasi": 3.0,
+     "fps": 30.0,
+     "lebar": 1080,
+     "tinggi": 1920
+    },
+    "target": "utama"
+   }
+  ],
+  "job_id": "lama_a",
+  "ketukan": [
+   0.0,
+   0.5,
+   1.0,
+   1.5,
+   2.0,
+   2.5,
+   3.0,
+   3.499,
+   3.999,
+   4.499,
+   4.999,
+   5.499,
+   5.999,
+   6.499,
+   6.999,
+   7.499,
+   7.999,
+   8.499,
+   8.999,
+   9.498,
+   9.998,
+   10.498,
+   10.998,
+   11.498,
+   11.998,
+   12.498,
+   12.998,
+   13.498,
+   13.998,
+   14.498,
+   14.998,
+   15.498,
+   15.997,
+   16.497,
+   16.997,
+   17.497,
+   17.997,
+   18.497,
+   18.997,
+   19.497
+  ],
+  "peringatan": [],
+  "pola": {
+   "diam": 4,
+   "end": 4,
+   "jalan": [
+    4,
+    3
+   ]
+  },
+  "potongan": [
+   {
+    "duration_ms": 2000,
+    "footage": "f0",
+    "frame": 60,
+    "frame_awal": 0,
+    "jenis": "jalan",
+    "ketukan_akhir": 4,
+    "ketukan_awal": 0,
+    "ketukan_detik": 0.0,
+    "start_ms": 0
+   },
+   {
+    "duration_ms": 2000,
+    "footage": "f0",
+    "frame": 60,
+    "frame_awal": 60,
+    "jenis": "diam",
+    "ketukan_akhir": 8,
+    "ketukan_awal": 4,
+    "ketukan_detik": 2.0,
+    "start_ms": 2000
+   },
+   {
+    "duration_ms": 1500,
+    "footage": "f1",
+    "frame": 45,
+    "frame_awal": 120,
+    "jenis": "jalan",
+    "ketukan_akhir": 11,
+    "ketukan_awal": 8,
+    "ketukan_detik": 3.999,
+    "start_ms": 4000
+   },
+   {
+    "duration_ms": 2000,
+    "footage": "f1",
+    "frame": 60,
+    "frame_awal": 165,
+    "jenis": "diam",
+    "ketukan_akhir": 15,
+    "ketukan_awal": 11,
+    "ketukan_detik": 5.499,
+    "start_ms": 5500
+   },
+   {
+    "duration_ms": 2000,
+    "footage": "f2",
+    "frame": 60,
+    "frame_awal": 225,
+    "jenis": "jalan",
+    "ketukan_akhir": 19,
+    "ketukan_awal": 15,
+    "ketukan_detik": 7.499,
+    "start_ms": 7500
+   },
+   {
+    "duration_ms": 2000,
+    "footage": "f2",
+    "frame": 60,
+    "frame_awal": 285,
+    "jenis": "diam",
+    "ketukan_akhir": 23,
+    "ketukan_awal": 19,
+    "ketukan_detik": 9.498,
+    "start_ms": 9500
+   },
+   {
+    "duration_ms": 2000,
+    "footage": null,
+    "frame": 60,
+    "frame_awal": 345,
+    "jenis": "end",
+    "ketukan_akhir": 27,
+    "ketukan_awal": 23,
+    "ketukan_detik": 11.498,
+    "start_ms": 11500
+   }
+  ],
+  "schema": "beatspot-outfit/1",
+  "sound": "$sumber:snd",
+  "sound_mulai_detik": 0.25,
+  "status": "menunggu_gambar",
+  "tahap": "siapkan",
+  "teks_atas": "uji"
+ }
+}

@@ -60,6 +60,7 @@ try {
   await nav.getByRole('button', { name: /Buat video/ }).click();
   await page.getByRole('button', { name: /^Buka Video iklan/ }).click();
   const form = page.getByRole('region', { name: 'Video dan brief' });
+  await form.locator('details.tambahan').evaluate((d) => { d.open = true; }); // Pengaturan tambahan terlipat
   await until(async () => (await form.getByLabel('Brand').inputValue()) !== '');
   await form.getByLabel('Nama proyek baru').fill('Aysilla Konten Uji').catch(() => undefined);
   await form.getByLabel('Video bicara').setInputFiles(talk);

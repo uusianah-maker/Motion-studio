@@ -1,4 +1,5 @@
 import type { Route } from './app.js';
+import type { BebanGate } from './beban.js';
 import type { Copilot } from './copilot.js';
 import {
   type EngineConfig,
@@ -25,12 +26,16 @@ import {
   readVisualResult,
   readVoIndex,
   type TtsOptions,
+  DIBATALKAN_PEMAKAI,
+  cekBekuBatchLama,
+  readPenolakanBatch,
   loadEnginePlan,
   prepareEngineJob,
   readBatchDecisions,
   readEngineBatchView,
   readEngineLog,
   readEngineStatus,
+  scrubPaths,
   readPisahResult,
   readProject,
   readShotExclusions,
@@ -63,7 +68,7 @@ import { Readable } from 'node:stream';
  * Its plan only reaches the timeline through the normal Copilot path (source `engine`): diff →
  * the team approves → one undo step. Nothing is rendered here.
  */
-export function engineRoutes(ws: Workspace, opts: { copilot: Copilot; config: EngineConfig | null; onError?: (e: unknown) => void; riwayat?: RiwayatSignal; proxies?: ProxyQueue }): Route[] {
+export function engineRoutes(ws: Workspace, opts: { copilot: Copilot; config: EngineConfig | null; onError?: (e: unknown) => void; riwayat?: RiwayatSignal; proxies?: ProxyQueue; gate?: BebanGate }): Route[] {
   return createEngine(ws, opts).routes;
 }
 
@@ -72,8 +77,12 @@ export function engineRoutes(ws: Workspace, opts: { copilot: Copilot; config: En
  * engine (and its Whisper / FFmpeg children) and waits for it, so no Python outlives the server
  * and a restarted server never finds a live job it would settle as an orphan (audit Jenius #2).
  */
-export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: EngineConfig | null; onError?: (e: unknown) => void; riwayat?: RiwayatSignal; proxies?: ProxyQueue; onSettled?: (s: EngineStatus) => void }): { routes: Route[]; stopAll: () => Promise<void>; sweepOrphans: () => Promise<number>; enqueue: (projectId: string, prepare: () => Promise<EngineStatus>) => Promise<EngineStatus>; isActive: (projectId: string, jobId: string) => boolean } {
-  const queue: { project_id: string; job_id: string; mode: EngineMode }[] = [];
+export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: EngineConfig | null; onError?: (e: unknown) => void; riwayat?: RiwayatSignal; proxies?: ProxyQueue; gate?: BebanGate; onSettled?: (s: EngineStatus) => void }): { routes: Route[]; stopAll: () => Promise<void>; sweepOrphans: () => Promise<number>; enqueue: (projectId: string, prepare: () => Promise<EngineStatus>, meta?: { batch?: string }) => Promise<EngineStatus>; isActive: (projectId: string, jobId: string) => boolean } {
+  const queue: { project_id: string; job_id: string; mode: EngineMode; batch?: string }[] = [];
+  /** C4: nama batch yang sedang disusun (berjalan, antre, atau baru disiapkan): Susun kedua ditolak. */
+  let batchJalan: string | null = null;
+  const batchDisiapkan = new Set<string>();
+  const batchSibuk = (b: string) => batchJalan === b || batchDisiapkan.has(b) || queue.some((q) => q.batch === b);
   let voices: { at: number; list: TtsOptions } | null = null;
   const active = new Map<string, AbortController>();
   /**
@@ -111,13 +120,24 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
     running = true;
     const ac = new AbortController();
     active.set(key(next.project_id, next.job_id), ac);
-    current = runEngineJob(ws, opts.config, next.project_id, next.job_id, { mode: next.mode, signal: ac.signal })
+    const cfg = opts.config;
+    batchJalan = next.batch ?? null;
+    // A11: mesin ikut batas bersama "maks 2 kerja berat" (dengan render dan pratinjau).
+    const jalankan = () =>
+      runEngineJob(ws, cfg, next.project_id, next.job_id, {
+        mode: next.mode,
+        signal: ac.signal,
+        // Batch lama tanpa tanda gambar diam dicek dulu sekali (prioritas rendah), tanpa tombol baru.
+        ...(next.mode === 'batch' ? { sebelumMulai: ({ batch, signal }: { batch: string; signal?: AbortSignal }) => cekBekuBatchLama(cfg, batch, signal ? { signal } : {}) } : {}),
+      });
+    current = (opts.gate ? opts.gate.acquire(ac.signal).then((lepas) => jalankan().finally(lepas)) : jalankan())
       // §29: Ganti Outfit continues in the app (pictures, then the rakit job) when a stage ends.
       .then((s) => opts.onSettled?.(s))
       .catch((e: unknown) => opts.onError?.(e))
       .finally(() => {
         active.delete(key(next.project_id, next.job_id));
         batchCache = null;
+        batchJalan = null;
         running = false;
         current = null;
         pump();
@@ -138,16 +158,22 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
     return n;
   };
   /** Prepare a job (counted as "preparing" for the orphan check) and put it in the queue. */
-  const enqueue = async (projectId: string, prepare: () => Promise<EngineStatus>): Promise<EngineStatus> => {
+  const enqueue = async (projectId: string, prepare: () => Promise<EngineStatus>, meta: { batch?: string } = {}): Promise<EngineStatus> => {
     if (queue.length >= 20) throw new ApiError(429, 'BUSY', 'Antrean mesin penuh (20); tunggu dulu');
     if (stopping) throw new ApiError(409, 'BUSY', 'Server sedang dihentikan; coba lagi sebentar lagi');
+    // C4: dua klik Susun (dua orang / dua tab) untuk batch yang sama tidak boleh jalan dua kali.
+    if (meta.batch && batchSibuk(meta.batch)) throw new ApiError(409, 'BUSY', 'Batch ini sedang disusun (mungkin oleh anggota tim lain atau di jendela lain). Tunggu sampai selesai, atau batalkan dulu.');
+    if (meta.batch) batchDisiapkan.add(meta.batch);
     preparing.set(projectId, (preparing.get(projectId) ?? 0) + 1);
     try {
       const status = await prepare();
-      queue.push({ project_id: status.project_id, job_id: status.job_id, mode: status.mode });
+      queue.push({ project_id: status.project_id, job_id: status.job_id, mode: status.mode, ...(meta.batch ? { batch: meta.batch } : {}) });
+      // Dari sini batch tercatat di antrean, jadi pemesanan sementara dilepas sebelum pump() jalan.
+      if (meta.batch) batchDisiapkan.delete(meta.batch);
       pump();
       return status;
     } finally {
+      if (meta.batch) batchDisiapkan.delete(meta.batch);
       const left = (preparing.get(projectId) ?? 1) - 1;
       if (left > 0) preparing.set(projectId, left);
       else preparing.delete(projectId);
@@ -324,10 +350,19 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
     {
       method: 'POST',
       path: '/api/projects/:project_id/engine/jobs',
-      handle: async ({ req, params, actor }) => {
-        needEngine();
+      handle: async ({ req, params, actor, role }) => {
         if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menjalankan mesin');
         const body = await readJsonBody(req);
+        // Aturan peran memberi semua peran jalan ke sini; hanya mode batch yang terbuka untuk Reviewer.
+        // Memisah video bahan (mode 'pisah') ikut terbuka: itu langkah awal halaman Batch (proyek fitur batch, dicek di bawah).
+        const modeBody = (body as { mode?: unknown } | null)?.mode;
+        if (role === 'reviewer' && modeBody !== 'batch' && modeBody !== 'pisah') {
+          throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
+        }
+        if (role === 'reviewer' && (modeBody === 'pisah' || modeBody === 'batch') && (await readProject(ws, params.project_id!)).fitur !== 'batch') {
+          throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
+        }
+        needEngine();
         // Ganti Outfit dan Beat Spot ikut video contoh punya rute sendiri (kunci AI, perkiraan biaya, penahan gambar, pola dari server):
         // lewat rute umum angka pola dari browser dan gambar AI berbayar bisa lolos, jadi ditolak di sini.
         const modeMinta = (body as { mode?: unknown } | null)?.mode;
@@ -341,7 +376,7 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
           const koreksi = await shotTagsForJob(ws, input.batch.batch);
           if (koreksi) input.batch.koreksi_shot = koreksi;
         }
-        const job = await enqueue(input.project_id, () => prepareEngineJob(ws, input));
+        const job = await enqueue(input.project_id, () => prepareEngineJob(ws, input), input.batch ? { batch: input.batch.batch } : {});
         // Suara owner: the removals this job carries are delivered (the engine forgets them).
         if (input.suara_profil?.hapus_contoh?.length) await clearSuaraOwnerRemovals(ws, input.suara_profil.hapus_contoh);
         return { job };
@@ -364,23 +399,34 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
       path: '/api/projects/:project_id/engine/jobs/:job_id',
       handle: async ({ params }) => {
         const s = await live(await readEngineStatus(ws, params.project_id!, jobParam(params.job_id)));
-        return { job: s, log: s.state === 'gagal' ? await readEngineLog(ws, s.project_id, s.job_id, opts.config) : null };
+        // A2: kalau Batch Remix ditolak ("tidak ada varian"), sebab-sebabnya ikut (kalimat biasa, siap tampil).
+        const penolakan = s.state === 'ditolak' && s.mode === 'batch' ? await readPenolakanBatch(ws, s.project_id, s.job_id).catch(() => null) : null;
+        return { job: s, log: s.state === 'gagal' ? await readEngineLog(ws, s.project_id, s.job_id, opts.config) : null, penolakan };
       },
     },
     {
       method: 'POST',
       path: '/api/projects/:project_id/engine/jobs/:job_id/cancel',
-      handle: async ({ params }) => {
+      handle: async ({ params, role }) => {
         const job = jobParam(params.job_id);
+        // Aturan peran memberi semua peran jalan ke sini; Reviewer hanya boleh membatalkan Susun batch.
+        if (role === 'reviewer' && (!['batch', 'pisah'].includes((await readEngineStatus(ws, params.project_id!, job)).mode) || (await readProject(ws, params.project_id!)).fitur !== 'batch')) throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
         const k = key(params.project_id!, job);
         const qi = queue.findIndex((q) => key(q.project_id, q.job_id) === k);
-        if (qi >= 0) {
+        // Kalimat dan penanda baru hanya untuk Susun batch/pisah; mode lain tetap seperti dulu.
+        const status = await readEngineStatus(ws, params.project_id!, job).catch((e: unknown) => {
+          if (qi >= 0) throw e;
+          return null;
+        });
+        const batchan = !!status && ['batch', 'pisah'].includes(status.mode);
+        if (qi >= 0 && status) {
           queue.splice(qi, 1);
-          return { job: await settleOrphanJob(ws, await readEngineStatus(ws, params.project_id!, job), 'Dibatalkan pengguna sebelum mulai') };
+          return { job: batchan ? await settleOrphanJob(ws, status, 'Dibatalkan oleh pemakai sebelum mulai.', true) : await settleOrphanJob(ws, status, 'Dibatalkan pengguna sebelum mulai') };
         }
         const ac = active.get(k);
-        if (!ac) throw new ApiError(409, 'NOT_RUNNING', 'Job tidak sedang berjalan');
-        ac.abort();
+        if (!ac) throw new ApiError(409, 'NOT_RUNNING', batchan ? 'Pekerjaan ini sudah tidak berjalan' : 'Job tidak sedang berjalan');
+        if (!batchan) ac.abort();
+        else ac.abort(DIBATALKAN_PEMAKAI);
         return { ok: true };
       },
     },
@@ -435,7 +481,11 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
         const r = p.rencana as { hook?: { teks?: unknown }; durasi?: { akhir?: unknown }; peringatan?: unknown; ragu?: unknown; menunggu_u3?: unknown };
         const list = (x: unknown) => (Array.isArray(x) ? x : []);
         const warnings = [
-          ...list(r.peringatan).map((w) => `Mesin: ${String((w as { jenis?: unknown }).jenis ?? 'peringatan')} "${String((w as { teks?: unknown }).teks ?? '')}" di ${String((w as { detik?: unknown }).detik ?? '?')} dtk`),
+          // Kontrak §34.2: `pesan` sudah kalimat biasa dan memuat saran; kode lama hanya untuk mesin lama.
+          ...list(r.peringatan).map((w) => {
+            const pesan = (w as { pesan?: unknown }).pesan;
+            return typeof pesan === 'string' && pesan.trim() ? scrubPaths(pesan).trim().slice(0, 400) : `Mesin: ${String((w as { jenis?: unknown }).jenis ?? 'peringatan')} "${String((w as { teks?: unknown }).teks ?? '')}" di ${String((w as { detik?: unknown }).detik ?? '?')} dtk`;
+          }),
           ...list(r.ragu).map((w) => `Periksa kata "${String((w as { teks?: unknown }).teks ?? '')}" di ${String((w as { detik?: unknown }).detik ?? '?')} dtk (${String((w as { alasan?: unknown }).alasan ?? 'ragu')})`),
           ...(list(r.menunggu_u3).length ? [`Efek dilewati mode kompat: ${list(r.menunggu_u3).map(String).join(', ')}`] : []),
         ];
@@ -543,7 +593,7 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
       handle: async ({ params, url }) => {
         const cfg = needEngine();
         const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean);
-        if (!ids.length) throw new ApiError(400, 'BAD_REQUEST', 'ids wajib');
+        if (!ids.length) throw new ApiError(400, 'BAD_REQUEST', 'Daftar potongan yang diminta kosong.');
         return { thumbs: await readShotThumbs(cfg, batchParam(params.batch), ids) };
       },
     },
@@ -551,20 +601,21 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
       method: 'POST',
       path: '/api/engine/batches/:batch/kecualikan',
       handle: async ({ req, params, actor }) => {
-        if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh mengubah Shot Library');
+        if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh mengubah daftar potongan');
         const body = await readJsonBody(req);
-        onlyKeys(body, ['shots']);
-        return { kecualikan: await setShotExclusions(ws, { batch: batchParam(params.batch), shots: body.shots, actor }) };
+        // `shots` = seluruh daftar (cara lama); `tambah` / `hapus` = hanya perubahan orang ini (C5), aman bila dua orang menyunting bersamaan.
+        onlyKeys(body, ['shots', 'tambah', 'hapus']);
+        return { kecualikan: await setShotExclusions(ws, { batch: batchParam(params.batch), shots: body.shots, tambah: body.tambah, hapus: body.hapus, actor }) };
       },
     },
     {
-      // Des 2026: the owner's claim tags per shot (which shots SHOW "anti kusut", "melar", …). Owner
-      // only: they steer every Batch Remix built from this batch. One shot (`set`) or many (`shots` +
+      // Des 2026: the owner's claim tags per shot (which shots SHOW "anti kusut", "melar", …). Semua
+      // peran (keputusan owner 16 Des, tanpa tingkatan): they steer every Batch Remix built from this batch. One shot (`set`) or many (`shots` +
       // `tambah` / `hapus`). The engine gets them in job.json as `koreksi_shot`.
       method: 'POST',
       path: '/api/engine/batches/:batch/tag',
-      handle: async ({ req, params, actor, role }) => {
-        if (actor !== 'user' || role !== 'owner') throw new ApiError(403, 'FORBIDDEN', 'Hanya owner yang boleh menandai klaim shot');
+      handle: async ({ req, params, actor }) => {
+        if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh menandai klaim potongan');
         const body = await readJsonBody(req);
         onlyKeys(body, ['set', 'shots', 'tambah', 'hapus']);
         const b = body as Record<string, unknown>;

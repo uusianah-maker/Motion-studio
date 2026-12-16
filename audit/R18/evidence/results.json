@@ -30,13 +30,8 @@
     "detail": "\"vo\""
   },
   {
-    "id": "R18-07 Beat Spot: preset + \"Keduanya\" → job.json preset aysilla-beatspot, audio_pilihan keduanya, durasi preset 15–18; \"auto\" tidak dikirim",
-    "ok": true,
-    "detail": "{\"preset\":\"aysilla-beatspot\",\"audio\":\"keduanya\",\"bs\":{\"sound\":null,\"durasi\":[15,18],\"tagline\":null,\"urutan_shot\":[],\"kecualikan_shot\":[],\"sumber_orang\":{},\"seed\":1}}"
-  },
-  {
-    "id": "R18-99 0 error JS",
-    "ok": true,
-    "detail": ""
+    "id": "R18-XX run selesai tanpa exception",
+    "ok": false,
+    "detail": "TimeoutError: locator.setInputFiles: Timeout 30000ms exceeded. Call log: \u001b[2m  - waiting for getByRole('region', { name: 'Footage dan sound' }).getByLabel('Footage orang')\u001b[22m"
   }
 ]

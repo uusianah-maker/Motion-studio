@@ -494,9 +494,11 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/projects',
-      handle: async ({ req, ws }) => {
+      handle: async ({ req, ws, role }) => {
         const body = await readJsonBody(req);
         onlyKeys(body, ['name', 'project_id', 'fitur']);
+        // Reviewer hanya boleh membuat proyek Batch Remix (halaman Batch membuatnya sebelum Susun).
+        if (role === 'reviewer' && body.fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
         const name = str(body, 'name', { max: 120 })!.trim();
         const project_id = str(body, 'project_id', { optional: true, max: 64 }) ?? `p-${randomBytes(6).toString('hex')}`;
         // R22: the page that makes the project says which feature it is for (Edit: none → editor).
@@ -544,6 +546,22 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       },
     },
     {
+      // A11: SATU pintu status render untuk semua varian sebuah proyek batch (hanya dari memori server,
+      // tanpa membaca folder hasil), supaya halaman tidak memantau per varian tiap 1,5 detik.
+      method: 'GET',
+      path: '/api/projects/:project_id/variants/render-status',
+      handle: async ({ ws, params, svc }) => {
+        const list = await svc.listVariants(params.project_id!);
+        const j = jobsFor(ws);
+        const varian = list.map((p) => {
+          const job = j.list(p.project_id)[0] ?? null;
+          return { project_id: p.project_id, name: p.name, state: variantState(p), render: job ? { job_id: job.job_id, status: job.status, progress: job.progress, output_name: job.output?.name ?? job.output_name, problems: job.problems, error: job.error } : null };
+        });
+        const n = (s: RenderJobView['status']) => varian.filter((v) => v.render?.status === s).length;
+        return { varian, ringkas: { menunggu: n('queued'), berjalan: n('running'), selesai: n('completed'), gagal: n('failed') + n('blocked'), dibatalkan: n('cancelled'), aktif: n('queued') + n('running') } };
+      },
+    },
+    {
       method: 'POST',
       path: '/api/projects/:project_id/variants',
       handle: async ({ req, params, svc, actor }) => {
@@ -556,7 +574,9 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/projects/:project_id/variant-approval',
-      handle: async ({ req, params, svc, actor }) => {
+      handle: async ({ req, ws, params, svc, actor, role }) => {
+        // Aturan lama tetap untuk fitur lain: di luar Batch Remix Editor tidak boleh menyetujui varian.
+        if (role === 'editor' && (await readProject(ws, params.project_id!)).fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Editor tidak boleh melakukan ini');
         const body = await readJsonBody(req);
         onlyKeys(body, ['expected_revision', 'approved']);
         const r = await svc.setVariantApproval({ project_id: params.project_id!, expected_revision: revision(body), approved: body.approved, actor });
@@ -566,7 +586,9 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/projects/:project_id/variants/render',
-      handle: async ({ req, ws, params, svc, actor }) => {
+      handle: async ({ req, ws, params, svc, actor, role }) => {
+        // Aturan lama tetap untuk fitur lain: di luar Batch Remix Reviewer tidak boleh merender.
+        if (role === 'reviewer' && (await readProject(ws, params.project_id!)).fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
         const body = await readJsonBody(req);
         onlyKeys(body, ['short_side', 'accept_brand_warnings', 'cek_saja']);
         const short = body.short_side;
@@ -724,9 +746,16 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/projects/:project_id/meta',
-      handle: async ({ req, params, svc, actor }) => {
+      handle: async ({ req, ws, params, svc, actor, role }) => {
         const body = await readJsonBody(req);
         onlyKeys(body, ['expected_revision', 'name', 'status', 'brand_id', 'fitur']);
+        // Reviewer: hanya pada proyek Batch Remix. Boleh mengisi merek (sebelum Susun) dan menyembunyikan / mengembalikan
+        // batch lama (status archived / active); mengganti nama atau fitur tetap tidak.
+        if (role === 'reviewer') {
+          const statusBatch = body.status === 'archived' || body.status === 'active';
+          const aneh = Object.keys(body).some((k) => k !== 'expected_revision' && k !== 'brand_id' && !(k === 'status' && statusBatch));
+          if (aneh || (await readProject(ws, params.project_id!)).fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
+        }
         const r = await svc.updateProjectMeta({ project_id: params.project_id!, expected_revision: revision(body), name: body.name, status: body.status, brand_id: body.brand_id, fitur: body.fitur, actor });
         return { project: projectView(r.result), clocks_ok: r.clocks.ok };
       },
@@ -735,9 +764,10 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       // Keluhan tim 24 Nov: delete a project from the list → Trash (restorable, media kept).
       method: 'POST',
       path: '/api/projects/:project_id/hapus',
-      handle: async ({ req, params, svc, actor }) => {
+      handle: async ({ req, ws, params, svc, actor, role }) => {
         const body = await readJsonBody(req);
         onlyKeys(body, ['expected_revision']);
+        if (role === 'reviewer' && (await readProject(ws, params.project_id!)).fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
         const r = await svc.trashProject({ project_id: params.project_id!, expected_revision: revision(body), actor });
         return { project: projectView(r.result), clocks_ok: r.clocks.ok };
       },
@@ -757,7 +787,8 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/trash/projects/:project_id/restore',
-      handle: async ({ ws, params, svc, actor }) => {
+      handle: async ({ ws, params, svc, actor, role }) => {
+        if (role === 'reviewer' && (await readProject(ws, params.project_id!).catch(() => null))?.fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
         const r = await svc.restoreProject({ project_id: params.project_id!, actor });
         return { project: await summaryOf(ws, r.result), clocks_ok: r.clocks.ok };
       },
@@ -875,11 +906,15 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/media/import',
-      handle: async ({ req, res, url, ws, svc, actor }) => {
+      handle: async ({ req, res, url, ws, svc, actor, role }) => {
         const scope = scopeFrom(url);
         const display_name = url.searchParams.get('display_name') ?? undefined;
         if (display_name !== undefined && (!display_name.trim() || display_name.length > 200)) throw bad('display_name tidak valid');
-        if (scope.kind === 'project') await readProject(ws, scope.project_id); // 404 before receiving any bytes
+        if (scope.kind === 'project') {
+          const proyek = await readProject(ws, scope.project_id); // 404 before receiving any bytes
+          // Halaman Batch mengunggah video bahan ke proyek fitur batch: semua peran boleh (tanpa tingkatan).
+          if (role === 'reviewer' && proyek.fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
+        } else if (role === 'reviewer') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
         const release = await imports.acquire(req, res);
         try {
           const up = await receiveUpload(ws, req, uploadOpts);
@@ -1016,14 +1051,16 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/projects/:project_id/render',
-      handle: async ({ req, ws, params, actor }) => {
+      handle: async ({ req, ws, params, actor, role }) => {
         const body = await readJsonBody(req);
         onlyKeys(body, ['output_name', 'short_side', 'accept_brand_warnings']);
         if (body.accept_brand_warnings !== undefined && typeof body.accept_brand_warnings !== 'boolean') throw bad('accept_brand_warnings harus true/false');
         const project = await readProject(ws, params.project_id!);
+        // Aturan peran membuka render untuk semua peran (Batch Remix tanpa tingkatan); Reviewer hanya untuk varian batch.
+        if (role === 'reviewer' && !(project.variant && project.fitur === 'batch')) throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
         // A variant renders only as approved (same rule as "Render varian disetujui"), whoever asks.
         if (project.variant && variantState(project) !== 'approved')
-          throw new ApiError(409, 'NOT_APPROVED', `Varian ini ${variantState(project) === 'changed' ? 'diubah setelah disetujui' : 'belum disetujui'}. Minta Owner / Reviewer menyetujuinya dulu, baru render.`);
+          throw new ApiError(409, 'NOT_APPROVED', `Varian ini ${variantState(project) === 'changed' ? 'diubah setelah disetujui' : 'belum disetujui'}. ${project.fitur === 'batch' ? 'Setujui dulu (di tabel Batch Remix atau dialog varian), baru render.' : 'Minta Owner / Reviewer menyetujuinya dulu, baru render.'}`);
         const raw = str(body, 'output_name', { optional: true, max: 120 });
         const short = body.short_side;
         if (short !== undefined && short !== 720 && short !== 1080) throw bad('short_side wajib 720 atau 1080');
@@ -1083,7 +1120,12 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/render/jobs/:job_id/cancel',
-      handle: async ({ ws, params }) => {
+      handle: async ({ ws, params, role }) => {
+        if (role === 'reviewer') {
+          const j = jobsFor(ws).get(params.job_id!);
+          const pr = j ? await readProject(ws, j.project_id).catch(() => null) : null;
+          if (j && !(pr?.variant && pr.fitur === 'batch')) throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
+        }
         const job = jobsFor(ws).cancel(params.job_id!);
         if (!job) throw new ApiError(404, 'NOT_FOUND', 'Job render tidak ditemukan');
         return { job };

@@ -260,7 +260,7 @@ export function mediaKind(probe: { video_codec: string | null; audio_codec: stri
 
 /** Shot Library labels from the engine (snake_case English-ish) in plain Indonesian (audit 14 Nov). */
 const SHOT_WORDS: Record<string, string> = {
-  framing: 'bingkai', full_body: 'seluruh badan', medium: 'setengah badan', dekat: 'dekat', closeup: 'close-up', closeup_produk: 'close-up produk',
+  framing: 'bingkai', full_body: 'seluruh badan', medium: 'setengah badan', dekat: 'dekat', closeup: 'dekat sekali', closeup_produk: 'produk dari dekat',
   wajah_bicara: 'wajah bicara', wajah_dekat: 'wajah dekat', kosong: 'kosong', teks_bawaan: 'ada teks di gambar', buram: 'buram', ada_orang: 'ada orang',
   produk: 'produk', bahan: 'bahan',
 };

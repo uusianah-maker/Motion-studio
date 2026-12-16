@@ -1,0 +1,47 @@
+[
+  {
+    "id": "R17-01 Menu dikelompokkan: Alur kerja (1–3), Bahan, Pengaturan",
+    "ok": false,
+    "detail": "{\"Alur kerja\":[\"1. Buat video\",\"2. Edit\",\"3. Hasil\"],\"Bahan\":[\"Media\",\"Potongan\",\"Brand\"],\"Pengaturan\":[\"AI\",\"Storage\",\"Trash\"]}"
+  },
+  {
+    "id": "R17-02 Transfer, Beat Spot, Generate, Batch bukan menu terpisah lagi",
+    "ok": true,
+    "detail": "✚ 1. Buat video ▤ 2. Edit ⤓ 3. Hasil ◇ Media ▣ Potongan ◆ Brand ✦ AI ▥ Storage ♲ Trash"
+  },
+  {
+    "id": "R17-03 \"Buat video\" = 4 kartu, masing-masing \"Kapan dipakai\" + \"Siapkan\"",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R17-04 Kartu membuka fiturnya di dalam \"Buat video\" (tab cara lain di atas, menu tetap \"1. Buat video\")",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R17-05 Pindah cara lewat tab (Beat Spot → Motion Transfer)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R17-06 URL lama dialihkan (#/transfer, #/generate, #/editor → alamat baru, halaman benar)",
+    "ok": true,
+    "detail": "true true true #/edit"
+  },
+  {
+    "id": "R17-07 Setelah draf jadi: tombol \"Buka di Edit\" membuka 2. Edit",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R17-08 HP 390px: tanpa scroll samping, semua menu terjangkau",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "id": "R17-99 0 error JS",
+    "ok": true,
+    "detail": ""
+  }
+]

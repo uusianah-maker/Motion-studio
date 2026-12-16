@@ -17,6 +17,10 @@ Mode job (--job): job.json {"mode": "pisah", "batch", "video_saja"?, "shot_tikto
   Progres: satu JSON per baris di stdout {tahap, persen, pesan}. Hasil: <job_dir>/out/pisah.json.
   Kode keluar: 0 selesai, 2 ditolak, 1 gagal teknis (status + alasan di out/pisah.json, progres "ditolak"/"gagal").
   Duplikat unggahan dikenali dari sidik isi (bukan nama/ukuran). Tanpa GPU, Demucs otomatis memakai CPU.
+  Tahan terputus (audit A10): hasil tiap video ditulis lewat nama sementara lalu diganti nama, jadi berkas setengah jadi
+  tidak pernah dianggap beres; video rusak dilewati dan dilaporkan di out/pisah.json "video_gagal"; Shot Library disimpan
+  per video, dan jalan ulang hanya menganalisa video yang belum punya potongan.
+  Beban (A11, PC ini server situs): maks 2 pekerja/thread + prioritas rendah untuk ffmpeg, Demucs, Whisper, OpenCV, OCR.
 """
 
 import argparse
@@ -33,7 +37,8 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "batch"))
-from jalur import BATCH_PY as DEMUCS_PY, KONTEN, ROOT, dengan_akhiran, nama_aman, nama_unik  # noqa: E402  (Demucs + OpenCV; Windows/Linux)
+from jalur import (BATCH_PY as DEMUCS_PY, KONTEN, ROOT, batasi_beban, dengan_akhiran, ffmpeg_hemat,  # noqa: E402  (Demucs + OpenCV; Windows/Linux)
+                   kw_proses_ringan, nama_aman, nama_unik)
 MODEL = "htdemucs_ft"
 EXT = {".mp4", ".mov"}
 NAMA_BATCH = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
@@ -85,8 +90,32 @@ def _log(msg: str, job: bool) -> None:
     print(msg, file=sys.stderr if job else sys.stdout, flush=True)
 
 
+def _ffmpeg_ke(args: list[str], tujuan: Path, sink) -> None:
+    """Jalankan ffmpeg ke berkas sementara di <batch>/_sementara lalu ganti nama: tujuan tidak pernah setengah jadi."""
+    tmp = tujuan.parent.parent / "_sementara" / tujuan.name
+    tmp.parent.mkdir(exist_ok=True)
+    tmp.unlink(missing_ok=True)
+    subprocess.run(ffmpeg_hemat([*args, str(tmp)]), check=True, stdout=sink, **kw_proses_ringan())
+    os.replace(tmp, tujuan)
+
+
+def _detail(e: Exception) -> str:
+    """Rincian teknis: hanya untuk catatan (stderr), tidak pernah ditampilkan ke pemakai."""
+    if isinstance(e, subprocess.CalledProcessError):
+        return f"{Path(str(e.cmd[0])).stem} gagal (kode {e.returncode})"
+    return f"{type(e).__name__}: {e}"[:200]
+
+
+def _alasan(e: Exception) -> str:
+    """Alasan untuk pemakai: kalimat biasa yang tetap."""
+    if isinstance(e, ValueError):
+        return "Video ini rusak atau tidak bisa dibaca, jadi dilewati."
+    return "Video ini gagal diproses, jadi dilewati."
+
+
 def pisah_batch(batch: str, video_saja=False, cpu=False, progres=None, job=False) -> list[dict]:
-    """Pisahkan semua video di konten/1-upload/<batch>. Return [{file, video, vokal, musik}] (path absolut / None)."""
+    """Pisahkan semua video di konten/1-upload/<batch>. Return [{file, video, vokal, musik, gagal?}] (path absolut / None).
+    Video rusak / gagal diproses dilewati (kunci "gagal" berisi alasannya); video lain tetap selesai."""
     progres = progres or (lambda *a: None)
     src_dir = KONTEN / "1-upload" / batch
     if not src_dir.is_dir():
@@ -95,6 +124,7 @@ def pisah_batch(batch: str, video_saja=False, cpu=False, progres=None, job=False
     dirs = {k: out / k for k in ("video-bisu", "audio-asli", "vokal", "musik")}
     for d in dirs.values():
         d.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(out / "_sementara", ignore_errors=True)  # sisa kerja yang terputus
     sink = sys.stderr if job else None
 
     videos = sorted(p for p in src_dir.iterdir() if p.suffix.lower() in EXT)
@@ -102,21 +132,27 @@ def pisah_batch(batch: str, video_saja=False, cpu=False, progres=None, job=False
     # nama_unik: dua file berbeda tidak pernah jadi satu nama footage (tidak saling menimpa).
     nama = nama_unik([v.stem for v in videos])
     todo_stem = []
+    gagal: dict[str, str] = {}  # nama video -> alasan
     for i, v in enumerate(videos):
         name = nama[v.stem]
         progres("pisah_video", 10 + int(30 * i / max(1, len(videos))), v.name)
         bisu = dirs["video-bisu"] / f"{name}.mp4"
         asli = dirs["audio-asli"] / f"{name}.wav"
-        if not bisu.exists():
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(v), "-map", "0:v:0", "-c", "copy", "-an", str(bisu)],
-                           check=True, stdout=sink)
-        if video_saja or not has_audio(v):
-            # --video-saja: audio footage tidak dipakai (mis. arahan dari belakang kamera); VO dari batch lain.
-            _log(f"  ! {v.name}: {'audio tidak dipakai' if video_saja else 'tidak ada audio'}, hanya video bisu", job)
+        try:
+            if not bisu.exists():
+                if not video_valid(v):
+                    raise ValueError("Video ini rusak atau tidak bisa dibaca, jadi dilewati.")
+                _ffmpeg_ke(["-v", "error", "-y", "-i", str(v), "-map", "0:v:0", "-c", "copy", "-an"], bisu, sink)
+            if video_saja or not has_audio(v):
+                # --video-saja: audio footage tidak dipakai (mis. arahan dari belakang kamera); VO dari batch lain.
+                _log(f"  ! {v.name}: {'audio tidak dipakai' if video_saja else 'tidak ada audio'}, hanya video bisu", job)
+                continue
+            if not asli.exists():
+                _ffmpeg_ke(["-v", "error", "-y", "-i", str(v), "-map", "0:a:0", "-c:a", "pcm_s16le", "-ar", "44100"], asli, sink)
+        except (subprocess.CalledProcessError, ValueError, OSError) as e:
+            gagal[name] = _alasan(e)
+            _log(f"  ! {v.name}: dilewati, {gagal[name]} [{_detail(e)}]", job)
             continue
-        if not asli.exists():
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(v), "-map", "0:a:0", "-c:a", "pcm_s16le", "-ar", "44100", str(asli)],
-                           check=True, stdout=sink)
         if not (dirs["vokal"] / f"{name}.wav").exists() or not (dirs["musik"] / f"{name}.wav").exists():
             todo_stem.append(asli)
 
@@ -125,33 +161,62 @@ def pisah_batch(batch: str, video_saja=False, cpu=False, progres=None, job=False
         if not cpu and not ada_cuda():
             cpu = True
             _log("  ! GPU tidak tersedia: Demucs memakai CPU (lebih lambat)", job)
-        progres("stem_splitter", 45, f"Demucs: {len(todo_stem)} audio ({'CPU' if cpu else 'GPU'})")
-        tmp = tempfile.mkdtemp(dir=out, prefix="_demucs-")
-        try:
-            subprocess.run(
-                [str(DEMUCS_PY), "-m", "demucs", "-n", MODEL, "--two-stems=vocals",
-                 "-d", "cpu" if cpu else "cuda", "-o", tmp, *map(str, todo_stem)],
-                check=True, stdout=sink,
-            )
-            for a in todo_stem:
+        # Satu audio per panggilan: hasil tiap video langsung tersimpan, satu audio rusak tidak menggagalkan yang lain.
+        for k, a in enumerate(todo_stem):
+            progres("stem_splitter", 45 + int(29 * k / len(todo_stem)),
+                    f"Memisah suara {k + 1}/{len(todo_stem)}: {a.stem}")
+            tmp = tempfile.mkdtemp(dir=out, prefix="_demucs-")
+            try:
+                subprocess.run([str(DEMUCS_PY), "-m", "demucs", "-n", MODEL, "--two-stems=vocals", "-j", "1",
+                                "-d", "cpu" if cpu else "cuda", "-o", tmp, str(a)],
+                               check=True, stdout=sink, **kw_proses_ringan())
                 stem_dir = Path(tmp) / MODEL / a.stem
-                shutil.move(str(stem_dir / "vocals.wav"), dirs["vokal"] / f"{a.stem}.wav")
-                shutil.move(str(stem_dir / "no_vocals.wav"), dirs["musik"] / f"{a.stem}.wav")
-        finally:
-            # Windows kadang masih memegang folder sesaat (ENOTEMPTY); sisa folder sementara tidak boleh menggagalkan job.
-            for _ in range(5):
-                shutil.rmtree(tmp, ignore_errors=True)
-                if not Path(tmp).exists():
-                    break
-                time.sleep(0.5)
+                os.replace(stem_dir / "no_vocals.wav", dirs["musik"] / f"{a.stem}.wav")
+                os.replace(stem_dir / "vocals.wav", dirs["vokal"] / f"{a.stem}.wav")  # terakhir: vokal ada = keduanya ada
+            except (subprocess.CalledProcessError, OSError) as e:
+                gagal[a.stem] = "Suara video ini gagal dipisah, coba unggah ulang."
+                _log(f"  ! {a.stem}: {gagal[a.stem]} [{_detail(e)}]", job)
+            finally:
+                # Windows kadang masih memegang folder sesaat (ENOTEMPTY); sisa folder sementara tidak boleh menggagalkan job.
+                for _ in range(5):
+                    shutil.rmtree(tmp, ignore_errors=True)
+                    if not Path(tmp).exists():
+                        break
+                    time.sleep(0.5)
+    shutil.rmtree(out / "_sementara", ignore_errors=True)
     _log(f"Selesai -> {out}", job)
 
     def ada(p: Path):
         return str(p.resolve()).replace("\\", "/") if p.exists() else None
 
-    return [{"file": v.name, "video": ada(dirs["video-bisu"] / f"{nama[v.stem]}.mp4"),
-             "vokal": ada(dirs["vokal"] / f"{nama[v.stem]}.wav"), "musik": ada(dirs["musik"] / f"{nama[v.stem]}.wav")}
-            for v in videos]
+    hasil = []
+    for v in videos:
+        n = nama[v.stem]
+        h = {"file": v.name, "video": ada(dirs["video-bisu"] / f"{n}.mp4"),
+             "vokal": ada(dirs["vokal"] / f"{n}.wav"), "musik": ada(dirs["musik"] / f"{n}.wav")}
+        if n in gagal:
+            h["gagal"] = gagal[n]
+        hasil.append(h)
+    return hasil
+
+
+def jalankan_shotlib(cmd: list[str], data: Path, progres, video_gagal: list, nama_asli: dict | None = None) -> int:
+    """Jalankan shotlib.py --jsonl: baris JSON di stdout = kemajuan per video (diteruskan ke app) atau video yang
+    dilewati karena rusak (masuk video_gagal); log biasa ke stderr. Kode keluar shotlib dikembalikan."""
+    p = subprocess.Popen(cmd, cwd=data, stdout=subprocess.PIPE, stderr=sys.stderr, text=True, encoding="utf-8",
+                         errors="replace", **kw_proses_ringan())
+    for baris in p.stdout:
+        try:
+            d = json.loads(baris)
+        except ValueError:
+            print(baris.rstrip(), file=sys.stderr, flush=True)
+            continue
+        if d.get("tahap") == "video_gagal":
+            f = d.get("file", "?")  # nama video hasil pisah -> nama unggahan asli (satu video, satu nama)
+            video_gagal.append({"file": (nama_asli or {}).get(f, f), "alasan": d.get("alasan", "")})
+        else:
+            progres("shot_library", 75 + int(23 * min(1.0, d.get("persen", 0) / 100)), d.get("pesan", ""))
+    return p.wait()
 
 
 def jalankan_job(job_dir: Path) -> int:
@@ -169,10 +234,10 @@ def jalankan_job(job_dir: Path) -> int:
 
     job = json.loads((job_dir / "job.json").read_text(encoding="utf-8"))
     if job.get("mode") != "pisah":
-        return tolak("job.json bukan mode pisah")
+        return tolak("Pekerjaan ini bukan pekerjaan memisah video. Coba unggah ulang videonya.")
     batch = str(job.get("batch", ""))
     if not NAMA_BATCH.match(batch) or ".." in batch:
-        return tolak("nama batch hanya huruf, angka, _ . - (maks 80)")
+        return tolak("Nama batch hanya boleh huruf, angka, garis bawah, titik, dan tanda hubung (maksimal 80 huruf).")
     progres("cek_input", 2, batch)
     masuk = job_dir / "masuk"
     files = sorted(p for p in masuk.iterdir() if p.is_file() and p.suffix.lower() in EXT) if masuk.is_dir() else []
@@ -181,14 +246,16 @@ def jalankan_job(job_dir: Path) -> int:
                     for f in files if not video_valid(f)]
     files = [f for f in files if f.name not in {x["file"] for x in file_ditolak}]
     if file_ditolak and not files and not (KONTEN / "1-upload" / batch).is_dir():
-        return tolak("semua unggahan rusak / bukan video: " + ", ".join(x["file"] for x in file_ditolak))
+        return tolak("Semua video yang diunggah rusak atau tidak bisa dibaca: " + ", ".join(x["file"] for x in file_ditolak))
     upload = KONTEN / "1-upload" / batch
     if not files and not upload.is_dir():
-        return tolak("tidak ada video (.mp4/.mov) di masuk/ dan batch belum ada")
+        return tolak("Tidak ada video yang diunggah dan batch ini belum ada. Unggah videonya dulu.")
 
     # Salin unggahan ke konten/1-upload/<batch>. Nama sama + isi beda = diberi akhiran -2, -3, ...
     upload.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(upload / "_sementara", ignore_errors=True)  # sisa salinan yang terputus
     baru = []
+    asal = {}  # nama salinan di 1-upload -> nama file yang diunggah pemakai
     for i, f in enumerate(files):
         progres("salin", 2 + int(8 * i / max(1, len(files))), f.name)
         aman = nama_aman(f.stem)  # nama yang diterima Motion Studio (id footage/shot)
@@ -199,43 +266,48 @@ def jalankan_job(job_dir: Path) -> int:
             tujuan = upload / f"{dengan_akhiran(aman, n)}{f.suffix.lower()}"
             n += 1
         if not tujuan.exists():
-            shutil.copy2(f, tujuan)
+            tmp = upload / "_sementara" / tujuan.name  # salin lewat nama sementara: salinan setengah jadi tidak dianggap beres
+            tmp.parent.mkdir(exist_ok=True)
+            shutil.copy2(f, tmp)
+            os.replace(tmp, tujuan)
         baru.append(tujuan.stem)
+        asal[tujuan.name] = f.name
 
+    shutil.rmtree(upload / "_sementara", ignore_errors=True)
     hasil = pisah_batch(batch, bool(job.get("video_saja")), bool(job.get("cpu")), progres, job=True)
 
-    # Shot Library untuk footage baru (sekalian di akhir pisah, supaya halaman Shot Library langsung punya data).
-    progres("shot_library", 75, "membuat Shot Library + thumbnail")
-    cmd = [str(DEMUCS_PY), str(ROOT / "pipeline" / "batch" / "shotlib.py"), batch]
+    # Shot Library: hanya video yang belum punya potongan (--lanjut). Disimpan per video oleh shotlib, jadi kalau proses
+    # terputus (server memotong job di menit ke-30) hasil yang sudah jadi tetap ada dan jalan ulang melanjutkan.
+    progres("shot_library", 75, "membaca potongan gambar")
+    cmd = [str(DEMUCS_PY), str(ROOT / "pipeline" / "batch" / "shotlib.py"), batch, "--lanjut", "--jsonl"]
     if job.get("shot_tiktok"):
         cmd.append("--tiktok")
     bk_job = job_dir / str(job.get("brand_kit") or "brand_kit.json")
     if bk_job.exists():  # kosakata Whisper dari Brand Kit job (multi-brand), bukan brandkit/aysilla.json repo
         cmd += ["--brandkit", str(bk_job)]
     lib_path = KONTEN / "2-dipisah" / batch / "shots.json"
-    if lib_path.exists():
-        lama = set(json.loads(lib_path.read_text(encoding="utf-8"))["footage"])
-        perlu = [s for s in dict.fromkeys(baru) if s not in lama]
-        if not perlu:
-            cmd = None  # semua footage sudah ada di Shot Library
-        else:
-            cmd += ["--hanya", *perlu]
-    if cmd:
-        # R20: cwd = folder data (MOTION_ENGINE_DATA), skrip tetap dari folder kode.
-        data = Path(os.environ["MOTION_ENGINE_DATA"]).resolve() if os.environ.get("MOTION_ENGINE_DATA") else ROOT
-        subprocess.run(cmd, check=True, cwd=data, stdout=sys.stderr)
+    # R20: cwd = folder data (MOTION_ENGINE_DATA), skrip tetap dari folder kode.
+    data = Path(os.environ["MOTION_ENGINE_DATA"]).resolve() if os.environ.get("MOTION_ENGINE_DATA") else ROOT
+    video_gagal = [{"file": asal.get(h["file"], h["file"]), "alasan": h["gagal"]} for h in hasil if h.get("gagal")]
+    nama_asli = {Path(h["video"]).name: asal.get(h["file"], h["file"]) for h in hasil if h.get("video")}
+    rc = jalankan_shotlib(cmd, data, progres, video_gagal, nama_asli)
+    if rc != 0:
+        raise subprocess.CalledProcessError(rc, cmd)
 
     lib = json.loads(lib_path.read_text(encoding="utf-8")) if lib_path.exists() else {"shots": []}
     doc = {"schema": "pisah/1", "status": "selesai", "batch": batch, "dipisah_pada": int(time.time() * 1000),
            "video_saja": bool(job.get("video_saja")), "hasil": hasil, "file_ditolak": file_ditolak,
+           "video_gagal": video_gagal,
            "shot_library": str(lib_path.resolve()).replace("\\", "/") if lib_path.exists() else None,
            "jumlah_shot": len(lib["shots"])}
     (out_dir / "pisah.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
-    progres("selesai", 100, f"{len(hasil)} video, {doc['jumlah_shot']} shot")
+    progres("selesai", 100, f"{len(hasil) - len(video_gagal)} video, {doc['jumlah_shot']} potongan"
+            + (f", {len(video_gagal)} video dilewati" if video_gagal else ""))
     return 0
 
 
 def main() -> None:
+    batasi_beban()  # PC server: prioritas Idle + maks 2 thread
     sys.stdout.reconfigure(encoding="utf-8")  # progres JSON-lines dibaca app sebagai UTF-8 (Windows: cp1252)
     sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
@@ -252,7 +324,7 @@ def main() -> None:
             raise
         except Exception as e:  # gagal teknis: kode 1, runner boleh mencoba ulang
             traceback.print_exc()
-            alasan = f"{type(e).__name__}: {e}"[:300]
+            alasan = "Proses video gagal, coba lagi sebentar lagi atau unggah ulang."  # rincian teknis ada di traceback (stderr)
             try:
                 out = Path(args.job) / "out"
                 out.mkdir(parents=True, exist_ok=True)

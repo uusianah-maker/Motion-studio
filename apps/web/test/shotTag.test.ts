@@ -41,7 +41,7 @@ describe('owner shot tags (web)', () => {
 
   it('sentence badge: cocok / belum ada shot demo; nothing for old reports, no claim, or only CTA/price', () => {
     expect(lineMatch({ klaim: ['anti_kusut'], cocok: true })).toEqual({ text: 'cocok: anti kusut', kind: 'ok' });
-    expect(lineMatch({ klaim: ['melar', 'adem'], cocok: false })).toEqual({ text: 'belum ada shot demo: melar, adem', kind: 'warn' });
+    expect(lineMatch({ klaim: ['melar', 'adem'], cocok: false })).toEqual({ text: 'belum ada potongan yang memperlihatkan: melar, adem', kind: 'warn' });
     expect(lineMatch({})).toBeNull();
     expect(lineMatch({ klaim: [], cocok: null })).toBeNull();
     expect(lineMatch({ klaim: ['cta', 'harga'], cocok: false })).toBeNull();
