@@ -103,21 +103,32 @@ def _jenis(alasan: str | None) -> str | None:
     return None if not alasan else ("superlatif" if alasan.startswith("kata terlarang") else alasan)
 
 
+def _kena(k: dict, buang_otomatis) -> str | None:
+    """Alasan kalimat k dibuang (teknis / brand lain / jenis yang dicentang tim), atau None/falsy bila dipakai."""
+    return k["teknis"] or k.get("brand_lain") or (_jenis(k["saran_buang"]) in buang_otomatis and k["saran_buang"])
+
+
+def semua_terbuang(vo: dict, buang_otomatis) -> bool:
+    """True kalau SEMUA kalimat VO ini kena aturan buang (mis. narasi pendek "Buruan, stok terbatas!" dengan
+    "urgensi" dicentang): VO itu dilewati dengan alasan, bukan menggagalkan seluruh batch (audit 15 Des A8)."""
+    return not any(not _kena(k, buang_otomatis) for k in vo["kalimat"])
+
+
 def susun(vo: dict, rng: random.Random, target: tuple[float, float] | None = None,
-          buang_otomatis: set[str] | frozenset = frozenset()) -> dict:
-    """Pilih kalimat VO untuk satu varian.
+          buang_otomatis: set[str] | frozenset = frozenset()) -> dict | None:
+    """Pilih kalimat VO untuk satu varian. None = semua kalimat kena aturan buang (lihat semua_terbuang).
 
     target: (min, maks) detik ucapan, atau None = tanpa batas (default, semua kalimat dipakai).
     buang_otomatis: jenis aturan yang boleh membuang kalimat (default kosong = hanya ditandai).
     """
     def kena(k):
-        return k["teknis"] or k.get("brand_lain") or (_jenis(k["saran_buang"]) in buang_otomatis and k["saran_buang"])
+        return _kena(k, buang_otomatis)
 
     boleh = [k for k in vo["kalimat"] if not kena(k)]
+    if not boleh:
+        return None
     dibuang = [{"dari": k["dari"], "sampai": k["sampai"], "teks": k["teks"], "jenis": kena(k), "sumber": "aturan"}
                for k in vo["kalimat"] if kena(k)]
-    saran = [{"dari": k["dari"], "sampai": k["sampai"], "teks": k["teks"], "jenis": k["saran_buang"]}
-             for k in boleh if k["saran_buang"]]
     pakai = list(boleh)
     ada_cta = "cta" in pakai[-1]["topik"]
     while target and panjang(pakai) > target[1] and len(pakai) > 2:
@@ -128,6 +139,10 @@ def susun(vo: dict, rng: random.Random, target: tuple[float, float] | None = Non
         k = rng.choice(calon)
         pakai.remove(k)
         dibuang.append({"dari": k["dari"], "sampai": k["sampai"], "teks": k["teks"], "jenis": "durasi", "sumber": "aturan"})
+    # Saran buang hanya untuk kalimat yang MASIH dipakai (dulu dihitung sebelum pemangkasan durasi: bisa menunjuk
+    # kalimat yang sudah tidak ada di video).
+    saran = [{"dari": k["dari"], "sampai": k["sampai"], "teks": k["teks"], "jenis": k["saran_buang"]}
+             for k in pakai if k["saran_buang"]]
     return _hasil(vo, pakai, dibuang, saran, target)
 
 
@@ -142,12 +157,14 @@ def _menyambung(k: dict) -> bool:
     return awal in SAMBUNG or k["teks"].rstrip().endswith(("...", "…"))
 
 
-def ragamkan(rv: dict, vo: dict, rng: random.Random, hindari: set[tuple], target=None) -> dict | None:
+def ragamkan(rv: dict, vo: dict, rng: random.Random, hindari: set[tuple], target=None, lindungi=None) -> dict | None:
     """Variasi kalimat VO antar varian (owner 14 Nov: audio tidak boleh identik antar varian).
 
     Varian pertama sebuah VO memakai susunan `rv` apa adanya. Varian berikutnya: 1-2 kalimat tengah
     dibuang dan/atau dua kalimat tengah yang berdiri sendiri ditukar. Hook (kalimat pertama) dan CTA tidak
     disentuh. Return None kalau tidak ada susunan baru yang belum dipakai (`hindari` = urutan id kalimat).
+    `lindungi(kalimat) -> bool`: kalimat yang menyebut produk, harga, klaim, atau ajakan beli TIDAK pernah dibuang
+    demi variasi, di posisi mana pun (audit 15 Des B11); boleh tetap ditukar tempat.
     """
     def kunci(ks):
         return tuple(k["id"] for k in ks)
@@ -165,7 +182,8 @@ def ragamkan(rv: dict, vo: dict, rng: random.Random, hindari: set[tuple], target
         # Buang 1-2 kalimat tengah yang tidak "ditempeli" kalimat sesudahnya.
         n_buang = rng.choice([0, 1, 1, 2]) if len(tengah_idx) >= 3 else rng.choice([0, 1])
         # Membuang kalimat penyambung itu sendiri aman; yang dijaga: kalimat SESUDAHNYA tidak menyambung.
-        bisa = [i for i in tengah_idx if not (i + 1 < len(pakai0) and _menyambung(pakai0[i + 1]))]
+        bisa = [i for i in tengah_idx if not (i + 1 < len(pakai0) and _menyambung(pakai0[i + 1]))
+                and not (lindungi and lindungi(pakai0[i]))]
         buang = set(rng.sample(bisa, min(n_buang, len(bisa)))) if bisa else set()
         pakai = [k for i, k in enumerate(pakai0) if i not in buang]
         # Tukar dua kalimat tengah bersebelahan yang sama-sama berdiri sendiri.
@@ -181,7 +199,10 @@ def ragamkan(rv: dict, vo: dict, rng: random.Random, hindari: set[tuple], target
         dibuang = list(rv["dibuang"]) + [{"dari": pakai0[i]["dari"], "sampai": pakai0[i]["sampai"],
                                           "teks": pakai0[i]["teks"], "jenis": "variasi", "sumber": "variasi"}
                                          for i in sorted(buang)]
-        return _hasil(vo, pakai, dibuang, rv["saran_buang"], target)
+        # Peringatan "saran buang" hanya untuk kalimat yang MASIH ada di susunan ini (dulu: basi, menunjuk kalimat
+        # yang sudah dibuang demi variasi).
+        ada = {k["dari"] for k in pakai}
+        return _hasil(vo, pakai, dibuang, [x for x in rv["saran_buang"] if x["dari"] in ada], target)
     return None
 
 
@@ -201,3 +222,41 @@ def _hasil(vo: dict, pakai: list[dict], dibuang: list[dict], saran: list[dict], 
         "cta_terucap": pakai[-1]["teks"] if "cta" in pakai[-1]["topik"] else None,
         "terlalu_pendek": bool(target) and panjang(pakai) < target[0],
     }
+
+
+# ---- Kalimat biasa untuk layar (audit 15 Des A1/A2/A4): kode lama tetap ada, `pesan` ditambahkan ----
+NAMA_ATURAN = {"urgensi": "mendesak, seperti stok terbatas atau buruan", "live": "menyebut siaran langsung",
+               "musiman": "menyebut hari raya atau musim tertentu", "superlatif": "memakai kata paling/terbaik"}
+
+
+def nama_aturan(jenis: str | None) -> str:
+    """Nama aturan (kode mesin) dalam bahasa sehari-hari."""
+    if not jenis:
+        return ""
+    if jenis.startswith("kata terlarang"):
+        kata = jenis.partition(":")[2].strip()
+        return f"memakai kata terlarang \"{kata}\"" if kata else "memakai kata terlarang"
+    return NAMA_ATURAN.get(jenis, jenis)
+
+
+def pesan_dibuang(d: dict) -> dict:
+    """Salinan entri `dibuang` + `kelompok` + `pesan` (kalimat biasa, memuat teks aslinya)."""
+    jenis, teks = d.get("jenis") or "", d.get("teks") or ""
+    if jenis.startswith("brand lain"):
+        kel, nama = "merek_lain", jenis.partition(":")[2].strip()
+        alasan = f"menyebut toko atau merek lain ({nama})" if nama else "menyebut toko atau merek lain"
+    elif jenis == "terlalu_pendek":
+        kel, alasan = "terlalu_pendek", "terlalu pendek untuk dipotong gambarnya"
+    elif jenis == "durasi":
+        kel, alasan = "durasi", "video harus masuk batas panjang yang kamu tentukan"
+    elif jenis == "variasi":
+        kel, alasan = "variasi", "demi variasi antar varian, supaya suaranya tidak sama persis"
+    else:
+        kel, alasan = "aturan", f"{nama_aturan(jenis)} dan kamu mencentang buang otomatis"
+    return {**d, "kelompok": kel, "pesan": f"Kalimat dibuang karena {alasan}: \"{teks}\""}
+
+
+def pesan_saran(sb: dict) -> str:
+    """Kalimat biasa untuk kalimat yang kena aturan tetapi masih dipakai (tim yang memutuskan)."""
+    teks = sb.get("teks") or ""
+    return f"Kalimat \"{teks}\" {nama_aturan(sb.get('jenis'))}. Masih dipakai di video; ganti narasinya atau buang varian ini kalau tidak mau."

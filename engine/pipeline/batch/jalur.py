@@ -13,6 +13,7 @@ R20 (owner: "Ya, pisahkan"): KODE bisa jalan dari folder rilis, DATA tetap di fo
 
 import os
 import re
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -75,3 +76,77 @@ def nama_unik(stems: list[str], maks: int = 40) -> dict[str, str]:
         hasil[s] = nama
         dipakai.add(nama.lower())
     return hasil
+
+
+PEKERJA_MAKS = 2  # aturan PC server: maks 2 pekerja untuk proses berat
+
+
+def buka_video(cv2, path):
+    """cv2.VideoCapture dengan pembaca video dibatasi PEKERJA_MAKS thread (cv2.setNumThreads TIDAK membatasi pembuka video).
+    OpenCV lama yang tak mengenal parameter ini jatuh ke pembuka biasa."""
+    cv2.setNumThreads(PEKERJA_MAKS)
+    try:
+        return cv2.VideoCapture(str(path), cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, PEKERJA_MAKS])
+    except (TypeError, cv2.error):
+        return cv2.VideoCapture(str(path))
+
+
+_THREAD_ENV = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS", "ORT_NUM_THREADS")
+_IDLE = 0x40  # IDLE_PRIORITY_CLASS (Windows)
+
+
+def env_ringan(env: dict | None = None) -> dict:
+    """Salinan lingkungan dengan semua pustaka hitung (torch/Demucs, CTranslate2/Whisper, ONNX, OpenCV) dibatasi
+    PEKERJA_MAKS thread. Dipakai untuk proses anak berat di PC server."""
+    e = dict(os.environ if env is None else env)
+    for k in _THREAD_ENV:
+        e[k] = str(PEKERJA_MAKS)
+    return e
+
+
+def kw_proses_ringan() -> dict:
+    """Argumen subprocess untuk kerja berat: thread dibatasi + (Windows) prioritas Idle sejak proses lahir."""
+    kw = {"env": env_ringan()}
+    if os.name == "nt":
+        kw["creationflags"] = _IDLE
+    return kw
+
+
+def batasi_beban() -> None:
+    """Dipanggil di awal skrip kerja berat (Pisah, Shot Library, cek beku): proses SENDIRI turun ke prioritas Idle,
+    thread pustaka hitung dibatasi PEKERJA_MAKS (diwarisi proses anak: ffmpeg, Demucs, Whisper). Tidak menyentuh proses lain."""
+    os.environ.update({k: str(PEKERJA_MAKS) for k in _THREAD_ENV})
+    if os.name == "nt":
+        try:
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            k32.SetPriorityClass(k32.GetCurrentProcess(), _IDLE)
+        except Exception:  # noqa: BLE001 - gagal menurunkan prioritas tidak boleh menggagalkan kerja
+            pass
+
+
+def ffmpeg_hemat(args: list[str]) -> list[str]:
+    """Argumen ffmpeg (tanpa kata 'ffmpeg') + batas thread: pembaca, penyaring, penyandi. `-threads` sebelum -i dan
+    sebelum berkas keluaran (argumen terakhir)."""
+    t = str(PEKERJA_MAKS)
+    a, hasil = list(args), []
+    for i, x in enumerate(a):
+        if x == "-i":
+            hasil += ["-threads", t]
+        hasil.append(x)
+    return ["ffmpeg", "-nostdin", "-filter_threads", t, "-filter_complex_threads", t, *hasil[:-1], "-threads", t, hasil[-1]]
+
+
+def tulis_atomik(path: Path, teks: str) -> None:
+    """Tulis lewat nama sementara lalu ganti nama: kalau proses mati di tengah, berkas lama tetap utuh."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(teks, encoding="utf-8")
+    for k in range(6):  # Windows: berkas bisa sedang dibaca proses lain sesaat
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if k == 5:
+                raise
+            time.sleep(0.3)

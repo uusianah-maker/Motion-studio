@@ -12,7 +12,9 @@ job.json (mode batch) yang dibaca:
   batch, jumlah, tujuan, seed, izinkan_musik_tanpa_lisensi, brief.produk, brief.placement, brand_kit,
   opsional: mode_ops (kompat|u3), hak_pakai_jelas (default false), akun_sendiri, shot_tiktok,
   buang_otomatis (default [] = tidak ada kalimat VO dibuang), batas_durasi (default null = tanpa batas),
-  vo_batch (VO dari batch lain), kecualikan_shot ([id shot] yang tidak boleh dipakai; disimpan di sisi app).
+  vo_batch (VO dari batch lain), kecualikan_shot ([id shot] yang tidak boleh dipakai; disimpan di sisi app),
+  merek_ruang_kerja ([nama merek di ruang kerja app]; merek selain merek aktif dianggap merek lain, KONTRAK §34),
+  audio_pilihan ("vo" | "musik" | "keduanya"; kosong = narasi saja TANPA musik, keputusan owner 14 Nov / 15 Des).
 """
 
 import json
@@ -59,10 +61,12 @@ class Ditolak(Exception):
     """Input tidak layak (bukan gagal teknis): kode keluar 2, alasan di out/rencana.json (kontrak §5.1)."""
 
 
-def tolak(out_dir: Path, alasan: str) -> int:
+def tolak(out_dir: Path, alasan: str, rincian: dict | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "rencana.json").write_text(json.dumps({"schema": "engine-rencana/1", "status": "ditolak", "alasan": alasan},
-                                                     ensure_ascii=False, indent=1), encoding="utf-8")
+    doc = {"schema": "engine-rencana/1", "status": "ditolak", "alasan": alasan}
+    if rincian:
+        doc["rincian"] = rincian  # KONTRAK §34: narasi_tidak_dipakai, calon_ditolak, saran
+    (out_dir / "rencana.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
     progres("ditolak", 100, alasan)
     return 2
 
@@ -125,8 +129,13 @@ def punya_track_music() -> bool:
 MAKS_AREA_BLUR = 8  # Motion Studio MAX_BLUR_REGIONS
 
 
-def blur_valid(regions: list[dict]) -> list[dict]:
-    """Rapikan area blur ke aturan validateBlur Motion Studio: di dalam bingkai, w/h >= 0.01, maks 8 area."""
+PRIORITAS_BLUR = {"logo": 0, "footer": 1, "teks": 2}
+
+
+def blur_valid(regions: list[dict], terbuang: list | None = None) -> list[dict]:
+    """Rapikan area blur ke aturan validateBlur Motion Studio: di dalam bingkai, w/h >= 0.01, maks 8 area.
+    Kalau lebih dari 8: kotak LOGO TikTok/akun diutamakan, lalu footer, lalu teks bawaan (terbesar dulu); yang
+    tidak muat dicatat di `terbuang` (dulu: terbesar dulu, logo kecil yang paling dulu terbuang tanpa kabar)."""
     out = []
     for r in regions:
         x, y = min(max(r["x"], 0.0), 0.99), min(max(r["y"], 0.0), 0.99)
@@ -134,9 +143,12 @@ def blur_valid(regions: list[dict]) -> list[dict]:
         if w < 0.01 or h < 0.01 or r["sampai_ms"] <= r["dari_ms"]:
             continue
         out.append({"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4),
-                    "dari_ms": int(r["dari_ms"]), "sampai_ms": int(r["sampai_ms"]), "radius": int(min(max(r.get("radius", 20), 2), 60))})
-    # Kalau lebih dari 8, utamakan area terbesar (watermark & footer), sisanya dilaporkan lewat peringatan.
-    return sorted(out, key=lambda r: -r["w"] * r["h"])[:MAKS_AREA_BLUR]
+                    "dari_ms": int(r["dari_ms"]), "sampai_ms": int(r["sampai_ms"]), "radius": int(min(max(r.get("radius", 20), 2), 60)),
+                    "_jenis": r.get("jenis", "teks")})
+    out.sort(key=lambda r: (PRIORITAS_BLUR.get(r["_jenis"], 2), -r["w"] * r["h"]))
+    if terbuang is not None:
+        terbuang += [r["_jenis"] for r in out[MAKS_AREA_BLUR:]]
+    return [{k: x for k, x in r.items() if k != "_jenis"} for r in out[:MAKS_AREA_BLUR]]
 
 
 def jangkar_batch(klip_video: list[dict], potongan: list[dict], shots: list[dict], caption_y):
@@ -175,7 +187,10 @@ def buat_ops(v: dict, brand: dict, mode: str, pakai_blur: bool, gaya: dict | Non
         op = {"op": "add_clip", "track_kind": "video", "media": f"$sumber:{p['footage']}",
               "start_ms": ms(p["start"]), "duration_ms": ms(p["dur"]), "in_ms": ms(p["in"]), "volume": 0}
         if pakai_blur and p["blur"]:
-            op["blur"] = blur_valid(p["blur"])  # Clip.blur U3d
+            terbuang = []
+            op["blur"] = blur_valid(p["blur"], terbuang)  # Clip.blur U3d
+            if terbuang:
+                v.setdefault("_blur_terpotong", []).append({"detik": round(p["start"], 2), "jenis": terbuang})
         if g.get("transisi") == "flash" and i > 0 and p["footage"] != potongan[i - 1]["footage"]:
             op["transition"] = {"type": "flash", "ms": gaya_mod.FLASH_MS}  # §12.1: flash putih saat ganti orang/footage
         ops.append(op)
@@ -274,9 +289,9 @@ def qc(v: dict, ops: list[dict], target, media: dict, terlarang: list[str], dura
         hasil.append({"cek": nama, "lulus": bool(lulus), "ket": ket})
 
     if target:
-        cek("durasi", target[0] <= v["durasi"] <= target[1], f"{v['durasi']:.1f} dtk, batas {target[0]:.0f}-{target[1]:.0f}")
+        cek("durasi", target[0] <= v["durasi"] <= target[1], f"{v['durasi']:.1f}".replace(".", ",") + f" detik, batas {target[0]:.0f}-{target[1]:.0f} detik")
     else:
-        cek("durasi", True, f"{v['durasi']:.1f} dtk, tanpa batas (diputuskan tim)")
+        cek("durasi", True, f"{v['durasi']:.1f}".replace(".", ",") + " detik, tanpa batas (diputuskan tim)")
     cek("hook_3_detik", v["hook"]["dari"] == 0 and v["hook"]["sampai"] <= 3.0, v["hook"]["teks"])
     teks_layar = " ".join(o.get("text", "") for o in ops).lower()
     kena = [t for t in terlarang if t and t.lower() in teks_layar]
@@ -427,7 +442,7 @@ def path_vo(job: dict, brand_raw: dict, kunci: str) -> Path:
     for a in brand_raw.get("aset", []) or []:
         if a.get("kunci") == kunci and a.get("path"):
             return Path(a["path"])
-    raise Ditolak(f"file VO {kunci} tidak ada di sumber job / Brand Kit")
+    raise Ditolak("File suara narasi yang dipilih tidak ditemukan. Pilih ulang suara narasinya.")
 
 
 def kandidat_vo_library(idx: dict, kunci: str, brand: dict) -> dict:
@@ -440,6 +455,235 @@ def kandidat_vo_library(idx: dict, kunci: str, brand: dict) -> dict:
                    "topik": topik_dari(s["teks"]), "teknis": None, "brand_lain": None,
                    "saran_buang": alasan_buang(s["teks"], brand.get("superlatif_dilarang", []))})
     return {"id": kunci, "kalimat": ks, "durasi": float(idx["kalimat"][-1]["akhir"]), "skor": 0}
+
+
+# ---- Peringatan & alasan dalam kalimat biasa (audit 15 Des A1/A2/A5/C1; KONTRAK §34) ----
+# Tiap peringatan varian: {level: info|warn|block, jenis, pesan (kalimat biasa siap tampil), ...kolom lama}.
+# block = varian ditandai gagal cek (tabel menampilkan peringatan, bukan centang); warn = catatan kuning; info = catatan.
+JUDUL_CEK = {"durasi": ("warn", "Panjang video {ket}; di luar batas yang kamu tentukan."),
+             "hook_3_detik": ("warn", "Kalimat pembuka lebih dari 3 detik atau tidak mulai dari detik 0."),
+             "kata_terlarang": ("block", "Teks di layar memuat kata terlarang: {ket}. Ganti narasinya atau jangan pilih varian ini."),
+             "brand_lain": ("block", "Ada teks yang menyebut toko atau merek lain: {ket}. Jangan pilih varian ini."),
+             "jumlah_ops": ("block", "Susunan video terlalu rumit ({ket} langkah). Susun ulang batch ini."),
+             "klip_min_100ms": ("block", "Ada potongan yang terlalu singkat (kurang dari 0,1 detik). Susun ulang batch ini."),
+             "track_tidak_tumpang_tindih": ("block", "Ada isi video yang saling menumpuk di jalur yang sama. Susun ulang batch ini."),
+             "video_tanpa_celah": ("block", "Ada bagian video yang kosong tanpa gambar. Susun ulang batch ini."),
+             "klip_dalam_sumber": ("block", "Ada potongan yang melewati panjang video bahan. Susun ulang batch ini."),
+             "placeholder_dikenal": ("block", "Ada file yang tidak dikenali saat menyusun video. Susun ulang batch ini.")}
+
+
+def pesan_peringatan(w: dict) -> str:
+    """Kalimat biasa untuk peringatan lama yang belum punya `pesan` (pembuat peringatan baru menulis `pesan` sendiri)."""
+    j, det = w.get("jenis"), w.get("detik")
+    di = f" di detik {det:.1f}".replace(".", ",") if isinstance(det, (int, float)) else ""
+    if j == "rusak":
+        return "Varian ini rusak dan tidak bisa dibuat videonya. Susun ulang batch ini atau jangan pilih varian ini."
+    if j == "durasi_sumber":
+        return "Ada potongan yang dipendekkan otomatis supaya tidak melewati panjang video bahan."
+    if j == "watermark":
+        return ("Ada logo atau tulisan dari video bahan yang belum ditutup blur. "
+                "Centang \"Video bahan ini jelas milik merek ini\" kalau semua bahan memang milik sendiri, supaya logo dan tulisannya ditutup blur.")
+    if j == "teks_bawaan":
+        return f"Potongan{di} berisi tulisan bawaan dari video bahan. Centang \"Video bahan ini jelas milik merek ini\" supaya tulisannya ditutup blur."
+    if j == "saran_buang":
+        return vo_mod.pesan_saran(w)
+    if j == "shot_dikecualikan":
+        return (f"Potongan{di} memakai bagian gambar yang sudah dikecualikan tim. "
+                "Susun ulang batch ini atau jangan pilih varian ini.")
+    if j == "musik_tanpa_lisensi":
+        return "Musiknya diambil dari video lain dan belum berlisensi iklan. Hanya untuk uji; jangan dipakai untuk iklan."
+    return w.get("teks") or ""
+
+
+def lengkapi_peringatan(lst: list[dict]) -> list[dict]:
+    for w in lst:
+        w.setdefault("pesan", pesan_peringatan(w))
+    return lst
+
+
+def status_cek(lst: list[dict], qc_lulus: bool) -> str:
+    """"gagal" (tabel menampilkan peringatan) bila ada level block atau cek otomatis gagal; "perhatian" bila ada
+    level warn; selain itu "lulus"."""
+    if not qc_lulus or any(w.get("level") == "block" for w in lst):
+        return "gagal"
+    return "perhatian" if any(w.get("level") == "warn" for w in lst) else "lulus"
+
+
+def peringatan_qc(q: dict) -> list[dict]:
+    """Pemeriksaan otomatis yang gagal jadi peringatan berkalimat biasa."""
+    out = []
+    for c in q["cek"]:
+        if c["lulus"]:
+            continue
+        level, kalimat = JUDUL_CEK.get(c["cek"], ("warn", "Pemeriksaan otomatis gagal: " + c["cek"]))
+        out.append({"level": level, "jenis": "cek_gagal", "cek": c["cek"], "teks": c.get("ket", ""),
+                    "pesan": kalimat.format(ket=c.get("ket") or "-")})
+    return out
+
+
+def akun_merek(brand_raw: dict) -> set[str]:
+    """Akun (handle) merek aktif dari Brand Kit, huruf kecil tanpa @."""
+    b = brand_raw.get("brand") if isinstance(brand_raw.get("brand"), dict) else brand_raw
+    h = b.get("handle") or brand_raw.get("handle")
+    nilai = list(h.values()) if isinstance(h, dict) else [h]
+    return {x.lower().lstrip("@") for x in nilai if isinstance(x, str) and x.strip()}
+
+
+def peringatan_logo(potongan: list[dict], lib_footage: dict, akun_sendiri: set, akun_brand: set, hak_jelas: bool, deteksi=None) -> list[dict]:
+    """Peringatan logo akun TikTok lain pada video bahan yang dipakai varian ini. SELALU muncul, juga saat kolom
+    "Akun sendiri" kosong (dulu hanya kalau diisi, dan logo yang namanya tak terbaca lolos tanpa kabar).
+    Pembanding: akun_sendiri dari job, kalau kosong akun merek dari Brand Kit. Hak pakai jelas -> level info."""
+    ref = akun_sendiri or akun_brand
+    lain, tak_terbaca = set(), []
+    for f in sorted({p["footage"] for p in potongan}):
+        wm = (lib_footage.get(f) or {}).get("watermark") or {}
+        ak = {a.lower().lstrip("@") for a in wm.get("akun", []) or []}
+        if ak:
+            # milik sendiri: cocok persis, atau dikenali pendeteksi merek (nama/handle Brand Kit, toleran salah eja)
+            lain |= {a for a in ak if a not in ref and not (deteksi and deteksi._milik_sendiri(brand_lain.inti(a)))}
+        elif wm.get("tiktok"):
+            tak_terbaca.append(f)
+    level = "info" if hak_jelas else "warn"
+    # Logo akun lain tanpa blur dan pembandingnya ada: varian jadi ⚠ (block) dan tidak ikut "Pilih semua".
+    # Pembanding kosong (batch lama tanpa Brand Kit) tetap warn supaya tidak semuanya ⚠.
+    level_lain = "info" if hak_jelas else ("block" if ref else "warn")
+    out = []
+    if lain:
+        daftar = ", ".join("@" + a for a in sorted(lain))
+        out.append({"level": level_lain, "jenis": "logo_akun_lain", "akun": sorted(lain),
+                    "teks": "footage dari akun: " + daftar,
+                    "pesan": f"Ada video bahan berlogo akun lain ({daftar}). Pastikan akun itu milik merek ini, "
+                             "atau jangan pilih varian ini."})
+    if tak_terbaca:
+        out.append({"level": level, "jenis": "logo_akun_tak_terbaca", "footage": tak_terbaca,
+                    "teks": "logo TikTok ada, nama akun tidak terbaca: " + ", ".join(tak_terbaca),
+                    "pesan": "Ada video bahan berlogo TikTok yang nama akunnya tidak terbaca. "
+                             "Cek sendiri pemilik videonya sebelum dipilih."})
+    return out
+
+
+def peringatan_blur(terpotong: list[dict]) -> list[dict]:
+    """Area logo/tulisan yang tidak tertutup blur karena batas 8 area per potongan."""
+    out = []
+    for t in terpotong:
+        jml = len(t["jenis"])
+        penting = any(j in ("logo", "footer") for j in t["jenis"])
+        out.append({"level": "warn" if penting else "info", "jenis": "area_blur_tidak_tertutup", "detik": t["detik"],
+                    "jumlah": jml,
+                    "pesan": f"Di detik {t['detik']:.1f}".replace(".", ",") + f" ada {jml} area logo atau tulisan bawaan yang tidak tertutup blur "
+                             "(satu potongan hanya bisa menutup 8 area). Cek dan tutup sendiri di Edit."})
+    return out
+
+
+def peringatan_berulang(sus: dict) -> list[dict]:
+    """C1: potongan gambar yang sama dipakai lebih dari sekali di satu varian (video bahan sedikit -> monoton)."""
+    c = Counter(p["shot"] for p in sus["potongan"] if p["jenis"] == "broll" and p.get("shot"))
+    ulang = {s: n for s, n in c.items() if n > 1}
+    if not ulang:
+        return []
+    daftar = ", ".join(f"{s} dipakai {n} kali" for s, n in sorted(ulang.items()))
+    return [{"level": "info", "jenis": "potongan_berulang", "potongan": ulang,
+             "pesan": f"Potongan {daftar} di video ini. Video bahan kurang banyak, jadi gambarnya terasa berulang; "
+                      "tambah video bahan kalau mau lebih beragam."}]
+
+
+def pesan_vo_tolak(alasan: str, id_: str = "") -> dict:
+    """Alasan narasi (video bahan) tidak dipakai: {pesan, tindakan} dalam kalimat biasa. `alasan` = kode lama mesin."""
+    awal = f"Video {id_}: " if id_ else ""
+    a = alasan or ""
+    if a.startswith("tidak ada vokal"):
+        return {"pesan": awal + "tidak punya suara orang bicara yang bisa dibaca, jadi hanya dipakai sebagai gambar, bukan narasi.",
+                "tindakan": ""}  # video ini memang hanya untuk gambar, tidak perlu tindakan
+    if a.startswith("tidak ada ucapan"):
+        return {"pesan": awal + "tidak terdengar orang bicara (kemungkinan hanya musik), jadi tidak dipakai sebagai narasi.",
+                "tindakan": "Pakai video yang ada orang bicaranya, atau pilih narasi dari batch lain."}
+    if a.startswith("transkrip tidak meyakinkan"):
+        return {"pesan": awal + "suaranya kurang jelas terbaca (kemungkinan lagu, hitungan, atau arahan pengambilan gambar), "
+                "jadi tidak dipakai sebagai narasi.",
+                "tindakan": "Pakai video yang jelas ada orang bicara ke kamera, atau pilih narasi dari batch lain."}
+    if a.startswith("tidak menyebut produk"):
+        produk = a[a.find("(") + 1:a.rfind(")")] if "(" in a else ""
+        return {"pesan": awal + f"narasinya tidak menyebut produk ({produk}), jadi tidak dipakai." if produk
+                else awal + "narasinya tidak menyebut produk, jadi tidak dipakai.",
+                "tindakan": "Kosongkan kolom produk, atau isi dengan kata yang memang diucapkan di video."}
+    if a.startswith("semua kalimat menyebut brand lain"):
+        return {"pesan": awal + "semua kalimat narasinya menyebut toko atau merek lain, jadi tidak dipakai.",
+                "tindakan": "Pakai video narasi dari merek ini, atau pilih narasi dari batch lain."}
+    if a.startswith("tidak ada kalimat utuh"):
+        return {"pesan": awal + "narasinya terlalu pendek atau terpotong sehingga tidak ada kalimat yang utuh.",
+                "tindakan": "Pakai video yang bicaranya lebih panjang."}
+    if a.startswith("watermark akun lain"):
+        akun = a.partition(":")[2].strip()
+        return {"pesan": awal + f"berlogo akun lain ({akun}), jadi tidak dipakai di batch ini.",
+                "tindakan": "Kalau akun itu memang milik merek ini, isi kolom \"Akun TikTok milik merek ini\" dengan akun tersebut."}
+    if a.startswith("semua kalimat kena buang otomatis"):
+        mentah = a[a.find("(") + 1:a.rfind(")")] if "(" in a else ""
+        jenis = "; ".join(vo_mod.nama_aturan(j.strip()) if j.strip() != "lainnya" else "aturan lain"
+                          for j in mentah.split(",") if j.strip())
+        return {"pesan": awal + f"semua kalimat narasinya kena aturan buang otomatis: {jenis}. Jadi tidak ada yang tersisa.",
+                "tindakan": "Matikan centang buang otomatis untuk jenis itu, atau pakai narasi yang lebih panjang."}
+    m = re.match(r"durasi jadi ([\d.]+) dtk di luar target (\d+)-(\d+)", a)
+    if m:
+        return {"pesan": awal + f"kalau disusun, narasinya jadi {m[1]} detik, di luar batas panjang video ({m[2]}-{m[3]} detik).",
+                "tindakan": "Pakai narasi yang panjangnya lebih pas, atau tambah video bahan."}
+    return {"pesan": awal + "tidak dipakai sebagai narasi karena tidak lolos pemeriksaan suara.",
+            "tindakan": "Pakai video lain yang ada orang bicaranya."}
+
+
+ALASAN_CALON = {
+    "pembuka sama": ("Potongan pembukanya sama dengan varian lain.",
+                     "Tambah video bahan baru supaya pilihan pembukanya lebih banyak."),
+    "shot terlalu mirip": ("Potongan gambarnya terlalu mirip dengan varian lain dari narasi yang sama.",
+                           "Tambah video bahan baru supaya gambarnya lebih beragam."),
+    "posisi shot sama": ("Gambar di tiap kalimat terlalu sama dengan varian lain dari narasi yang sama.",
+                         "Tambah video bahan baru supaya gambarnya lebih beragam."),
+    "terlalu sinkron": ("Terlalu banyak memakai rekaman asli kreator, jadi mirip video aslinya.",
+                        "Tambah video bahan dari orang atau sudut pengambilan lain."),
+    "riwayat (pembuka)": ("Pembukanya sudah pernah dipakai batch sebelumnya.",
+                          "Tambah video bahan baru."),
+    "riwayat (mirip)": ("Susunannya terlalu mirip dengan varian dari batch sebelumnya.",
+                        "Tambah video bahan baru."),
+}
+
+
+def calon_ditolak_pesan(gagal: dict) -> list[dict]:
+    """Kenapa calon varian ditolak (dihitung per alasan), kalimat biasa + saran tindakan."""
+    out = []
+    for al, n in sorted(gagal.items(), key=lambda x: -x[1]):
+        pesan, tindakan = ALASAN_CALON.get(al, (f"Calon varian ditolak: {al}.", "Tambah video bahan baru."))
+        out.append({"alasan": al, "jumlah": n, "pesan": f"{n} calon ditolak. {pesan}", "tindakan": tindakan})
+    return out
+
+
+def lindungi_kalimat(produk_kata: list[str], kamus) -> "callable":
+    """B11: kalimat yang menyebut produk, harga, klaim, atau ajakan beli tidak dibuang demi variasi."""
+    pk = {norm(x) for x in produk_kata if x}
+
+    def f(k: dict) -> bool:
+        if {"cta", "harga"} & set(k.get("topik") or []):
+            return True
+        if pk and pk & {norm(x) for x in (k.get("teks") or "").split()}:
+            return True
+        return bool(klaim_mod.klaim_dari(k.get("teks") or "", kamus))
+    return f
+
+
+def penting_vo_tolak(vo_tolak: list[dict]) -> list[dict]:
+    """Narasi yang benar-benar ditolak. Video tanpa suara (hanya jadi gambar) tidak dihitung."""
+    return [t for t in vo_tolak if not t["alasan"].startswith("tidak ada vokal")]
+
+
+def ringkasan_gagal(vo_tolak: list[dict], calon: list[dict], saran: list[str]) -> str:
+    """Kalimat untuk pemakai saat tidak ada satu pun varian yang jadi: sebab utama + apa yang bisa dilakukan."""
+    bagian = []
+    penting = penting_vo_tolak(vo_tolak)
+    if penting:
+        bagian.append(f"{len(penting)} narasi tidak dipakai. " + " ".join(t["pesan"][0].upper() + t["pesan"][1:] for t in penting[:3]))
+    if calon:
+        bagian.append(calon[0]["pesan"])
+    if saran:
+        bagian.append("Yang bisa dilakukan: " + " ".join(dict.fromkeys(saran)))
+    return " ".join(bagian)
 
 
 def jalankan(job_dir: Path) -> int:
@@ -474,31 +718,43 @@ def jalankan(job_dir: Path) -> int:
     if gaya.get("salah"):
         raise Ditolak(gaya["salah"])
     if not (batch_dir / "video-bisu").is_dir():
-        raise Ditolak(f"batch {batch} belum dipisah (tidak ada video bisu); jalankan Pisah Audio dulu")
+        raise Ditolak(f"Batch {batch} belum dipisah suara dan gambarnya. Unggah video bahannya dulu di menu Batch, lalu susun lagi.")
 
     lib_path = batch_dir / "shots.json"
     if not lib_path.exists():
-        progres("shot_library", 5, "membuat Shot Library (sekali per batch)")
+        progres("shot_library", 5, "membaca potongan gambar (sekali per batch)")
         cmd = [str(BATCH_PY), str(PIPELINE / "batch" / "shotlib.py"), batch] + (["--tiktok"] if job.get("shot_tiktok") else [])
         subprocess.run(cmd, check=True, stdout=sys.stderr, cwd=ROOT)  # ROOT di sini = DATA
-    lib = json.loads(lib_path.read_text(encoding="utf-8"))
-    shot_footage = set(lib["footage"])
+    RUSAK = "Daftar potongan gambar batch ini rusak. Unggah ulang videonya supaya dibaca ulang."
+    try:
+        lib = json.loads(lib_path.read_text(encoding="utf-8"))
+        shot_footage = set(lib["footage"])
+        if not isinstance(lib.get("shots"), list):
+            raise ValueError("shots bukan daftar")
+    except (ValueError, KeyError, TypeError, OSError):
+        raise Ditolak(RUSAK)
     # Jalur VO: gambar dari batch ini, voice over dari batch lain (vo_batch). Default: batch yang sama.
     vo_batch = job.get("vo_batch") or batch
     vo_dir = KONTEN / "2-dipisah" / vo_batch
     vo_lib = None
     if vo_batch != batch:
         if not (vo_dir / "shots.json").exists():
-            raise Ditolak(f"batch VO {vo_batch} belum dipisah / belum punya Shot Library")
-        vo_lib = json.loads((vo_dir / "shots.json").read_text(encoding="utf-8"))
+            raise Ditolak(f"Batch narasi {vo_batch} belum dipisah atau belum punya daftar potongan. Pisahkan dulu batch itu, lalu susun lagi.")
+        try:
+            vo_lib = json.loads((vo_dir / "shots.json").read_text(encoding="utf-8"))
+            if not (isinstance(vo_lib, dict) and isinstance(vo_lib.get("footage"), dict) and isinstance(vo_lib.get("shots"), list)):
+                raise ValueError("struktur salah")
+        except (ValueError, OSError):
+            raise Ditolak(f"Daftar potongan gambar batch narasi {vo_batch} rusak. Unggah ulang videonya supaya dibaca ulang.")
     lib = siapkan_lib(lib, job, brand_raw, vo_lib)
     vo_lib = vo_lib if vo_lib is not None else lib
 
-    progres("rencana", 20, "memilih voice over")
+    progres("rencana", 20, "memilih narasi")
     produk = brief.get("produk", "")
     produk_kata = [x for x in re.split(r"\s+", produk.lower()) if x] + ["celana"] if produk else []
     akun_semua = sorted({a for m in lib["footage"].values() for a in m.get("watermark", {}).get("akun", [])})
-    deteksi = brand_lain.dari_job(brand_raw, brand, job.get("akun_sendiri", []), akun_semua)
+    deteksi = brand_lain.dari_job(brand_raw, brand, job.get("akun_sendiri", []), akun_semua,
+                                  merek_ruang_kerja=job.get("merek_ruang_kerja"))
     # §22 VO dari Library: satu VO tetap (teks sudah diketahui, tanpa Whisper); variasi antar varian = susunan shot.
     try:
         cfg_vo = vo_library.konfigurasi(job)
@@ -519,12 +775,24 @@ def jalankan(job_dir: Path) -> int:
     # Hak pakai: kalau job menyebut akun sendiri, footage ber-watermark akun lain tidak dipakai sama sekali.
     akun_sendiri = {a.lower().lstrip("@") for a in job.get("akun_sendiri", [])}
     akun_footage = {f: m["watermark"].get("akun", []) for f, m in lib["footage"].items()}
+    akun_brand = akun_merek(brand_raw)
     milik_lain = set()
     if akun_sendiri:
         milik_lain = {f for f, ak in akun_footage.items() if ak and not ({a.lower().lstrip("@") for a in ak} & akun_sendiri)}
         footage_boleh -= milik_lain
         vos = [v for v in vos if v["id"] not in milik_lain]
         vo_tolak += [{"id": f, "alasan": "watermark akun lain: " + ", ".join(akun_footage[f])} for f in sorted(milik_lain)]
+
+    # A8: narasi yang SEMUA kalimatnya kena jenis yang dicentang tim dilewati dengan alasan (dulu: galat teknis).
+    if not cfg_vo and buang_otomatis:
+        sisa_vo = []
+        for x in vos:
+            if vo_mod.semua_terbuang(x, buang_otomatis):
+                jenis = sorted({vo_mod._jenis(k["saran_buang"]) or "lainnya" for k in x["kalimat"]})
+                vo_tolak.append({"id": x["id"], "alasan": f"semua kalimat kena buang otomatis ({', '.join(jenis)})"})
+            else:
+                sisa_vo.append(x)
+        vos = sisa_vo
 
     # R6 riwayat pakai lintas batch per brand (owner 15 Nov no. 16). Hybrid: job.abaikan_riwayat mematikannya.
     abaikan_riwayat = bool(job.get("abaikan_riwayat", False))
@@ -534,8 +802,16 @@ def jalankan(job_dir: Path) -> int:
     riw = None if abaikan_riwayat else riwayat_mod.Riwayat(riwayat_mod.muat(brand_key), batch, vo_batch, riw_job_id)
     ditolak_riwayat = Counter()
 
-    progres("rencana", 30, "menganalisis musik")
-    mlib = musik_mod.library(brand_raw, vo_dir, izin_tanpa, tolak_ids)
+    # A3 (keputusan owner): "otomatis" = narasi saja TANPA musik. Musik hanya kalau pemakai sengaja memilih
+    # audio_pilihan "musik"/"keduanya"; kalau tidak dipakai, file musik tidak dibaca sama sekali.
+    pakai_musik = gaya.get("audio_pilihan") in ("musik", "keduanya")
+    musik_dilewati = []
+    if pakai_musik:
+        progres("rencana", 30, "memeriksa musik")
+        mlib = musik_mod.library(brand_raw, vo_dir, izin_tanpa, tolak_ids, musik_dilewati)  # file rusak dilewati
+    else:
+        progres("rencana", 30, "narasi saja, tanpa musik")
+        mlib = []
 
     n = int(job.get("jumlah", 10))
     varian, alasan_kurang = [], ""
@@ -548,6 +824,7 @@ def jalankan(job_dir: Path) -> int:
         for x in vos:  # susunan kalimat VO yang pernah dipakai (batch mana pun) tidak diulang
             urutan_vo[x["id"]] |= riw.urutan(x["id"])
     hindari_pembuka = frozenset(riw.pembuka()) if riw else frozenset()
+    lindungi = lindungi_kalimat(produk_kata, lib.get("_klaim_kamus"))
     percobaan = 0
     while len(varian) < n and vos and percobaan < n * 15:
         percobaan += 1
@@ -562,8 +839,10 @@ def jalankan(job_dir: Path) -> int:
         else:
             rv = vo_mod.susun(vo_c, rng, (target[0] - TAHAN, target[1] - TAHAN) if target else None, buang_otomatis)
             # Audio tidak boleh identik antar varian VO sama: susunan kalimat (urutan/isi) harus beda.
-            rv = vo_mod.ragamkan(rv, vo_c, rng, urutan_vo[vo_c["id"]],
-                                 (target[0] - TAHAN, target[1] - TAHAN) if target else None)
+            # Kalimat produk/harga/klaim/ajakan beli tidak dibuang demi variasi (B11).
+            if rv is not None:
+                rv = vo_mod.ragamkan(rv, vo_c, rng, urutan_vo[vo_c["id"]],
+                                     (target[0] - TAHAN, target[1] - TAHAN) if target else None, lindungi)
         if rv is None:
             vo_habis.add(vo_c["id"])  # kalimat VO ini terlalu sedikit untuk disusun beda lagi
             continue
@@ -573,21 +852,28 @@ def jalankan(job_dir: Path) -> int:
             vo_tolak.append({"id": vo_c["id"], "alasan": f"durasi jadi {total_vo:.1f} dtk di luar target "
                              f"{target[0]:.0f}-{target[1]:.0f} (kalimat terlalu panjang/pendek)"})
             continue
-        m = None if gaya.get("audio_pilihan") == "vo" else musik_mod.pilih(mlib, tujuan, rv["durasi_ucapan"] + TAHAN, rng, m_pakai)
-        if m is None and gaya.get("audio_pilihan") in ("musik", "keduanya"):
-            raise Ditolak(f"audio_pilihan \"{gaya['audio_pilihan']}\" butuh musik, tetapi tidak ada musik yang boleh "
-                          "dipakai (aset musik Brand Kit lisensi_iklan / public/musik)")
+        m = musik_mod.pilih(mlib, tujuan, rv["durasi_ucapan"] + TAHAN, rng, m_pakai) if pakai_musik else None
+        if m is None and pakai_musik:
+            raise Ditolak("Kamu memilih memakai musik, tetapi tidak ada musik yang boleh dipakai. Tambahkan musik berlisensi "
+                          "iklan di Brand Kit, atau pilih narasi saja (tanpa musik)."
+                          + ("".join(" " + x["pesan"] for x in musik_dilewati)))
         # Pembuka yang sudah dipakai varian lain dengan VO sama juga dihindari (dulu: pembuka selalu shot yang sama
         # karena skor topik kalimat pertama mengalahkan acak -> semua calon ditolak "pembuka sama", terutama §22).
         pembuka_job = {x["_pembuka"] for x in varian if x["vo"] == rv["vo"] and x["_pembuka"]}
         sus = matcher.susun_shot(rv, lib, footage_boleh, rng, m["ketukan"] if m else None, Counter(g_pakai),
                                  boleh_teks=hak_jelas, kecuali=kecuali, hindari_pembuka=hindari_pembuka | pembuka_job)
-        # Shot tidak boleh melewati ujung file sumber.
+        # Shot tidak boleh melewati ujung file sumber. Potongan sinkron (bibir kreator) sudah dipendekkan + disambung
+        # gambar lain oleh matcher (A7); kalau masih lewat (tak ada gambar pengganti), digeser mundur DENGAN peringatan.
         for p in sus["potongan"]:
             dmax = lib["footage"][p["footage"]]["durasi"]
             if p["in"] + p["dur"] > dmax:
                 p["in"] = round(max(0.0, dmax - p["dur"] - 0.05), 3)
                 p["blur"] = matcher._blur_watermark(lib["footage"][p["footage"]], p["in"], p["in"] + p["dur"])
+                if p["jenis"] == "sinkron":
+                    sus.setdefault("peringatan", []).append({
+                        "level": "warn", "jenis": "bibir_geser", "detik": round(p["start"], 2),
+                        "pesan": "Rekaman kreator habis sebelum bagian ini selesai dan tidak ada gambar lain untuk "
+                                 "menyambung, jadi bibir bisa terlihat tidak pas dengan suara. Tambah video bahan atau cek di Edit."})
         shots = {p["shot"] or f"{p['footage']}@{p['in']:.0f}" for p in sus["potongan"]}
         pembuka = sus["potongan"][0]["shot"] if sus["potongan"] else None
         per_kalimat = shot_per_kalimat(rv, sus)
@@ -648,21 +934,33 @@ def jalankan(job_dir: Path) -> int:
              "_pembuka": pembuka, "_per_kalimat": per_kalimat, "_klaim": abaikan}
         v["caption"] = frasa_caption(rv["kalimat"], sus["vo_klip"])
         varian.append(v)
-        progres("rencana", 30 + int(60 * len(varian) / n), f"{v['id']}: VO {v['vo']}, {len(sus['potongan'])} shot")
+        progres("rencana", 30 + int(60 * len(varian) / n), f"{v['id']}: narasi {v['vo']}, {len(sus['potongan'])} potongan")
+    tindakan = []
+    calon_pesan = calon_ditolak_pesan(gagal_alasan)
     if len(varian) < n:
-        alasan_kurang = (f"hanya {len(varian)} varian unik dari {len(vos)} VO layak (maks {maks_per_vo} varian per VO "
-                         "supaya suara tidak berulang); tambah footage/VO baru untuk jumlah lebih banyak tanpa "
-                         "risiko konten tidak orisinal")
+        alasan_kurang = (f"Hanya {len(varian)} dari {n} varian yang bisa dibuat. Dari {len(vos)} narasi yang layak, "
+                         f"satu narasi dipakai maksimal {maks_per_vo} kali supaya suaranya tidak berulang, "
+                         "dan tiap varian harus beda gambarnya.")
+        if len(vos) * maks_per_vo < n:
+            tindakan.append(f"Tambah video narasi baru (satu narasi maksimal {maks_per_vo} varian).")
+        if calon_pesan:
+            tindakan += [c["tindakan"] for c in calon_pesan[:2]]
+        elif not tindakan:
+            tindakan.append("Tambah video bahan baru supaya gambarnya lebih beragam.")
         if riw and riw.entri:
-            alasan_kurang += (f"; riwayat brand {brand_key}: {len(riw.entri)} varian batch sebelumnya dihitung "
-                              f"({len(hindari_pembuka)} pembuka & susunan VO lama tidak diulang"
-                              + (f", {sum(ditolak_riwayat.values())} calon ditolak karena mirip riwayat" if ditolak_riwayat else "")
-                              + "); job.abaikan_riwayat=true untuk mengabaikan")
+            alasan_kurang += (f" Bahan dan susunan narasi dari batch sebelumnya tidak diulang ({len(riw.entri)} varian "
+                              "lama tercatat"
+                              + (f", {sum(ditolak_riwayat.values())} calon ditolak karena mirip" if ditolak_riwayat else "")
+                              + ").")
+            tindakan.append("Tambah video bahan baru; bahan dari batch lama tidak diulang.")
+        tindakan = list(dict.fromkeys(tindakan))
+    vo_tolak = [{**t, **pesan_vo_tolak(t["alasan"], t["id"])} for t in vo_tolak]
 
     media = {}
     tabel = []
     for v in varian:
         rv, sus, m = v["rv"], v["susunan"], v["musik"]
+        dibuang_pesan = [vo_mod.pesan_dibuang(d) for d in rv["dibuang"]]  # A4/B11: teks asli + alasan tiap kalimat dibuang
         bukan_iklan = bool(m and not m["lisensi_iklan"])
         ops, menunggu = buat_ops(v, brand, mode_ops, hak_jelas, gaya, lib)
         kunci_brand = {a["kunci"] for a in brand_raw.get("aset", []) if a.get("kunci")}
@@ -693,7 +991,11 @@ def jalankan(job_dir: Path) -> int:
         path_of = lambda k, media=media, aset_brand=aset_brand: media.get(k) or aset_brand.get(k)  # noqa: E731
         catatan_durasi = jaga_durasi(ops, path_of) + buang_teks_kosong(ops) + rapikan_kata(ops)
         masih_lebih = cek_durasi(ops, path_of)
-        peringatan = [{"level": "info", "jenis": "durasi_sumber", "teks": c} for c in catatan_durasi]
+        # Satu catatan ringkas (dulu satu per klip: belasan kalimat sama di daftar peringatan).
+        peringatan = ([{"level": "info", "jenis": "durasi_sumber", "teks": "; ".join(catatan_durasi), "jumlah": len(catatan_durasi),
+                        "pesan": f"{len(catatan_durasi)} bagian dirapikan otomatis (beberapa potongan dipendekkan supaya tidak "
+                                 "melewati panjang video bahan, atau teks kosong dibuang) supaya video bisa dibuat."}]
+                      if catatan_durasi else [])
         if masih_lebih:
             peringatan.append({"level": "block", "jenis": "rusak", "teks": "klip melebihi sumber: " + "; ".join(masih_lebih)})
         ada_wm = any(p["blur"] for p in sus["potongan"])
@@ -706,18 +1008,17 @@ def jalankan(job_dir: Path) -> int:
         for p in ([] if hak_jelas else teks_sinkron):  # kalau hak pakai jelas, teks bawaan sudah ikut di-blur
             peringatan.append({"level": "warn", "jenis": "teks_bawaan", "detik": p["start"],
                                "teks": f"shot sinkron {p['shot']} berisi teks bawaan"})
-        akun_dipakai = sorted({a for p in sus["potongan"] for a in akun_footage.get(p["footage"], [])})
-        if not hak_jelas and (len(akun_dipakai) > 1 or (akun_dipakai and not akun_sendiri)):
-            peringatan.append({"level": "warn", "jenis": "hak_pakai",
-                               "teks": "footage dari akun: " + ", ".join(akun_dipakai) + " (pastikan semua milik brand)"})
-        # Kalimat yang kena aturan tapi TIDAK dibuang (default): dilaporkan supaya tim yang memutuskan.
-        mulai_kalimat = {k["id"]: vk["start"] - k["dari"] for k, vk in zip(rv["kalimat"], sus["vo_klip"])}
-        id_dari = {k["dari"]: k["id"] for k in rv["kalimat"]}
-        for sb in rv["saran_buang"]:
-            geser = mulai_kalimat.get(id_dari.get(sb["dari"]), 0)
-            peringatan.append({"level": "block" if sb["jenis"].startswith("kata terlarang") else "warn",
-                               "jenis": "saran_buang", "detik": round(sb["dari"] + geser, 2),
-                               "teks": sb["teks"], "alasan": sb["jenis"]})
+        # A5: peringatan logo akun lain SELALU ada (juga saat "Akun sendiri" kosong), plus logo yang namanya tak terbaca.
+        peringatan += peringatan_logo(sus["potongan"], lib["footage"], akun_sendiri, akun_brand, hak_jelas, deteksi)
+        peringatan += peringatan_blur(v.get("_blur_terpotong", []))
+        # Kalimat yang kena aturan tapi TIDAK dibuang (default): dilaporkan supaya tim yang memutuskan. Diambil dari
+        # kalimat yang BENAR-BENAR ada di varian ini, dengan detik timeline varian (dulu bisa basi/detik salah, A1).
+        for k, vk in zip(rv["kalimat"], sus["vo_klip"]):
+            if k.get("saran_buang"):
+                sb = {"jenis": k["saran_buang"], "teks": k["teks"]}
+                peringatan.append({"level": "block" if k["saran_buang"].startswith("kata terlarang") else "warn",
+                                   "jenis": "saran_buang", "detik": round(vk["start"], 2), "kalimat": k["id"],
+                                   "teks": k["teks"], "alasan": k["saran_buang"], "pesan": vo_mod.pesan_saran(sb)})
         # Potongan sinkron tanpa shot (cadangan) bisa jatuh di rentang shot yang dikecualikan: laporkan.
         rentang_x = [s for s in lib["shots"] if s["id"] in kecuali]
         for p in sus["potongan"]:
@@ -727,20 +1028,22 @@ def jalankan(job_dir: Path) -> int:
                 peringatan.append({"level": "block", "jenis": "shot_dikecualikan", "detik": p["start"],
                                    "teks": "memakai bagian shot yang dikecualikan: " + ", ".join(kena)})
         peringatan += gaya_mod.peringatan(v, gaya)
-        peringatan += peringatan_matcher(sus)  # info klaim_tanpa_shot (kalimat berklaim tanpa shot demo)
+        peringatan += peringatan_matcher(sus)  # klaim_tanpa_shot, bibir_dipendekkan, bibir_geser
+        peringatan += peringatan_berulang(sus)  # C1
         if bukan_iklan:
             peringatan.append({"level": "block", "jenis": "musik_tanpa_lisensi",
                                "teks": "musik dari stem video lain (uji saja), bukan untuk iklan"})
         if not m:
-            alasan_m = "tidak ada musik berlisensi di Brand Kit / public/musik"
+            alasan_m = ("narasi saja, tanpa musik" if not pakai_musik
+                        else "tidak ada musik berlisensi di Brand Kit")
         else:
             alasan_m = None
-        ragu = [{"detik": 0, "teks": v["hook"]["teks"], "alasan": "judul dipotong di kata ke-6"}] if rv["judul_dipotong"] else []
+        ragu = [{"detik": 0, "teks": v["hook"]["teks"], "alasan": "Judul pembuka dipotong di kata ke-6 supaya muat"}] if rv["judul_dipotong"] else []
         for k, vk in zip(rv["kalimat"], sus["vo_klip"]):
             for w in k["kata"]:
                 if w.get("prob", 1) < 0.4:
                     ragu.append({"detik": round(vk["start"] + w["startMs"] / 1000 - k["dari"], 2), "teks": w["text"],
-                                 "alasan": f"Whisper kurang yakin ({w['prob']:.2f})"})
+                                 "alasan": "Suara kata ini kurang jelas terbaca"})
         kk = [{"teks": " ".join(c_hl), "detik": round(c["dari"], 2)} for c in v["caption"]
               if (c_hl := sorot(c["teks"], brand.get("kata_kunci", [])))]
         rencana = {
@@ -748,7 +1051,7 @@ def jalankan(job_dir: Path) -> int:
             "status": "siap" if not target or v["durasi"] <= target[1] + 0.5 else "perlu_keputusan",
             "durasi": {"mentah": rv["durasi_mentah"], "akhir": v["durasi"], "target": list(target) if target else None,
                        "saran": list(saran_durasi)},
-            "dibuang": rv["dibuang"],
+            "dibuang": dibuang_pesan,
             "hook": {**v["hook"], "sumber": "aturan"},
             "kata_kunci": kk,
             "efek": sorted([{"jenis": o["effect"]["type"], "dari": o["start_ms"] / 1000,
@@ -776,7 +1079,6 @@ def jalankan(job_dir: Path) -> int:
         tambah_klaim_salah(rencana, lib)
         vdir = out_dir / v["id"]
         vdir.mkdir(exist_ok=True)
-        (vdir / "rencana.json").write_text(json.dumps(rencana, ensure_ascii=False, indent=1), encoding="utf-8")
         ops_doc = {"schema": "ms-ops/1", "mode": mode_ops,
                    # v0.3.1 §8: aset milik mesin (stem vokal, musik) diimpor runner seperti placeholder lain.
                    "aset_lokal": [{"kunci": k, "path": media[k]} for k in sorted(aset_lokal)], "ops": ops}
@@ -787,16 +1089,21 @@ def jalankan(job_dir: Path) -> int:
         if tolak_ms:
             masih_lebih = masih_lebih + [tolak_ms]
             peringatan.append({"level": "block", "jenis": "rusak", "teks": "ditolak validator Motion Studio: " + tolak_ms})
-            rencana["peringatan"] = peringatan
-            (vdir / "rencana.json").write_text(json.dumps(rencana, ensure_ascii=False, indent=1), encoding="utf-8")
         q = qc(v, ops, target, {**media, **{a["kunci"]: "" for a in brand_raw.get("aset", [])}}, terlarang, {f: m["durasi"] for f, m in lib["footage"].items()}, deteksi)
         (vdir / "qc_rencana.json").write_text(json.dumps(q, ensure_ascii=False, indent=1), encoding="utf-8")
+        # A1: pemeriksaan yang gagal ikut jadi peringatan berkalimat biasa; varian level "block" tampil sebagai peringatan.
+        peringatan += peringatan_qc(q)
+        lengkapi_peringatan(peringatan)
+        qc_lulus = q["lulus"] and not masih_lebih and not any(w["level"] == "block" for w in peringatan)
+        (vdir / "rencana.json").write_text(json.dumps(rencana, ensure_ascii=False, indent=1), encoding="utf-8")
         tabel.append({
             "id": v["id"], "vo": v["vo"], "hook": v["hook"]["teks"],
             "shot": [p["shot"] or f"{p['footage']}@{p['in']:.1f}" for p in sus["potongan"]],
             "footage": sorted({p["footage"] for p in sus["potongan"]}),
             "musik": m["kunci"] if m else None, "durasi": v["durasi"], "cta": v["cta"],
-            "status": "usul", "bukan_iklan": bukan_iklan, "qc_lulus": q["lulus"] and not masih_lebih,
+            "status": "usul", "bukan_iklan": bukan_iklan, "qc_lulus": qc_lulus,
+            "status_cek": status_cek(peringatan, qc_lulus),
+            "peringatan": peringatan, "kalimat_dibuang": dibuang_pesan,
             # Gerbang akhir: varian yang tetap tidak valid ditandai, supaya tidak bisa menggagalkan varian lain.
             **({"rusak": "; ".join(masih_lebih)[:300]} if masih_lebih else {}),
             # Untuk pratinjau di app: kalimat VO di timeline varian + shot yang tampil selama kalimat itu.
@@ -806,8 +1113,8 @@ def jalankan(job_dir: Path) -> int:
     batch_json = {
         "schema": "batch-remix/1", "job_id": job.get("job_id"), "batch": batch, "tujuan": tujuan,
         "jumlah_diminta": n, "jumlah_jadi": len(tabel), "alasan_kurang": alasan_kurang or None,
-        "vo_ditolak": vo_tolak, "musik_tersedia": len(mlib), "media": media,
-        "calon_ditolak": dict(gagal_alasan),
+        "vo_ditolak": vo_tolak, "musik_tersedia": len(mlib), "musik_dilewati": musik_dilewati, "media": media,
+        "calon_ditolak": dict(gagal_alasan), "calon_ditolak_pesan": calon_pesan, "saran_tindakan": tindakan,
         "akun_watermark": akun_footage, "footage_milik_lain": sorted(milik_lain), "varian": tabel,
     }
     if cfg_vo:
@@ -816,7 +1123,7 @@ def jalankan(job_dir: Path) -> int:
     # R6: catat varian batch ini ke riwayat brand (status "direncanakan"; mesin belum tahu keputusan tim).
     # Varian "rusak" tidak dicatat (tidak bisa dirender). Jalan ulang job yang sama mengganti entrinya sendiri.
     if abaikan_riwayat:
-        batch_json["riwayat"] = {"aktif": False, "brand": brand_key, "alasan": "job.abaikan_riwayat"}
+        batch_json["riwayat"] = {"aktif": False, "brand": brand_key, "alasan": "riwayat bahan dimatikan oleh pengirim"}
     else:
         rusak = {t["id"] for t in tabel if t.get("rusak")}
         entri = [riwayat_mod.entri_varian(riw_job_id, batch, vo_batch, v, v["susunan"], v["rv"], v["_per_kalimat"])
@@ -824,11 +1131,18 @@ def jalankan(job_dir: Path) -> int:
         riwayat_mod.catat(brand_key, riw_job_id, entri)
         batch_json["riwayat"] = {**riw.ringkas(), "brand": brand_key, "dicatat": len(entri),
                                  "ditolak_karena_riwayat": dict(ditolak_riwayat)}
+    from beku import peringatan_pustaka  # pustaka lama / sebagian belum dicek gambar diam
+    w_pustaka = peringatan_pustaka(lib, batch)
+    if w_pustaka:
+        batch_json["peringatan"] = [w_pustaka]
     (out_dir / "batch.json").write_text(json.dumps(batch_json, ensure_ascii=False, indent=1), encoding="utf-8")
     if not tabel:
-        return tolak(out_dir, "tidak ada varian: " + (alasan_kurang or "tidak ada VO layak")
-                     + (f" ({len(vo_tolak)} VO ditolak, lihat batch.json)" if vo_tolak else ""))
-    progres("selesai", 100, f"{len(tabel)} varian" + (f" ({alasan_kurang})" if alasan_kurang else ""))
+        saran_gagal = list(dict.fromkeys([t["tindakan"] for t in penting_vo_tolak(vo_tolak)[:2]] + tindakan))
+        if not saran_gagal:
+            saran_gagal = ["Tambah video bahan atau video narasi baru, lalu susun lagi."]
+        return tolak(out_dir, "Tidak ada varian yang bisa dibuat. " + ringkasan_gagal(vo_tolak, calon_pesan, saran_gagal),
+                     {"narasi_tidak_dipakai": vo_tolak, "calon_ditolak": calon_pesan, "saran": saran_gagal})
+    progres("selesai", 100, f"{len(tabel)} varian" + (f". {alasan_kurang}" if alasan_kurang else ""))
     return 0
 
 

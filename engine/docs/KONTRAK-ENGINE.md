@@ -255,8 +255,8 @@ Di mode ini caption per frasa memakai `font: "caption"`, hook & CTA `font: "bran
 
 | Bagian | Isi | Keterangan |
 | --- | --- | --- |
-| `engine pisah <job_dir>` | `job.json` `{ "mode": "pisah", "batch", "video_saja"?, "shot_tiktok"? }`, video unggahan di `<job_dir>/masuk/` | Menjalankan `pipeline/pisah.py --job`. Video disalin ke `konten/1-upload/<batch>` (nama sama tapi isi beda → akhiran `-2`), dipisah, lalu Shot Library + thumbnail dibuat untuk footage baru. Hasil: `out/pisah.json` `{ schema: "pisah/1", status, batch, dipisah_pada, video_saja, hasil: [{ file, video, vokal, musik }], shot_library, jumlah_shot }`; kalau ditolak `{ schema, status: "ditolak", alasan }`. Progres JSON-lines di stdout. Kode 0 / 2 ditolak / 1 gagal |
-| `engine daftar_batch` | tanpa `job_dir` | Read-only. Stdout satu JSON `{ "schema": "daftar-batch/1", "batch": [{ batch, upload, footage, vo, musik, dipisah, dipisah_pada, shot_library, jumlah_shot, thumb, siap_batch }] }`. Kode 0 |
+| `engine pisah <job_dir>` | `job.json` `{ "mode": "pisah", "batch", "video_saja"?, "shot_tiktok"? }`, video unggahan di `<job_dir>/masuk/` | Menjalankan `pipeline/pisah.py --job`. Video disalin ke `konten/1-upload/<batch>` (nama sama tapi isi beda → akhiran `-2`), dipisah, lalu Shot Library + thumbnail dibuat untuk footage baru. Hasil: `out/pisah.json` `{ schema: "pisah/1", status, batch, dipisah_pada, video_saja, hasil: [{ file, video, vokal, musik, gagal? }], file_ditolak, video_gagal, shot_library, jumlah_shot }` (kolom tambahan: 34.6); kalau ditolak `{ schema, status: "ditolak", alasan }`. Progres JSON-lines di stdout. Kode 0 / 2 ditolak / 1 gagal |
+| `engine daftar_batch` | tanpa `job_dir` | Read-only. Stdout satu JSON `{ "schema": "daftar-batch/1", "batch": [{ batch, upload, footage, vo, musik, dipisah, dipisah_pada, shot_library, jumlah_shot, thumb, siap_batch, diubah_pada, pustaka_rusak, beku_dicek, peringatan }` (34.6)] }`. Kode 0 |
 | `job.json` mode `batch` | `kecualikan_shot: string[]` (opsional) | id shot pilihan tim (disimpan di app) yang tidak dipakai, baik sebagai b-roll maupun sinkron |
 | `out/batch.json` per varian | `kalimat: [{ teks, dari, sampai, shot: [id] }]` | detik di timeline varian |
 | `shots.json` per shot | `thumb` | path absolut JPG (lebar 270) di `konten/2-dipisah/<batch>/thumb/<footage>__NN.jpg`; batch lama dilengkapi dengan `shotlib.py <batch> --thumb-saja` |
@@ -1175,3 +1175,292 @@ Sebagian besar aditif. Perubahan perilaku yang terlihat ditandai **(berubah)**. 
 - Koordinat wajah dari frame yang diskalakan ke 9:16; footage lanskap dengan fit `pas` belum dipetakan ke kanvas, jadi jangkarnya bisa sedikit meleset.
 - Batch: caption di 0,75 tanpa hindari wajah bisa menutup dagu di b-roll wajah bicara; tetap bisa digeser manual.
 - Tes: mesin `pipeline/tests/test_gerak_framing.py`, `test_caption_bawaan.py`, `pipeline/batch/test_klaim_matcher.py`; app `packages/core/test/des-gerak-halus.test.ts`, `shot-tag.test.ts`, `buka-cepat-registry.test.ts`, `apps/server/test/buka-cepat.test.ts`, `shot-tag.test.ts`, `apps/web/test/previewCut.test.ts`, `bukaCepat.test.ts`, `zoomTitik.test.ts`, `shotTag.test.ts`.
+
+## 33. Beat Spot ikut video contoh: mode `pola`, Ganti Outfit membaca pola, penutup brand pas ketukan, logo pindah per adegan (v0.5.6, 15 Des 2026; owner 15 Des lewat telepon; PRD `docs/PRD-BEATSPOT-IKUT-VIDEO-CONTOH-2026-12-15.md` di repo Motion Studio) — DRAF
+Aditif. Mode baru `pola`. Mode `outfit` (§29) mendapat field opsional. **Job `outfit` tanpa `outfit.pola` berjalan persis seperti §29** (pola tetap 4-4-4, maks 5 footage, end card foto katalog). Beat Spot tahap 1 (§16) dan Batch Remix tidak berubah. Rancangan sisi app (endpoint, penyimpanan, halaman, AI pemeriksa): `docs/RANCANGAN-BEATSPOT-POLA.md` di repo Motion Studio.
+
+Keputusan owner 15 Des yang dikunci di sini:
+- jumlah footage = jumlah adegan video contoh (batas 5 hanya untuk job tanpa pola);
+- titik ganti baju **selalu tepat di ketukan**: titik dari video contoh ditarik ke ketukan terdekat;
+- sesudah ganti baju orangnya diam seperti foto, lalu lanjut ke footage berikutnya;
+- AI hanya menempel produk katalog (cara edit gambar §29);
+- video diakhiri **video penutup brand** (Brand Kit → Penutup), panjangnya kelipatan ketukan, tanpa melebihi panjang video contoh;
+- logo brand pindah posisi tiap adegan, tepat di ketukan;
+- produk terkunci tidak pernah diganti usulan otomatis;
+- ganti baju AI hanya untuk footage bercentang "model/kreator sendiri" (`model_sendiri: true`, tetap wajib).
+
+**33.1 Mode `pola`: membaca video contoh (mesin, tanpa AI)**
+- Perintah: `engine pola <job_dir>` → `pipeline/batch/pola.py`, jalan di Python Batch (`BATCH_PY`: OpenCV + numpy + Pillow; ffmpeg). Progres JSON-lines: `cek_input` → `ketukan` → `gambar` (selisih antar-frame) → `adegan` → `gambar_kecil` → `selesai` / `ditolak`. Kode keluar 0 / 2 (alasan di `rencana.json`) / 1. Mesin tidak pernah memanggil AI (kunci tidak sampai ke mesin); pemeriksaan AI dilakukan app sesudah job ini selesai.
+- `job.json`:
+  ```json
+  { "schema": "engine-job/1", "job_id": "AYS-20261215-001", "mode": "pola",
+    "sumber": [{ "kunci": "$sumber:contoh", "path": "D:/.../v_4d05.mp4" }],
+    "brand_kit": "brand_kit.json",
+    "pola": { "lembar_hz": 4 } }
+  ```
+  Tepat 1 sumber `$sumber:contoh`: video 3–60 dtk **dengan suara**. `pola.lembar_hz` 2 | 4 (bawaan 4) = gambar kecil per detik untuk AI.
+- Langkah:
+  1. **Ketukan**: audio video contoh → `musik.tempo` (§31, pembaca presisi yang sama). Batas yang SAMA dengan Ganti Outfit (`outfit.tempo_sah`): 70–170 ketukan per menit dan minimal 8 ketukan terbaca; di luar itu → ditolak `"sound video contoh tidak punya ketukan yang terbaca"` (supaya video contoh yang lolos dibaca tidak ditolak belakangan saat dipakai sebagai sound Ganti Outfit).
+  2. **Selisih antar-frame**: semua frame (fps asli, maks 60) → abu-abu 96×170 → `d[i]` = rata-rata |frame i − frame i−1| (0–255). Ditambah korelasi histogram HSV 2D (32×32) antar-frame berurutan pada gambar warna 48×85.
+  3. **Bagian diam**:
+     - rentang dengan `d < AMBANG_DIAM` (bawaan 1,0) selama ≥ `DIAM_MIN_DTK` (0,3 dtk);
+     - awalnya `s` = frame pertama yang selisihnya ≈ 0 terhadap frame sebelumnya (waktu `s / fps`). Gambar beku sebenarnya sudah mulai 1 frame lebih awal (frame `s − 1` = frame lonjakan terakhir); angka manual owner (1,47 · 5,43 · …) dan tes memakai `s / fps`, jadi itulah yang dicatat (selisih 1/30 dtk, jauh di bawah 1 ketukan);
+     - satu frame berisik (`d` sampai 2× ambang) di tengah rentang tidak memutus rentang;
+     - **gambar beku sungguhan** (ditambahkan sesudah uji video contoh asli): median `d` rentang ≤ `BEKU_MEDIAN` (0,3). Intro lambat video contoh (0,13–0,60 dtk dan 1,07–1,43 dtk, `d` 0,5–0,9) lolos ambang 1,0 tetapi bukan gambar beku; rentang seperti itu hanya dicatat sebagai peringatan `diam_lembut` (tidak jadi adegan). Kalau tidak ada satu pun gambar beku, mesin mengulang tanpa syarat median (peringatan `diam_longgar`) sebelum menolak.
+  4. **Potongan**: frame `i` dengan `d[i] > max(AMBANG_POTONG 18, 4 × median d[i−7..i+7] tanpa i)` atau korelasi histogram < 0,50. Potongan yang jatuh ≤ 3 frame (`DEKAT_TITIK`) dari awal ATAU akhir bagian diam = titik itu sendiri (pergantian baju / ganti footage), bukan potongan semu.
+  5. **Adegan**: tiap bagian diam menutup 1 adegan.
+     - `ganti` = awal bagian diam;
+     - `akhir` = akhir bagian diam (= potongan footage berikutnya, atau akhir video);
+     - `mulai` = `akhir` adegan sebelumnya (adegan 1: 0);
+     - potongan yang jatuh di bagian jalan (`mulai` + 0,15 … `ganti` − 0,15) dicatat sebagai **potongan semu** (calon; mesin tidak memecah adegan, tim/AI yang memutuskan);
+     - bagian jalan sesudah bagian diam terakhir yang tidak diikuti diam = adegan dengan `diam_ketukan: 0`; bila sisanya < 0,5 dtk (`JALAN_AKHIR_MIN`), diam terakhir diperpanjang sampai akhir video (tanpa titik `ganti_footage` untuk adegan yang tidak ada);
+     - maks 15 adegan (`POLA_MAKS_ADEGAN`), lebih → ditolak;
+     - tanpa bagian diam sama sekali → ditolak `"video contoh tidak punya bagian diam (gambar beku); pilih pola tersimpan"`.
+  6. **Ke ketukan**: `k(t)` = indeks ketukan terdekat dari daftar `ketukan` (di luar daftar: diperpanjang dengan tempo rata-rata).
+     - `ketukan_mulai = max(0, k(mulai adegan 1))`; `ketukan_ganti = k(ganti)`; `ketukan_akhir = k(akhir)`, kecuali adegan terakhir: ketukan terakhir yang ≤ akhir video;
+     - `jalan_ketukan = ketukan_ganti − ketukan_akhir adegan sebelumnya` (adegan 1: − `ketukan_mulai`); `diam_ketukan = ketukan_akhir − ketukan_ganti`;
+     - jalan < 1 → 1 dan diam < 1 (kecuali memang 0 di langkah 5) → 1, dengan menggeser tanda berikutnya; adegan itu ditandai `dibulatkan: true`.
+  7. **Gambar kecil**:
+     - per titik: `sebelum` = 4 frame sebelum titik untuk `ganti_baju` (supaya masih tampak baju lama sebelum lonjakan) dan 1 frame sebelum untuk titik lain (`ganti_footage`, potongan semu), `sesudah` = frame titik + 0,10 dtk; JPEG 270×480 (atau sisi panjang 480), kualitas 85;
+     - lembar kontak untuk AI: `lembar_hz` gambar per detik, petak 180×320, 6 kolom × 4 baris per lembar, waktu (`12,25`) ditulis di pojok tiap petak.
+     - `lembar_titik.jpg`: semua pasangan sebelum/sesudah titik sistem DAN potongan semu dalam satu lembar (label id + detik), untuk AI; app tidak perlu pustaka gambar baru.
+- Hasil:
+  - `out/pola.json` (schema **`beatspot-pola-baca/1`**, lihat 33.2);
+  - gambar di `out/pola/`: `titik_<id>_sebelum.jpg`, `titik_<id>_sesudah.jpg` (id `g1…`, `f1…`, `s1…`), `lembar_NN.jpg`, `lembar_titik.jpg`, `sampul.jpg`;
+  - `out/rencana.json` `{schema: "engine-rencana/1", status: "siap", peringatan, pola: {adegan, bpm}}`.
+
+  App menganggap job selesai bila `out/pola.json` ada.
+
+**33.2 `beatspot-pola-baca/1` (hasil baca mesin)**
+```json
+{ "schema": "beatspot-pola-baca/1", "versi_deteksi": 1, "job_id": "AYS-20261215-001",
+  "video": { "durasi": 23.43, "fps": 30, "lebar": 720, "tinggi": 1280 },
+  "tempo": { "bpm": 119.93, "detik_per_ketukan": 0.5003, "ketukan_pertama": 0.54, "ketukan": [0.54, 1.04, "…"] },
+  "ketukan_mulai": 0, "ketukan_akhir": 45,
+  "adegan": [
+    { "no": 1, "mulai": 0.0, "ganti": 1.47, "akhir": 3.70,
+      "ketukan_mulai": 0, "ketukan_ganti": 2, "ketukan_akhir": 6, "jalan_ketukan": 2, "diam_ketukan": 4,
+      "selisih_ketukan": { "ganti": 0.08, "akhir": -0.16 }, "sumber_deteksi": { "ganti": "diam", "akhir": "potongan" },
+      "dibulatkan": false, "potongan_dalam": [] } ],
+  "titik": [
+    { "id": "g1", "jenis": "ganti_baju", "detik": 1.47, "ketukan": 2, "adegan": 1, "beda": 19.5,
+      "gambar": { "sebelum": "pola/titik_g1_sebelum.jpg", "sesudah": "pola/titik_g1_sesudah.jpg" } },
+    { "id": "f1", "jenis": "ganti_footage", "detik": 3.70, "ketukan": 6, "adegan": 1, "beda": 72.0, "gambar": { "…": "…" } } ],
+  "potongan_semu": [ { "id": "s1", "detik": 11.67, "ketukan": 22, "adegan": 4, "beda": 10.2, "deteksi": "bingkai_ganda", "gambar": { "…": "…" } } ],
+  "diam": [ { "dari": 1.47, "sampai": 3.70 } ],
+  "lembar": [ { "file": "pola/lembar_01.jpg", "dari": 0.0, "sampai": 6.0, "hz": 4, "kolom": 6, "baris": 4 } ],
+  "peringatan": [] }
+```
+- Semua `detik` = detik video contoh (bukan timeline). `ketukan` = indeks di `tempo.ketukan` (0 = ketukan pertama). `selisih_ketukan` = jarak titik asli ke ketukan tempat ia ditarik (detik, + = titik sebelum ketukan).
+- Potongan **hanya dihitung bila lonjakan 1 frame** (`d[i]` > 1,8 × tetangganya): tanjakan gerak halus (zoom masuk) bukan potongan. Potongan ≤ 3 frame dari awal/akhir diam = titik itu sendiri, bukan semu.
+- `potongan_semu[].deteksi` (field tambahan): `selisih` | `histogram` | `bingkai_ganda`. `bingkai_ganda` = satu frame kembar (`d` < 0,3) di tengah gerak (tetangga `d` > 3) = sambungan suntingan tanpa lonjakan (inilah 11,67 dtk di video contoh: kamera geser); titiknya frame sesudah kembaran. Bila jumlahnya > max(3, durasi/3) dianggap hasil ubah kecepatan gambar dan diabaikan (peringatan `bingkai_ganda_abaikan`).
+- `diam[].sampai` = `adegan[].akhir` adegan yang sama (bila sisa jalan sesudah diam terakhir < 0,5 dtk, diam terakhir diperpanjang sampai akhir video dan kedua field memakai angka yang diperpanjang itu).
+- Peringatan `lewat_akhir` `{jenis, adegan, teks}`: akhir adegan (sesudah ditarik ke ketukan) melewati ketukan terakhir video contoh, mis. "adegan 6 berakhir di ketukan 46, melewati akhir video (ketukan 45)". Pola tetap ditulis.
+- Adegan dengan jalan atau diam > 16 ketukan (batas yang sama dengan `baca_pola` dan aplikasi) **ditolak** (kode keluar 2): "adegan N terlalu panjang (jalan M ketukan, batas 16); pilih pola tersimpan". Tidak ada lagi peringatan `panjang_adegan` yang tetap menulis pola.json.
+- Gambar `sebelum`: titik `ganti_baju` = 4 frame sebelum awal diam (melewati transisi), `ganti_footage` dan potongan semu = 1 frame sebelum; `sesudah` = titik + 0,10 dtk.
+- Hasil yang diharapkan dari video contoh PRD §4 (uji PK-1): 119,93 ± 0,1 BPM, ketukan pertama 0,54 ± 0,02, **6 adegan**.
+- **Belum diukur (menunggu owner, PRD §7 no. 8):** ambang pembaca (gambar beku, bingkai kembar, lonjakan) baru dicoba pada SATU video contoh (potongan semu 11,67 dtk hanya tertangkap lewat `bingkai_ganda`, dan ada 2 peringatan `diam_lembut`); ukuran "sistem dan AI sepakat di ≥ 5 dari 6 titik" baru diuji dengan AI palsu. Catat hasil uji video contoh kedua dan satu uji AI sungguhan di sini sebelum rilis.
+
+  | Adegan | ganti (± 0,07 dtk) | akhir (± 0,07 dtk) | jalan / diam (ketukan) |
+  |---|---|---|---|
+  | 1 | 1,47 | 3,70 | 2 / 4 |
+  | 2 | 5,43 | 7,20 | 4 / 3 |
+  | 3 | 9,47 | 10,90 | 5 / 3 |
+  | 4 | 13,40 | 15,07 | 5 / 3 |
+  | 5 | 17,43 | 19,73 | 5 / 4 |
+  | 6 | 21,50 | akhir video | 4 / 3 |
+
+  Ketukan ganti 2, 10, 18, 26, 34, 42; batas adegan di ketukan 6, 13, 21, 29, 38, akhir 45. Potongan semu `s1` di 11,67 dtk (ketukan 22) di adegan 4.
+
+**33.3 `beatspot-pola/1` (pola akhir yang dipakai Ganti Outfit)**
+Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pilihan tim, atau dari Pola tersimpan. Isinya hanya hitungan ketukan; waktu nyata dihitung ulang mesin dari sound job itu.
+```json
+{ "schema": "beatspot-pola/1", "asal": "video_contoh" | "tersimpan", "bpm": 119.93, "ketukan_mulai": 0,
+  "adegan": [ { "id": "a1", "jalan_ketukan": 2, "diam_ketukan": 4 }, { "id": "a2", "jalan_ketukan": 4, "diam_ketukan": 3 } ] }
+```
+- Aturan:
+  - 1–15 adegan; `id` `^a\d{1,2}$`, unik;
+  - `jalan_ketukan` 1–16; `diam_ketukan` 0–16 (0 = ganti footage tanpa ganti baju, tanpa gambar AI);
+  - minimal 1 adegan dengan `diam_ketukan ≥ 1`;
+  - `bpm` hanya untuk pemeriksaan.
+
+  Kalau sound job terbaca beda > 2 % dari `bpm` → peringatan `tempo_beda` (tetap jalan).
+
+**33.4 Mode `outfit` dengan pola (field baru, semua opsional)**
+```json
+"outfit": { "tahap": "siapkan", "sound": "$sumber:sound", "model_sendiri": true,
+  "pola": "pola.json",
+  "adegan": [ { "id": "a1", "footage": "f1" }, { "id": "a5", "footage": "f1" } ],
+  "look": { "a1": { "atasan": "kemeja/putih", "bawahan": "loose-pants/ash-green" } },
+  "kunci": ["a1"], "target": { "a1": "utama" },
+  "logo_pola": "kiri_tengah_kanan", "penutup": "brand",
+  "teks_atas": "…", "seed": 1 }
+```
+- `pola` ada → **mode pola**:
+  - `pola` wajib bernilai tepat `pola.json` (mesin menolak nama lain, termasuk yang memakai `..`);
+  - `adegan` wajib, panjang dan urutan `id` sama dengan `pola.json`;
+  - `footage` = id footage di `sumber` (bukan sound). Satu footage boleh dipakai beberapa adegan (uji: adegan 5–6 memakai ulang footage 1–2);
+  - `sumber` 1–15 footage + 1 sound. Batas 5 footage (`MAKS_FOOTAGE`) hanya untuk mode lama;
+  - sound boleh file video (video contoh itu sendiri).
+- `look`, `target`, `kunci` dikunci per **id adegan** (mode lama: per id footage, tidak berubah).
+- `kunci`: daftar id adegan yang produknya dikunci tim. Adegan terkunci **wajib** punya `look` dengan `atasan` dan `bawahan` tertulis (boleh `null` untuk "tanpa"), kalau tidak → ditolak. Mesin tidak pernah mengusulkan look untuk adegan terkunci, dan look itu ikut dihitung "sudah dipakai" saat usulan untuk adegan lain.
+- `logo_pola`: `kiri_tengah_kanan` (bawaan) | `kiri_kanan` | `tetap_kanan` | `mati` (lihat 33.6).
+- `penutup`: `brand` (bawaan di mode pola) | `katalog` (end card foto katalog §29; bawaan mode lama) | `tanpa`.
+- **Tahap siapkan (mode pola)**:
+  - ketukan dibaca dari `outfit.sound` dengan `musik.tempo`;
+  - per adegan dengan `jalan_ketukan` J: `rencana_jalan` memakai J dari pola (bukan 4/3). Footage lebih pendek dari J × detik_per_ketukan + 0,1 dtk → ditolak `"adegan N (<nama footage dari app>): footage terlalu pendek (Y dtk), butuh X dtk"` (Y = panjang footage; app sudah mengecek lebih dulu di langkah 2);
+  - footage yang dipakai ulang: segmen yang tidak tumpang tindih dengan adegan sebelumnya diutamakan (skor −50 % kalau tumpang tindih), bukan syarat;
+  - adegan dengan `diam_ketukan: 0`: klip jalan saja, tanpa frame API, prompt, maupun gambar;
+  - klip jalan dan klip penutup (video) hanya berisi satu aliran video: `-map 0:v:0 -dn -map_metadata -1` (tanpa aliran data atau suara bawaan file sumber);
+  - item di `out/outfit.json`:
+    - `footage` = **id adegan** (supaya rute app `…/gambar/:footage/…` tetap dipakai), `adegan` = id adegan yang sama, `sumber_footage` = id footage asli;
+    - `jalan.ketukan` = J, `diam_ketukan`, `terkunci`, `logo_posisi` (`kiri` | `tengah` | `kanan` | null);
+    - `perlu_gambar` (`false` bila `diam_ketukan` 0);
+    - nama file: `outfit/<id adegan>_jalan.mp4`, `_frame.png`, `_api.png`, `_hasil.png`.
+  - dokumen menambah:
+    - `pola: {asal, bpm_pola, adegan: n, ketukan_mulai}`;
+    - `potongan[]` dengan `jenis` `jalan` | `diam` | `penutup` (mode lama tetap `end`);
+    - `penutup: {jenis, aset, ketukan, detik_file, faktor, ekor_diam, file, dipangkas_ketukan}` (`ekor_diam` = detik ujung yang dibuat diam, 0 bila tidak ada; `file` = klip hasil, mis. `outfit/penutup.mp4`, kosong bila tanpa penutup);
+    - `logo: {pola, posisi[]}`.
+
+    Field lama tetap ada (`pola` lama `{jalan, diam, end}` hanya di mode lama).
+- **Tahap rakit (mode pola)**:
+  - item dengan `perlu_gambar: false` dilewati (tanpa gambar, QC, klip diam);
+  - penutup dan logo sesuai 33.5 dan 33.6;
+  - `set_brand_logo` tetap `false`; teks atas tampil dari 0 sampai awal penutup;
+  - sound `music` sama seperti §29 (`in_ms` = ketukan pertama, dipotong sepanjang file − 34 ms, peringatan bila habis lebih dulu).
+- **Sebaran atasan (mode pola)**: bila adegan lebih banyak dari warna atasan di katalog, atasan tidak diulang dari urutan pertama. Mesin memilih atasan yang paling jarang dipakai (look terkunci ikut dihitung) dan bukan atasan adegan sebelum/sesudahnya. Contoh: 6 adegan, 4 atasan, tak ada dua adegan berurutan beratasan sama, tiap atasan maks 2 kali. Mode lama tidak berubah (look sama dengan seed sama).
+- **Peringatan `footage_ulang`**: bila segmen jalan adegan menumpuk ≥ 90 % dengan segmen adegan sebelumnya dari footage yang sama (mis. orang tak terdeteksi lagi sesudah beberapa detik), `outfit.json` memuat `{level: "warn", jenis: "footage_ulang", teks}` supaya tim bisa memilih footage lain.
+
+**33.5 Penutup brand pas ketukan**
+- Sumber: `brand_kit.json` `visual.penutup.aset` → aset Brand Kit (path lokal). Video: panjang file dari ffprobe. Gambar: `visual.penutup.detik` (bawaan 2).
+- Jumlah ketukan `N = max(1, floor(panjang / detik_per_ketukan))`: penutup **tidak pernah melebihi** panjang file (dan panjang video contoh). Bawaannya dipotong di N ketukan, `faktor = 1` (tanpa diregang).
+  - Hanya bila gerakan file masih berlangsung sesudah N ketukan, file dimampatkan seperlunya: `faktor = max(0,8, N × detik_per_ketukan / waktu_gerak_terakhir)`. Faktor tidak pernah > 1, kecuali file lebih pendek dari 1 ketukan (diregang maks 1,25).
+  - Gerakan diukur dua cara dan diambil yang paling akhir: (1) frame terakhir yang beda jelas dari frame sebelumnya (selisih rata-rata > 0,3 dari 255), (2) frame terakhir yang masih beda dari frame TERAKHIR file (selisih > 0,3), supaya pudar atau zoom pelan yang selisih antar-framenya kecil tetapi menumpuk tetap terhitung (tes `WaktuAktifPenutup` memakai video pudar sintetis).
+  - Contoh: ending2 1,37 dtk di 119,93 BPM → N 2 (1,0 dtk), faktor 1,0 (ending2 terukur diam sejak ±0,75 dtk, jadi tidak ada animasi yang terpotong).
+- Mesin merender `out/outfit/penutup.mp4`:
+  - video: `setpts=PTS*faktor`, crop/scale isi 1080×1920, 30 fps, tanpa suara, dipotong tepat `frame + 1` seperti klip jalan (frame terakhir diulang sebanyak perlu bila file lebih pendek dari 1 ketukan, jadi jumlah frame selalu tepat); `-map 0:v:0 -dn`: hanya satu aliran video; gambar: `klip_diam`;
+  - aset_lokal `$outfit:penutup`, track `video`;
+  - mesin tidak menambah frame beku atau hitam, kecuali file penutup lebih pendek dari 1 ketukan: frame terakhir diulang sampai pas ketukan, dan tim diberi peringatan `{jenis: "penutup_pendek", teks: "video penutup Brand Kit terlalu pendek (X dtk), ujungnya dibuat diam Y dtk"}` (info `ekor_diam` di `penutup` pada `outfit.json`). Selain itu klip dipotong dari file asli (frame diam di ujung hanya bila file brand sendiri memang diam di sana, mis. ending2).
+- Letak: penutup mulai tepat di ketukan akhir adegan terakhir.
+  - Ketukan maksimum `K_maks` = ketukan terakhir yang masih ≤ panjang sound − 34 ms (diukur dari ketukan pertama).
+  - Bila `akhir_adegan + N > K_maks`, `diam_ketukan` adegan terakhir dipangkas (`dipangkas_ketukan`), minimal `DIAM_AKHIR_MIN` = 1 ketukan.
+  - Kalau masih lebih: sound habis sebelum video selesai → peringatan `sound` (§29, tidak diam-diam).
+  - Video contoh §4: penutup 2 ketukan, diam adegan 6 dipangkas 3 → 1, total 45 ketukan (22,5 dtk), muat di dalam sound; video tidak lebih panjang dari video contoh (23,43 dtk). `DIAM_AKHIR_MIN = 1` ini SEMENTARA, menunggu konfirmasi owner (PRD H1c belum dikonfirmasi): pilihan minimal 2 ketukan diam akan membuat video melewati sound; bila owner menginginkannya, ubah `DIAM_AKHIR_MIN`, PRD H1c, dan tes. Tanyakan juga ke owner sebelum rilis: pemangkasan 3 → 1 ketukan, serta file penutup brand (ending2) yang mulai dengan ±3 frame hitam (fade masuk) dan berakhir dengan beberapa frame diam (isi file brand sendiri; bila perlu penutup dimulai dari frame ke-3).
+- Brand tanpa penutup → tanpa penutup (diam terakhir tidak dipangkas) + peringatan `{jenis: "penutup_kosong", teks: "Brand Kit belum punya video penutup"}`. App menampilkan tautan ke Brand Kit.
+- `penutup: "katalog"` di mode pola → end card foto katalog 4 ketukan seperti §29.
+
+**33.6 Logo pindah posisi tiap adegan**
+- Urutan posisi: `kiri_tengah_kanan` → kiri, tengah, kanan, kiri, …; `kiri_kanan` → kiri, kanan, …; `tetap_kanan` → kanan; `mati` → tanpa logo.
+- Satu klip `overlay` per rentang posisi (adegan berurutan dengan posisi sama digabung), mulai/selesai **tepat di batas adegan** (ketukan, ms dari frame seperti potongan video). Logo tidak tampil di penutup.
+  ```json
+  { "op": "add_clip", "track_kind": "overlay", "media": "$logo", "start_ms": 0, "duration_ms": 3000,
+    "overlay": { "pos": "tl", "dx": 0, "dy": 0, "skala": 18, "opasitas": 1, "margin": 4, "layer": 900 } }
+  ```
+- Pemetaan posisi:
+  - kiri = `pos: "tl"`; kanan = `pos: "tr"`;
+  - tengah = `pos: "tl"` + `dx = round((1 − skala/100)/2 − margin/100, 4)` (kanvas 9:16: sisi pendek = lebar), jadi kotak logo di tengah atas ±1 px menurut `overlayBox`;
+  - `skala` = Brand Kit `visual.logo.ukuran`, `opasitas` = `visual.logo.opasitas`.
+- `$logo` = placeholder Brand Kit (sudah ada di `brand_kit.json` `aset` dan `refs.json`). Brand tanpa logo → tanpa klip + peringatan `logo_kosong`.
+- App "pasang logo otomatis" (R26 `autoLogoOp`) tidak menambah logo kedua: draf sudah memuat overlay dengan versi logo yang sama.
+
+**33.7 Kompatibilitas**
+- Job `outfit` tanpa `outfit.pola`: `POLA` tetap, `MAKS_FOOTAGE` 5, look/target per footage, end card katalog, `potongan[].jenis` `end`. Untuk seed yang sama, `ops.json` dan `outfit.json` **tahap siapkan** sama persis dengan sebelum §33 (dibandingkan di tes `test_mode_lama_sama_dengan_rujukan` terhadap hasil rujukan tersimpan `pipeline/batch/rujukan/outfit_mode_lama.json`). Pada tahap rakit, teks keterangan QC (`items[].qc.cek[].ket`), `qc_rencana.json` dan `rencana.json` kini memakai koma desimal dan kalimat sehari-hari (mis. "1,00", "baju belum berubah; warna celana belum sesuai"), bukan teks teknis lama; strukturnya sama.
+- App lama yang membaca `beatspot-outfit/1`: semua field baru opsional. Item mode pola memakai `footage` = id adegan, jadi rute gambar/ulang lama tetap jalan.
+- **Urutan rilis: mesin dulu (mode baru tidak dipanggil app lama), lalu app.** `validasi_ops.mjs` harus dijalankan dengan `--brand-kit`, karena `$logo` dideklarasikan di sana.
+- "Pola 4-4-4 (lama)" di Pola tersimpan = job tanpa `outfit.pola` (jalur lama), bukan pola tiruan.
+
+**33.8 Tes**
+- Mesin:
+  - `pipeline/batch/test_pola.py`: video sintetis (jalan bergerak + beku + potongan + potongan semu + klik 120 BPM) → adegan, ketukan, potongan semu, gambar kecil, lembar; tolak (tanpa suara, tanpa diam, > 15 adegan, > 60 dtk);
+  - `test_outfit.py` kelas baru `OutfitPola`: pola 2/4/0 ketukan, footage dipakai ulang, kunci, penutup N = floor, tidak melebihi file (faktor, frame tepat, tanpa beku kecuali penutup < 1 ketukan (peringatan `penutup_pendek`), ekor diam dipotong), pemangkasan diam akhir, logo kiri→tengah→kanan dan posisi tengah, `validasi_ops.mjs --brand-kit`, potongan ≤ 1 frame dari ketukan, mode lama tetap sama;
+  - batas pekerja (`BATCH_FFMPEG_THREADS`, bawaan 2; `-filter_threads`/`-threads` sebelum tiap `-i` dan berkas keluaran; nilai di atas 2 dipotong ke 2; OpenCV: semua pembuka video lewat `jalur.buka_video` yang memasang `CAP_PROP_N_THREADS` = 2 karena `cv2.setNumThreads` saja TIDAK membatasi pembuka video; deteksi orang dipanggil dengan `MOTION_VISUAL_THREAD=2` (`beban.thread_dipakai`, bawaan lingkungan visual 4) diuji dengan `subprocess.run` palsu dan video sintetis (`BatasThreadFfmpeg`); peringatan `penutup_pendek`, `lewat_akhir`, dan angka tempo satu desimal berkoma ("119,9 ketukan per menit", sama di pola dan Ganti Outfit) punya tes sendiri;
+  - uji nyata (prioritas Idle) pada video contoh §4 dengan angka 33.2.
+- App: lihat rancangan.
+
+**33.9 Catatan pelaksanaan Ganti Outfit membaca pola (PK-4, 15 Des 2026)**
+- Kode: `pipeline/batch/outfit.py` (`siapkan_pola`, `rakit_pola`, `baca_pola`, `rencana_penutup`, `render_penutup`, `ops_logo`); tes `OutfitPola` di `test_outfit.py`. Dokumen tahap siapkan mode pola punya `mode: "pola"` (dipakai tahap rakit untuk memilih jalur); job tanpa `outfit.pola` menghasilkan `outfit.json` dan `ops.json` tahap siapkan yang sama persis dengan sebelum §33 (rujukan dibuat dari commit `c5569d7`, dibandingkan di tes); teks keterangan QC dan peringatan tahap rakit kini berkoma dan berkalimat sehari-hari (lihat 33.7).
+- Tahap siapkan memutuskan semuanya (ketukan, pemangkasan diam akhir, penutup, posisi logo) dan merender `out/outfit/penutup.mp4`; tahap rakit hanya menyalin, membuat gambar diam, dan menyusun ops. Posisi logo per adegan disimpan di `items[].logo_posisi` dan `logo.posisi[]`; ukuran/opasitas logo dibaca dari Brand Kit job rakit.
+- Penutup: `N = floor(panjang / detik_per_ketukan)` (aturan "tidak melebihi"), `faktor` ≤ 1, kecuali file lebih pendek dari 1 ketukan (diregang maks 1,25, sisanya ekor diam + peringatan `penutup_pendek`, lihat 33.5); +1 frame cadangan (tidak tampil). Penutup gambar memakai `klip_diam`. `penutup.jenis` di `outfit.json` = `brand` | `katalog` | `tanpa`; jenis potongan = `penutup` | `end`.
+- Pemangkasan diam akhir hanya untuk penutup `brand` dan hanya bila sound terbaca; `peringatan` `diam_dipangkas` (info) ikut tercatat. Sound yang tetap kurang → peringatan `sound` (§29).
+- Footage dipakai ulang: skor kandidat dikurangi sebanding tumpang tindih (penuh ≥ 90 % → ×0,2, selain itu −50 % × bagian tumpang tindih); di antara kandidat yang skornya masih dalam 30 % dari terbaik dipilih yang tumpang tindihnya paling kecil. Tanpa deteksi orang dipilih akhir segmen dengan tumpang tindih paling kecil (sama → paling akhir), jadi klip jalan tidak persis sama.
+- Footage lebih pendek dari `jalan_ketukan × detik_per_ketukan + 0,1 dtk` → ditolak `adegan N (<nama footage dari app>): footage terlalu pendek (Y dtk), butuh X dtk` (Y = panjang footage).
+- Uji nyata (video contoh §4 + 4 footage latihan, adegan 5-6 memakai ulang footage, AI palsu, `MOTION_TOOLS_DIR=D:\VIBECODING\tools` sehingga deteksi orang MediaPipe jalan di keenam adegan): pola 2-4-5-5-5-4 / 4-3-3-3-4-3, 119,93 BPM; selisih terbesar batas potong ke ketukan 0,38 frame; penutup ending2 N 2 (1,0 dtk) faktor 1,0; diam adegan 6 dipangkas 3 → 1; total 22,5 dtk, muat di dalam sound dan lebih pendek dari video contoh; logo kiri, tengah, kanan, kiri, tengah, kanan di batas adegan; footage dipakai ulang (a3/a5) mendapat segmen berbeda. Catatan: worktree tidak punya folder `tools` sendiri, jadi `MOTION_TOOLS_DIR` wajib diisi saat uji dari worktree (uji sebelumnya tanpa env itu memakai crop tengah).
+
+
+## 34. Audit Batch Remix 15 Des: peringatan berkalimat biasa, alasan gagal, musik dikunci, merek sendiri (v0.5.7, 15 Des 2026; laporan `docs/audit-batch-remix-2026-12-15.md`; bagian mesin-perencana A1–A5, A7, A8, B11, C1) — DRAF
+
+Berlaku untuk `pipeline/batch/perencana.py` (+ `vo.py`, `brand_lain.py`, `musik.py`, `matcher.py`, `gaya.py`). Keputusan owner: tidak ada tingkatan peran; semua teks yang bisa sampai ke layar berbahasa Indonesia sehari-hari (tanpa kata teknis); Batch Remix bawaan = narasi saja tanpa musik. Kolom lama TIDAK dihapus (aplikasi lama tetap jalan); kolom baru di bawah ini yang dibaca layar.
+
+### 34.1 Masukan baru di `job.json`
+| Field | Isi | Catatan |
+|---|---|---|
+| `merek_ruang_kerja` | `["Aysilla Factory", "ALN Store", {"nama": "Toko Jaya", "handle": "@tokojaya.id"}]` | Semua merek di ruang kerja aplikasi (nama, atau objek dengan `nama`/`handle`/`akun`/`kode`). Merek selain merek aktif dianggap merek lain: kalimat narasi yang menyebutnya dibuang. Isian yang bukan teks/objek dilewati. Boleh kosong/tidak ada. |
+
+Field lama yang artinya berubah:
+- `audio_pilihan`: kosong atau `"vo"` = narasi saja TANPA musik (sebelumnya "otomatis" bisa memasang musik berlisensi). Hanya `"musik"` dan `"keduanya"` memakai musik. Tanpa musik, file musik (Brand Kit, `public/musik`, stem batch) TIDAK dibaca dan `izinkan_musik_tanpa_lisensi` tidak berpengaruh.
+- `buang_otomatis`: narasi yang SEMUA kalimatnya kena jenis yang dicentang dilewati dengan alasan (kode keluar tetap 0 kalau masih ada narasi lain), tidak lagi galat.
+- `akun_sendiri`: tetap menyingkirkan footage berlogo akun lain; kalau kosong, perencana tetap memberi peringatan (34.3) dengan akun merek dari Brand Kit sebagai pembanding.
+- `abaikan_riwayat` tidak lagi disebut di pesan apa pun (server memang menolak pilihan itu).
+
+### 34.2 Peringatan per varian (`batch.json` → `varian[].peringatan` dan `out/varian-NNN/rencana.json` → `peringatan`)
+Tiap peringatan: `{"level": "info"|"warn"|"block", "jenis": "...", "pesan": "kalimat biasa siap tampil", ...kolom lama (teks, detik, alasan)}`. `pesan` SELALU ada dan sudah memuat saran tindakan; layar cukup menampilkannya apa adanya.
+
+- `info` = catatan; `warn` = catatan kuning; `block` = varian gagal cek. Catatan: peringatan `warn` dari peringatan biasa tidak mengubah ✓, tetapi SEMUA pemeriksaan otomatis yang gagal (`cek_gagal`, termasuk `durasi` dan `hook_3_detik` yang berlevel warn) membuat `qc_lulus` false dan `status_cek` "gagal" (⚠), apa pun levelnya.
+- Baru di `varian[]` (tabel): `status_cek`: `"lulus"` (tanpa warn/block), `"perhatian"` (ada warn), `"gagal"` (ada block, atau pemeriksaan otomatis gagal, atau `rusak`). `qc_lulus` sekarang `false` juga bila ada peringatan `block` (dulu varian ber-blokir tetap `true`/✓). Aturan layar: tanda ⚠ bila `qc_lulus` false atau `bukan_iklan` true; varian ⚠/UJI tidak ikut "Pilih semua".
+- Pemeriksaan otomatis yang gagal ikut jadi peringatan (`jenis: "cek_gagal"`, `cek`: nama pemeriksaan): `brand_lain` dan `kata_terlarang` = block; `durasi` dan `hook_3_detik` = warn; pemeriksaan teknis (`klip_min_100ms`, `video_tanpa_celah`, ...) = block.
+- `saran_buang` kini dihitung dari kalimat yang BENAR-BENAR ada di varian (sesudah variasi/pemangkasan durasi) dan `detik` = awal kalimat itu di timeline varian. Dulu bisa menunjuk kalimat yang sudah dibuang, dengan detik salah.
+- `durasi_sumber`: satu catatan ringkas per varian (`jumlah`), bukan satu per klip.
+
+Jenis peringatan (kolom `jenis`) dan levelnya:
+| jenis | level | arti |
+|---|---|---|
+| `saran_buang` | block bila "kata terlarang", selain itu warn | kalimat kena aturan tapi masih dipakai; `alasan` = kode lama, `kalimat` = id kalimat |
+| `logo_akun_lain` | info bila `hak_pakai_jelas`; selain itu block (varian jadi ⚠, tidak ikut "Pilih semua") bila ada pembanding (akun sendiri atau akun merek Brand Kit), warn bila pembandingnya kosong | video bahan berlogo akun yang bukan akun sendiri/akun merek; `akun` = daftar. Selalu muncul, juga saat `akun_sendiri` kosong. Menggantikan jenis lama `hak_pakai` |
+| `logo_akun_tak_terbaca` | warn (info bila hak pakai jelas) | ada logo TikTok tetapi nama akun tidak terbaca; `footage` = daftar |
+| `area_blur_tidak_tertutup` | warn bila logo/footer ikut terbuang, selain itu info | satu potongan hanya bisa menutup 8 area blur; `detik`, `jumlah`. Urutan prioritas blur: logo/akun, footer, tulisan bawaan (lalu yang terbesar) |
+| `bibir_dipendekkan` | info | rekaman kreator habis sebelum bagian penutup selesai: klip bibir dipendekkan dan sisanya disambung gambar lain (tidak digeser mundur) |
+| `bibir_geser` | warn | sama, tetapi tidak ada gambar pengganti: klip digeser mundur (cara lama), bibir bisa tidak pas |
+| `potongan_berulang` | info | potongan yang sama dipakai >1 kali di satu varian ("potongan X dipakai N kali"); `potongan` = {id: jumlah} |
+| `shot_dikecualikan`, `musik_tanpa_lisensi`, `rusak`, `watermark`, `teks_bawaan`, `klaim_tanpa_shot`, `hook`, `penutup` | seperti sebelumnya | hanya `pesan` kalimat biasa ditambahkan |
+
+Kalimat yang dibuang per varian: `varian[].kalimat_dibuang` (dan `rencana.json` → `dibuang`, kini juga berisi kolom ini): `[{"dari": 4.1, "sampai": 6.3, "teks": "<teks asli>", "jenis": "<kode lama>", "sumber": "aturan|variasi", "kelompok": "merek_lain|terlalu_pendek|durasi|variasi|aturan", "pesan": "Kalimat dibuang karena menyebut toko atau merek lain (kain kita): \"...\""}]`.
+
+### 34.3 Hasil batch (`out/batch.json`)
+Kolom baru (kolom lama tetap):
+- `vo_ditolak[]`: tiap entri kini `{"id", "alasan" (kode lama), "pesan", "tindakan"}`. Contoh: `{"id": "E", "alasan": "semua kalimat kena buang otomatis (urgensi)", "pesan": "Video E: semua kalimat narasinya kena aturan buang otomatis: mendesak, seperti stok terbatas atau buruan. Jadi tidak ada yang tersisa.", "tindakan": "Matikan centang buang otomatis untuk jenis itu, atau pakai narasi yang lebih panjang."}`. Video yang tidak punya suara (hanya jadi gambar) tetap ada di daftar dengan pesan "hanya dipakai sebagai gambar, bukan narasi"; layar boleh menyembunyikannya.
+- `calon_ditolak_pesan[]`: `{"alasan": "shot terlalu mirip", "jumlah": 4, "pesan": "4 calon ditolak. Potongan gambarnya terlalu mirip ...", "tindakan": "Tambah video bahan baru ..."}` (urut dari yang terbanyak). `calon_ditolak` (angka per kode) tetap.
+- `saran_tindakan[]`: daftar saran umum bila varian kurang dari yang diminta.
+- `alasan_kurang`: kalimat biasa ("Hanya 2 dari 5 varian yang bisa dibuat. Dari 1 narasi yang layak, satu narasi dipakai maksimal 3 kali ..."), tanpa kata `batch.json`/`abaikan_riwayat`.
+- `musik_dilewati[]`: `{"file", "pesan", "detail"}` untuk file musik hilang/rusak yang dilewati (hanya terisi bila musik dipakai).
+- `riwayat.alasan` (bila riwayat mati) kini kalimat biasa.
+
+Bila tidak ada varian yang jadi (kode keluar 2), `out/rencana.json`:
+```json
+{"schema": "engine-rencana/1", "status": "ditolak",
+ "alasan": "Tidak ada varian yang bisa dibuat. 1 narasi tidak dipakai. Video E: semua kalimat narasinya kena aturan buang otomatis: mendesak, seperti stok terbatas atau buruan. Jadi tidak ada yang tersisa. Yang bisa dilakukan: Matikan centang buang otomatis untuk jenis itu, atau pakai narasi yang lebih panjang.",
+ "rincian": {"narasi_tidak_dipakai": [{"id": "E", "alasan": "...", "pesan": "...", "tindakan": "..."}],
+             "calon_ditolak": [{"alasan": "...", "jumlah": 3, "pesan": "...", "tindakan": "..."}],
+             "saran": ["Matikan centang buang otomatis ..."]}}
+```
+`alasan` aman ditampilkan apa adanya; `rincian` untuk daftar "Narasi yang tidak dipakai beserta sebabnya" dan "Kenapa calon varian ditolak". Pesan penolakan lain (batch belum dipisah, file suara narasi tidak ada, memilih musik tetapi tidak ada musik yang boleh dipakai) juga sudah kalimat biasa. Teks progres: `varian-001: narasi A, 7 potongan`, `narasi saja, tanpa musik`.
+
+### 34.4 Perilaku mesin yang berubah
+- Musik (A3): lihat 34.1. `musik.library(brand_raw, batch_dir, izinkan, vo_ditolak, dilewati=None)`: file musik hilang/rusak dilewati dan dicatat di `dilewati`; cache analisis yang rusak dihitung ulang.
+- Merek lain (A4): nama LENGKAP merek sendiri ("Aysilla Factory Store") dan kata umum ("Ada outlet kami", "juga ada shop") tidak dianggap toko lain; `brand_lain.dari_job(..., merek_ruang_kerja=[...])` menambah semua merek ruang kerja. Kalimat yang dibuang tercatat per varian beserta teks aslinya (34.2). Keputusan "kalimat yang menyebut toko/brand lain selalu dibuang" tidak berubah. Nama merek ruang kerja satu kata yang berupa kata biasa dicocokkan persis hanya bila berdampingan dengan store/shop; daftar kata biasa itu (`brand_lain.KATA_SEHARI`) perlu ditambah bila ada merek baru bernama kata biasa.
+- Blur (A5): `matcher._blur_watermark` memberi `jenis` (`logo|footer|teks`) pada tiap kotak; `perencana.blur_valid(regions, terbuang=None)` mengutamakan logo, lalu footer, lalu teks (terbesar dulu). Ops yang ditulis tetap tanpa `jenis` (validator Motion Studio tidak berubah).
+- Bibir ajakan beli (A7): klip sinkron yang melewati ujung file sumber dipendekkan sampai ujung file dan sisa waktunya disambung gambar lain (b-roll dari footage berbeda); `in` klip sinkron tidak pernah digeser mundur lagi kecuali tidak ada gambar pengganti (peringatan `bibir_geser`). Sisa ekor <0,1 dtk di ujung video cukup dipendekkan.
+- Narasi semua terbuang (A8): `vo.semua_terbuang(vo, buang_otomatis)`; `vo.susun` mengembalikan `None` bila tidak ada kalimat tersisa (dulu IndexError). Perencana menyaring narasi itu sebelum disusun.
+- Variasi narasi (B11): `vo.ragamkan(..., lindungi=None)`; perencana memberi `lindungi` = kalimat bertopik harga/ajakan beli, menyebut kata produk, atau menyebut klaim: tidak pernah dibuang demi variasi (boleh tertukar tempat). `saran_buang` hasil variasi/pemangkasan hanya berisi kalimat yang masih ada.
+- C1: lihat `potongan_berulang` di 34.2. C2 (posisi teks pembuka/bawah mengikuti kotak teks OCR) TIDAK dikerjakan di putaran ini (tidak sederhana).
+
+### 34.5 Yang dikerjakan sisi lain (bukan di bagian ini)
+Aplikasi mengirim `merek_ruang_kerja`, menampilkan `status_cek`/`peringatan[].pesan`/`kalimat_dibuang`/`vo_ditolak[].pesan`/`rincian` (klik ⚠ → daftar alasan), mengecualikan ⚠/UJI dari "Pilih semua", dan tidak melepas bahan dari batch yang dihapus atau tidak diputuskan (keputusan owner 16 Des: varian yang disusun tetap terhitung terpakai, jadi tidak ada tombol lepas bahan dan saran mesin hanya "Tambah video bahan baru."). Jadi A12 (lepas bahan batch yang dihapus tanpa persetujuan) TIDAK dikerjakan; `engine lepas_bahan` tinggal alat darurat tim mesin, tidak tersambung ke aplikasi. Isi kolom "Akun sendiri" otomatis dari Brand Kit (A5, saran laporan) belum dilakukan di mesin: perencana hanya memakai akun merek sebagai pembanding peringatan.
+
+### 34.6 Pisah dan Shot Library tahan terputus (A10/A11)
+- `out/pisah.json`: `video_gagal: [{ file, alasan }]` (video yang gagal dipisah suaranya atau dianalisa potongannya; `file` = nama yang diunggah pemakai untuk video baru, nama di `1-upload` untuk video lama) dan `hasil[].gagal` (alasan berkalimat biasa). `file_ditolak[].alasan` kini kalimat biasa ("Video ini rusak atau tidak bisa dibaca, jadi dilewati."); alasan penolakan Pisah juga kalimat biasa.
+- `engine daftar_batch` menambah `diubah_pada`, `pustaka_rusak` (shots.json ada tapi tidak terbaca; `siap_batch` jadi false), `beku_dicek` (jumlah potongan yang sudah dicek gambar diam; null bila belum ada Shot Library), dan `peringatan` (daftar kalimat biasa; kalimat gambar-diam sama dengan `beku.peringatan_pustaka`).
+- `shots.json`: `beku_gagal` (footage yang pemutarnya gagal membaca; tidak dianggap aman) dan `footage[].watermark.logo_tanpa_akun`. Ditulis per video (`tulis_atomik`), jadi proses terputus bisa dilanjutkan.
+- `shotlib.py <batch> --lanjut --jsonl`: hanya video yang belum punya potongan dianalisa; stdout baris JSON `{tahap, persen, pesan}` atau `{tahap: "video_gagal", file, alasan}`. Bahan lama yang belum dicek gambar diam diperiksa dengan anggaran per jalan: maksimal 5 footage atau 5 menit; sisanya dilanjutkan di Pisah berikutnya (pesan kemajuan menyebut sisanya). Footage di `beku_gagal` dan footage yang baru diperiksa di jalan itu dilewati; coba lagi lewat `beku.py <batch>`.
+- `out/batch.json` `peringatan` (opsional): bila pustaka batch masih versi lama atau sebagian potongan belum dicek gambar diam, ada satu entri `{ level, jenis: "pustaka_lama", pesan }`.
+- Daftar potongan batch rusak saat Susun: ditolak berkalimat biasa ("Daftar potongan gambar batch ini rusak. Unggah ulang videonya supaya dibaca ulang."), bukan gagal teknis.

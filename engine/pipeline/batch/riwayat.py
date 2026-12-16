@@ -24,6 +24,13 @@ CLI (dari root repo mesin):
   python pipeline/batch/riwayat.py reset <brand>                       (riwayat lama disimpan sebagai cadangan)
   python pipeline/batch/riwayat.py tandai <brand> <job_id> <status> [varian-001 ...]
   python pipeline/batch/riwayat.py lepas <brand> <job_id> [varian-001 ...]   (= tandai ... dicoret)
+  python pipeline/batch/riwayat.py lepas_bahan <brand> <job_id>      (batch dihapus/disembunyikan: lepas yang tidak pernah disetujui)
+
+`lepas_bahan` (audit A12) = ALAT DARURAT TIM MESIN, tidak tersambung ke aplikasi: keputusan owner 16 Des, varian yang disusun tapi
+tidak diputuskan tetap dihitung terpakai, jadi A12 tidak dikerjakan di aplikasi. Isinya: varian job itu yang masih "direncanakan" (tidak pernah disetujui/dirender) jadi "dicoret" dengan
+sumber_status "lepas_batch", jadi bahannya (shot pembuka, susunan VO) dipakai lagi oleh batch berikutnya. Varian yang SUDAH
+disetujui/dirender tidak disentuh (kontennya sudah dipakai). Aman dipanggil berulang. Keluaran satu JSON
+{"schema": "lepas-bahan/1", "brand", "job_id", "dilepas", "dipertahankan", "menggantung_sisa"}; `engine lepas_bahan` memanggilnya.
 """
 
 import json
@@ -175,7 +182,8 @@ def catat(brand_key: str, job_id: str, entri: list[dict]) -> int:
     lama = [e for e in d["entri"] if e.get("job_id") == job_id]
     d["entri"] = [e for e in d["entri"] if e.get("job_id") != job_id]
     tetap = [e for e in lama if e.get("status") in {"disetujui", "dirender"}]
-    status_lama = {(e.get("varian"), isi(e)): e.get("status") for e in lama}
+    # "dicoret" karena batch dilepas otomatis (lepas_batch) tidak dibawa: jalan ulang = rencana baru yang sah dihitung.
+    status_lama = {(e.get("varian"), isi(e)): e.get("status") for e in lama if e.get("sumber_status") != "lepas_batch"}
     baru = []
     for e in entri:
         st = status_lama.get((e["varian"], isi(e)))
@@ -206,6 +214,31 @@ def tandai(brand_key: str, job_id: str, status: str, varian: list[str] | None = 
     return n
 
 
+def menggantung(d: dict) -> int:
+    """Varian yang masih 'direncanakan' (belum diputuskan): tetap menghabiskan stok bahan."""
+    return sum(1 for e in d["entri"] if e.get("status", "direncanakan") == "direncanakan")
+
+
+def lepas_belum_disetujui(brand_key: str, job_id: str) -> dict:
+    """Lepas bahan varian job ini yang tidak pernah disetujui (status 'direncanakan'). Yang disetujui/dirender tetap."""
+    if not job_id:
+        raise ValueError("job_id wajib")
+    d = muat(brand_key)
+    lepas = dipertahankan = 0
+    for e in d["entri"]:
+        if e.get("job_id") != job_id:
+            continue
+        if e.get("status", "direncanakan") == "direncanakan":
+            e["status"], e["sumber_status"] = "dicoret", "lepas_batch"
+            lepas += 1
+        elif e.get("status") in {"disetujui", "dirender"}:
+            dipertahankan += 1
+    if lepas:
+        simpan(d)
+    return {"schema": "lepas-bahan/1", "brand": brand_key, "job_id": job_id, "dilepas": lepas,
+            "dipertahankan": dipertahankan, "menggantung_sisa": menggantung(d)}
+
+
 def reset(brand_key: str) -> Path | None:
     p = path(brand_key)
     if not p.exists():
@@ -216,7 +249,7 @@ def reset(brand_key: str) -> Path | None:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2 or argv[0] not in {"lihat", "reset", "tandai", "lepas"}:
+    if len(argv) < 2 or argv[0] not in {"lihat", "reset", "tandai", "lepas", "lepas_bahan"}:
         print(__doc__, file=sys.stderr)
         return 2
     cmd, brand_key = argv[0], argv[1]
@@ -225,7 +258,7 @@ def main(argv: list[str]) -> int:
         per = {}
         for e in d["entri"]:
             per[e.get("status", "?")] = per.get(e.get("status", "?"), 0) + 1
-        print(json.dumps({"brand": brand_key, "entri": len(d["entri"]), "status": per,
+        print(json.dumps({"brand": brand_key, "entri": len(d["entri"]), "status": per, "menggantung": menggantung(d),
                           "job": sorted({e.get("job_id") for e in d["entri"] if e.get("job_id")})}, ensure_ascii=False))
         return 0
     if cmd == "reset":
@@ -235,6 +268,9 @@ def main(argv: list[str]) -> int:
     if len(argv) < 3:
         print("butuh <job_id>", file=sys.stderr)
         return 2
+    if cmd == "lepas_bahan":
+        print(json.dumps(lepas_belum_disetujui(brand_key, argv[2]), ensure_ascii=False))
+        return 0
     if cmd == "lepas":
         n = tandai(brand_key, argv[2], "dicoret", argv[3:] or None)
     else:

@@ -216,11 +216,16 @@ def peringatan(v: dict, g: dict) -> list[dict]:
     out = []
     if (g.get("hook") or {}).get("dari_kalimat_kuat") and not kalimat_kuat(v["rv"]):
         out.append({"level": "warn", "jenis": "hook", "teks": "tidak ada kalimat kuat (angka/harga/rating/!) untuk hook; "
-                    "dipakai kalimat pertama"})
+                    "dipakai kalimat pertama",
+                    "pesan": "Tidak ada kalimat kuat (angka, harga, rating, atau tanda seru) untuk kalimat pembuka, "
+                             "jadi dipakai kalimat pertama."})
     if g.get("end_card") and not g.get("penutup_aset"):
         out.append({"level": "warn", "jenis": "penutup", "teks": "end card wajib di preset, tetapi Brand Kit belum punya "
-                    "aset penutup (visual.penutup)"})
+                    "aset penutup (visual.penutup)",
+                    "pesan": "Pengaturan gaya mewajibkan layar penutup, tetapi Brand Kit belum punya gambar penutup. "
+                             "Tambahkan gambar penutup di Brand Kit."})
     if isinstance(g.get("watermark"), dict) and g["watermark"].get("opasitas") not in (None, 1, 1.0):
         out.append({"level": "info", "jenis": "watermark", "teks": "opasitas watermark belum didukung Motion Studio; "
-                    "watermark tampil penuh"})
+                    "watermark tampil penuh",
+                    "pesan": "Tingkat transparansi tulisan watermark belum didukung, jadi tampil penuh."})
     return out

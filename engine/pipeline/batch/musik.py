@@ -124,7 +124,10 @@ def mood(bpm: float | None) -> str:
     return "santai" if bpm < 90 else ("sedang" if bpm < 118 else "ceria")
 
 
-def library(brand_raw: dict, batch_dir: Path, izinkan_tanpa_lisensi: bool, vo_ditolak: set[str]) -> list[dict]:
+def library(brand_raw: dict, batch_dir: Path, izinkan_tanpa_lisensi: bool, vo_ditolak: set[str],
+            dilewati: list | None = None) -> list[dict]:
+    """Daftar musik yang boleh dipakai. File musik yang hilang/rusak DILEWATI (dicatat di `dilewati`:
+    [{"file", "pesan"}]), tidak menggagalkan batch."""
     out = []
     for a in brand_raw.get("aset", []) if brand_raw.get("schema") == "brand-kit-export/1" else []:
         if a.get("jenis") == "musik" and a.get("lisensi_iklan"):
@@ -145,20 +148,38 @@ def library(brand_raw: dict, batch_dir: Path, izinkan_tanpa_lisensi: bool, vo_di
             out.append({"kunci": f"$musik:{p.stem}", "path": str(p.resolve()).replace("\\", "/"), "tag": [],
                         "lisensi_iklan": False, "sumber": "stem_batch"})
     cache_p = batch_dir / "musik_analisis.json"
-    cache = json.loads(cache_p.read_text(encoding="utf-8")) if cache_p.exists() else {}
+    try:
+        cache = json.loads(cache_p.read_text(encoding="utf-8")) if cache_p.exists() else {}
+    except (OSError, ValueError):
+        cache = {}  # cache rusak: dihitung ulang
+    if not isinstance(cache, dict):
+        cache = {}
+    bagus = []
     for m in out:
         key = m["path"]
-        st = Path(key).stat()
-        # Versi analisis ikut tanda tangan: cache lama (tempo kasar hop 512) otomatis dihitung ulang.
-        sig = f"{st.st_size}:{int(st.st_mtime)}:v{VERSI_ANALISIS}"
-        if cache.get(key, {}).get("sig") != sig:
-            cache[key] = {"sig": sig, **analisis(Path(key))}
+        try:
+            st = Path(key).stat()
+            # Versi analisis ikut tanda tangan: cache lama (tempo kasar hop 512) otomatis dihitung ulang.
+            sig = f"{st.st_size}:{int(st.st_mtime)}:v{VERSI_ANALISIS}"
+            if cache.get(key, {}).get("sig") != sig:
+                cache[key] = {"sig": sig, **analisis(Path(key))}
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
+            if dilewati is not None:
+                nama = Path(key).name
+                if m.get("sumber") == "stem_batch":
+                    pesan = f"Musik dari video \"{nama}\" rusak atau hilang, jadi dilewati."
+                else:
+                    pesan = (f"File musik \"{nama}\" hilang atau rusak, jadi tidak dipakai. "
+                             "Ganti file itu di Brand Kit.")
+                dilewati.append({"file": nama, "pesan": pesan, "detail": type(e).__name__})
+            continue
+        bagus.append(m)
         m.update({k: v for k, v in cache[key].items() if k != "sig"})
         m["mood"] = mood(m["bpm"])
         m["volume"] = round(float(np.clip(10 ** ((TARGET_DB - m["db"]) / 20), 0.02, 1.0)), 3)
     cache_p.write_text(json.dumps(cache, indent=1), encoding="utf-8")
     # Stem yang nyaris hening (footage tanpa musik) tidak dipakai.
-    return [m for m in out if m["db"] > -45 and m["bpm"]]
+    return [m for m in bagus if m["db"] > -45 and m["bpm"]]
 
 
 MOOD_TUJUAN = {"konversi": ["ceria", "sedang"], "awareness": ["ceria"], "branding": ["sedang", "santai"]}
