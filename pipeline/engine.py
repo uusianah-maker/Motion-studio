@@ -20,6 +20,11 @@
                               reframe | lacak | hapus_latar | perjelas -> out/ (pipeline/visual/jalankan.py, §18)
   engine daftar_batch         daftar batch untuk dropdown (read-only, tanpa job_dir);
                               stdout satu JSON {"schema":"daftar-batch/1","batch":[...]}
+  engine lepas_bahan <kode_brand> <job_id>
+                              ALAT DARURAT TIM MESIN, tidak tersambung ke aplikasi (keputusan owner 16 Des: varian gantung tetap terpakai).
+                              Batch Remix: batch dihapus/disembunyikan -> bahan varian yang TIDAK pernah disetujui dilepas
+                              lagi (riwayat.lepas_belum_disetujui); stdout satu JSON {"schema":"lepas-bahan/1","brand","job_id",
+                              "dilepas","dipertahankan","menggantung_sisa"}. Aman dipanggil berulang.
   engine cek                  cek alat (ffmpeg, Whisper, GPU, OpenCV) untuk halaman status
 
 Jalankan dari D:\\VIBECODING\\remotion dengan Python .venv:
@@ -444,6 +449,19 @@ def daftar_batch() -> int:
     return teruskan([PY, "pipeline/batch/daftar.py"])
 
 
+def lepas_bahan(brand: str, job_id: str) -> int:
+    """Lepas bahan varian job yang tidak pernah disetujui (hasil satu JSON di stdout). Kode 2 = argumen tidak sah."""
+    sys.path.insert(0, str(ROOT / "pipeline" / "batch"))
+    import riwayat  # noqa: E402
+    try:
+        hasil = riwayat.lepas_belum_disetujui(brand, job_id)
+    except ValueError as e:
+        log(f"ditolak: {e}")
+        return 2
+    print(json.dumps(hasil, ensure_ascii=False), flush=True)
+    return 0
+
+
 def cek_alat() -> int:
     hasil = {}
     for alat in ("ffmpeg", "ffprobe"):
@@ -474,7 +492,7 @@ def cek_alat() -> int:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
-    if len(sys.argv) < 2 or sys.argv[1] not in ("generate", "ulang", "batch", "pisah", "transfer", "beatspot", "outfit", "pola", "tts", "visual", "suara_profil", "daftar_batch", "cek"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("generate", "ulang", "batch", "pisah", "transfer", "beatspot", "outfit", "pola", "tts", "visual", "suara_profil", "daftar_batch", "lepas_bahan", "cek"):
         log(__doc__)
         return 1
     cmd = sys.argv[1]
@@ -482,6 +500,11 @@ def main() -> int:
         return cek_alat()
     if cmd == "daftar_batch":
         return daftar_batch()
+    if cmd == "lepas_bahan":
+        if len(sys.argv) < 4:
+            log("pakai: engine lepas_bahan <kode_brand> <job_id>")
+            return 1
+        return lepas_bahan(sys.argv[2], sys.argv[3])
     if len(sys.argv) < 3:
         log(f"pakai: engine {cmd} <job_dir>")
         return 1

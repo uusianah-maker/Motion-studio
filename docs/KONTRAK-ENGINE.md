@@ -255,8 +255,8 @@ Di mode ini caption per frasa memakai `font: "caption"`, hook & CTA `font: "bran
 
 | Bagian | Isi | Keterangan |
 | --- | --- | --- |
-| `engine pisah <job_dir>` | `job.json` `{ "mode": "pisah", "batch", "video_saja"?, "shot_tiktok"? }`, video unggahan di `<job_dir>/masuk/` | Menjalankan `pipeline/pisah.py --job`. Video disalin ke `konten/1-upload/<batch>` (nama sama tapi isi beda → akhiran `-2`), dipisah, lalu Shot Library + thumbnail dibuat untuk footage baru. Hasil: `out/pisah.json` `{ schema: "pisah/1", status, batch, dipisah_pada, video_saja, hasil: [{ file, video, vokal, musik }], shot_library, jumlah_shot }`; kalau ditolak `{ schema, status: "ditolak", alasan }`. Progres JSON-lines di stdout. Kode 0 / 2 ditolak / 1 gagal |
-| `engine daftar_batch` | tanpa `job_dir` | Read-only. Stdout satu JSON `{ "schema": "daftar-batch/1", "batch": [{ batch, upload, footage, vo, musik, dipisah, dipisah_pada, shot_library, jumlah_shot, thumb, siap_batch }] }`. Kode 0 |
+| `engine pisah <job_dir>` | `job.json` `{ "mode": "pisah", "batch", "video_saja"?, "shot_tiktok"? }`, video unggahan di `<job_dir>/masuk/` | Menjalankan `pipeline/pisah.py --job`. Video disalin ke `konten/1-upload/<batch>` (nama sama tapi isi beda → akhiran `-2`), dipisah, lalu Shot Library + thumbnail dibuat untuk footage baru. Hasil: `out/pisah.json` `{ schema: "pisah/1", status, batch, dipisah_pada, video_saja, hasil: [{ file, video, vokal, musik, gagal? }], file_ditolak, video_gagal, shot_library, jumlah_shot }` (kolom tambahan: 34.6); kalau ditolak `{ schema, status: "ditolak", alasan }`. Progres JSON-lines di stdout. Kode 0 / 2 ditolak / 1 gagal |
+| `engine daftar_batch` | tanpa `job_dir` | Read-only. Stdout satu JSON `{ "schema": "daftar-batch/1", "batch": [{ batch, upload, footage, vo, musik, dipisah, dipisah_pada, shot_library, jumlah_shot, thumb, siap_batch, diubah_pada, pustaka_rusak, beku_dicek, peringatan }` (34.6)] }`. Kode 0 |
 | `job.json` mode `batch` | `kecualikan_shot: string[]` (opsional) | id shot pilihan tim (disimpan di app) yang tidak dipakai, baik sebagai b-roll maupun sinkron |
 | `out/batch.json` per varian | `kalimat: [{ teks, dari, sampai, shot: [id] }]` | detik di timeline varian |
 | `shots.json` per shot | `thumb` | path absolut JPG (lebar 270) di `konten/2-dipisah/<batch>/thumb/<footage>__NN.jpg`; batch lama dilengkapi dengan `shotlib.py <batch> --thumb-saja` |
@@ -1387,3 +1387,80 @@ Ditulis **app** ke folder job outfit sebagai `pola.json`, dari hasil baca + pili
 - Footage lebih pendek dari `jalan_ketukan × detik_per_ketukan + 0,1 dtk` → ditolak `adegan N (<nama footage dari app>): footage terlalu pendek (Y dtk), butuh X dtk` (Y = panjang footage).
 - Uji nyata (video contoh §4 + 4 footage latihan, adegan 5-6 memakai ulang footage, AI palsu, `MOTION_TOOLS_DIR=D:\VIBECODING\tools` sehingga deteksi orang MediaPipe jalan di keenam adegan): pola 2-4-5-5-5-4 / 4-3-3-3-4-3, 119,93 BPM; selisih terbesar batas potong ke ketukan 0,38 frame; penutup ending2 N 2 (1,0 dtk) faktor 1,0; diam adegan 6 dipangkas 3 → 1; total 22,5 dtk, muat di dalam sound dan lebih pendek dari video contoh; logo kiri, tengah, kanan, kiri, tengah, kanan di batas adegan; footage dipakai ulang (a3/a5) mendapat segmen berbeda. Catatan: worktree tidak punya folder `tools` sendiri, jadi `MOTION_TOOLS_DIR` wajib diisi saat uji dari worktree (uji sebelumnya tanpa env itu memakai crop tengah).
 
+
+## 34. Audit Batch Remix 15 Des: peringatan berkalimat biasa, alasan gagal, musik dikunci, merek sendiri (v0.5.7, 15 Des 2026; laporan `docs/audit-batch-remix-2026-12-15.md`; bagian mesin-perencana A1–A5, A7, A8, B11, C1) — DRAF
+
+Berlaku untuk `pipeline/batch/perencana.py` (+ `vo.py`, `brand_lain.py`, `musik.py`, `matcher.py`, `gaya.py`). Keputusan owner: tidak ada tingkatan peran; semua teks yang bisa sampai ke layar berbahasa Indonesia sehari-hari (tanpa kata teknis); Batch Remix bawaan = narasi saja tanpa musik. Kolom lama TIDAK dihapus (aplikasi lama tetap jalan); kolom baru di bawah ini yang dibaca layar.
+
+### 34.1 Masukan baru di `job.json`
+| Field | Isi | Catatan |
+|---|---|---|
+| `merek_ruang_kerja` | `["Aysilla Factory", "ALN Store", {"nama": "Toko Jaya", "handle": "@tokojaya.id"}]` | Semua merek di ruang kerja aplikasi (nama, atau objek dengan `nama`/`handle`/`akun`/`kode`). Merek selain merek aktif dianggap merek lain: kalimat narasi yang menyebutnya dibuang. Isian yang bukan teks/objek dilewati. Boleh kosong/tidak ada. |
+
+Field lama yang artinya berubah:
+- `audio_pilihan`: kosong atau `"vo"` = narasi saja TANPA musik (sebelumnya "otomatis" bisa memasang musik berlisensi). Hanya `"musik"` dan `"keduanya"` memakai musik. Tanpa musik, file musik (Brand Kit, `public/musik`, stem batch) TIDAK dibaca dan `izinkan_musik_tanpa_lisensi` tidak berpengaruh.
+- `buang_otomatis`: narasi yang SEMUA kalimatnya kena jenis yang dicentang dilewati dengan alasan (kode keluar tetap 0 kalau masih ada narasi lain), tidak lagi galat.
+- `akun_sendiri`: tetap menyingkirkan footage berlogo akun lain; kalau kosong, perencana tetap memberi peringatan (34.3) dengan akun merek dari Brand Kit sebagai pembanding.
+- `abaikan_riwayat` tidak lagi disebut di pesan apa pun (server memang menolak pilihan itu).
+
+### 34.2 Peringatan per varian (`batch.json` → `varian[].peringatan` dan `out/varian-NNN/rencana.json` → `peringatan`)
+Tiap peringatan: `{"level": "info"|"warn"|"block", "jenis": "...", "pesan": "kalimat biasa siap tampil", ...kolom lama (teks, detik, alasan)}`. `pesan` SELALU ada dan sudah memuat saran tindakan; layar cukup menampilkannya apa adanya.
+
+- `info` = catatan; `warn` = catatan kuning; `block` = varian gagal cek. Catatan: peringatan `warn` dari peringatan biasa tidak mengubah ✓, tetapi SEMUA pemeriksaan otomatis yang gagal (`cek_gagal`, termasuk `durasi` dan `hook_3_detik` yang berlevel warn) membuat `qc_lulus` false dan `status_cek` "gagal" (⚠), apa pun levelnya.
+- Baru di `varian[]` (tabel): `status_cek`: `"lulus"` (tanpa warn/block), `"perhatian"` (ada warn), `"gagal"` (ada block, atau pemeriksaan otomatis gagal, atau `rusak`). `qc_lulus` sekarang `false` juga bila ada peringatan `block` (dulu varian ber-blokir tetap `true`/✓). Aturan layar: tanda ⚠ bila `qc_lulus` false atau `bukan_iklan` true; varian ⚠/UJI tidak ikut "Pilih semua".
+- Pemeriksaan otomatis yang gagal ikut jadi peringatan (`jenis: "cek_gagal"`, `cek`: nama pemeriksaan): `brand_lain` dan `kata_terlarang` = block; `durasi` dan `hook_3_detik` = warn; pemeriksaan teknis (`klip_min_100ms`, `video_tanpa_celah`, ...) = block.
+- `saran_buang` kini dihitung dari kalimat yang BENAR-BENAR ada di varian (sesudah variasi/pemangkasan durasi) dan `detik` = awal kalimat itu di timeline varian. Dulu bisa menunjuk kalimat yang sudah dibuang, dengan detik salah.
+- `durasi_sumber`: satu catatan ringkas per varian (`jumlah`), bukan satu per klip.
+
+Jenis peringatan (kolom `jenis`) dan levelnya:
+| jenis | level | arti |
+|---|---|---|
+| `saran_buang` | block bila "kata terlarang", selain itu warn | kalimat kena aturan tapi masih dipakai; `alasan` = kode lama, `kalimat` = id kalimat |
+| `logo_akun_lain` | info bila `hak_pakai_jelas`; selain itu block (varian jadi ⚠, tidak ikut "Pilih semua") bila ada pembanding (akun sendiri atau akun merek Brand Kit), warn bila pembandingnya kosong | video bahan berlogo akun yang bukan akun sendiri/akun merek; `akun` = daftar. Selalu muncul, juga saat `akun_sendiri` kosong. Menggantikan jenis lama `hak_pakai` |
+| `logo_akun_tak_terbaca` | warn (info bila hak pakai jelas) | ada logo TikTok tetapi nama akun tidak terbaca; `footage` = daftar |
+| `area_blur_tidak_tertutup` | warn bila logo/footer ikut terbuang, selain itu info | satu potongan hanya bisa menutup 8 area blur; `detik`, `jumlah`. Urutan prioritas blur: logo/akun, footer, tulisan bawaan (lalu yang terbesar) |
+| `bibir_dipendekkan` | info | rekaman kreator habis sebelum bagian penutup selesai: klip bibir dipendekkan dan sisanya disambung gambar lain (tidak digeser mundur) |
+| `bibir_geser` | warn | sama, tetapi tidak ada gambar pengganti: klip digeser mundur (cara lama), bibir bisa tidak pas |
+| `potongan_berulang` | info | potongan yang sama dipakai >1 kali di satu varian ("potongan X dipakai N kali"); `potongan` = {id: jumlah} |
+| `shot_dikecualikan`, `musik_tanpa_lisensi`, `rusak`, `watermark`, `teks_bawaan`, `klaim_tanpa_shot`, `hook`, `penutup` | seperti sebelumnya | hanya `pesan` kalimat biasa ditambahkan |
+
+Kalimat yang dibuang per varian: `varian[].kalimat_dibuang` (dan `rencana.json` → `dibuang`, kini juga berisi kolom ini): `[{"dari": 4.1, "sampai": 6.3, "teks": "<teks asli>", "jenis": "<kode lama>", "sumber": "aturan|variasi", "kelompok": "merek_lain|terlalu_pendek|durasi|variasi|aturan", "pesan": "Kalimat dibuang karena menyebut toko atau merek lain (kain kita): \"...\""}]`.
+
+### 34.3 Hasil batch (`out/batch.json`)
+Kolom baru (kolom lama tetap):
+- `vo_ditolak[]`: tiap entri kini `{"id", "alasan" (kode lama), "pesan", "tindakan"}`. Contoh: `{"id": "E", "alasan": "semua kalimat kena buang otomatis (urgensi)", "pesan": "Video E: semua kalimat narasinya kena aturan buang otomatis: mendesak, seperti stok terbatas atau buruan. Jadi tidak ada yang tersisa.", "tindakan": "Matikan centang buang otomatis untuk jenis itu, atau pakai narasi yang lebih panjang."}`. Video yang tidak punya suara (hanya jadi gambar) tetap ada di daftar dengan pesan "hanya dipakai sebagai gambar, bukan narasi"; layar boleh menyembunyikannya.
+- `calon_ditolak_pesan[]`: `{"alasan": "shot terlalu mirip", "jumlah": 4, "pesan": "4 calon ditolak. Potongan gambarnya terlalu mirip ...", "tindakan": "Tambah video bahan baru ..."}` (urut dari yang terbanyak). `calon_ditolak` (angka per kode) tetap.
+- `saran_tindakan[]`: daftar saran umum bila varian kurang dari yang diminta.
+- `alasan_kurang`: kalimat biasa ("Hanya 2 dari 5 varian yang bisa dibuat. Dari 1 narasi yang layak, satu narasi dipakai maksimal 3 kali ..."), tanpa kata `batch.json`/`abaikan_riwayat`.
+- `musik_dilewati[]`: `{"file", "pesan", "detail"}` untuk file musik hilang/rusak yang dilewati (hanya terisi bila musik dipakai).
+- `riwayat.alasan` (bila riwayat mati) kini kalimat biasa.
+
+Bila tidak ada varian yang jadi (kode keluar 2), `out/rencana.json`:
+```json
+{"schema": "engine-rencana/1", "status": "ditolak",
+ "alasan": "Tidak ada varian yang bisa dibuat. 1 narasi tidak dipakai. Video E: semua kalimat narasinya kena aturan buang otomatis: mendesak, seperti stok terbatas atau buruan. Jadi tidak ada yang tersisa. Yang bisa dilakukan: Matikan centang buang otomatis untuk jenis itu, atau pakai narasi yang lebih panjang.",
+ "rincian": {"narasi_tidak_dipakai": [{"id": "E", "alasan": "...", "pesan": "...", "tindakan": "..."}],
+             "calon_ditolak": [{"alasan": "...", "jumlah": 3, "pesan": "...", "tindakan": "..."}],
+             "saran": ["Matikan centang buang otomatis ..."]}}
+```
+`alasan` aman ditampilkan apa adanya; `rincian` untuk daftar "Narasi yang tidak dipakai beserta sebabnya" dan "Kenapa calon varian ditolak". Pesan penolakan lain (batch belum dipisah, file suara narasi tidak ada, memilih musik tetapi tidak ada musik yang boleh dipakai) juga sudah kalimat biasa. Teks progres: `varian-001: narasi A, 7 potongan`, `narasi saja, tanpa musik`.
+
+### 34.4 Perilaku mesin yang berubah
+- Musik (A3): lihat 34.1. `musik.library(brand_raw, batch_dir, izinkan, vo_ditolak, dilewati=None)`: file musik hilang/rusak dilewati dan dicatat di `dilewati`; cache analisis yang rusak dihitung ulang.
+- Merek lain (A4): nama LENGKAP merek sendiri ("Aysilla Factory Store") dan kata umum ("Ada outlet kami", "juga ada shop") tidak dianggap toko lain; `brand_lain.dari_job(..., merek_ruang_kerja=[...])` menambah semua merek ruang kerja. Kalimat yang dibuang tercatat per varian beserta teks aslinya (34.2). Keputusan "kalimat yang menyebut toko/brand lain selalu dibuang" tidak berubah. Nama merek ruang kerja satu kata yang berupa kata biasa dicocokkan persis hanya bila berdampingan dengan store/shop; daftar kata biasa itu (`brand_lain.KATA_SEHARI`) perlu ditambah bila ada merek baru bernama kata biasa.
+- Blur (A5): `matcher._blur_watermark` memberi `jenis` (`logo|footer|teks`) pada tiap kotak; `perencana.blur_valid(regions, terbuang=None)` mengutamakan logo, lalu footer, lalu teks (terbesar dulu). Ops yang ditulis tetap tanpa `jenis` (validator Motion Studio tidak berubah).
+- Bibir ajakan beli (A7): klip sinkron yang melewati ujung file sumber dipendekkan sampai ujung file dan sisa waktunya disambung gambar lain (b-roll dari footage berbeda); `in` klip sinkron tidak pernah digeser mundur lagi kecuali tidak ada gambar pengganti (peringatan `bibir_geser`). Sisa ekor <0,1 dtk di ujung video cukup dipendekkan.
+- Narasi semua terbuang (A8): `vo.semua_terbuang(vo, buang_otomatis)`; `vo.susun` mengembalikan `None` bila tidak ada kalimat tersisa (dulu IndexError). Perencana menyaring narasi itu sebelum disusun.
+- Variasi narasi (B11): `vo.ragamkan(..., lindungi=None)`; perencana memberi `lindungi` = kalimat bertopik harga/ajakan beli, menyebut kata produk, atau menyebut klaim: tidak pernah dibuang demi variasi (boleh tertukar tempat). `saran_buang` hasil variasi/pemangkasan hanya berisi kalimat yang masih ada.
+- C1: lihat `potongan_berulang` di 34.2. C2 (posisi teks pembuka/bawah mengikuti kotak teks OCR) TIDAK dikerjakan di putaran ini (tidak sederhana).
+
+### 34.5 Yang dikerjakan sisi lain (bukan di bagian ini)
+Aplikasi mengirim `merek_ruang_kerja`, menampilkan `status_cek`/`peringatan[].pesan`/`kalimat_dibuang`/`vo_ditolak[].pesan`/`rincian` (klik ⚠ → daftar alasan), mengecualikan ⚠/UJI dari "Pilih semua", dan tidak melepas bahan dari batch yang dihapus atau tidak diputuskan (keputusan owner 16 Des: varian yang disusun tetap terhitung terpakai, jadi tidak ada tombol lepas bahan dan saran mesin hanya "Tambah video bahan baru."). Jadi A12 (lepas bahan batch yang dihapus tanpa persetujuan) TIDAK dikerjakan; `engine lepas_bahan` tinggal alat darurat tim mesin, tidak tersambung ke aplikasi. Isi kolom "Akun sendiri" otomatis dari Brand Kit (A5, saran laporan) belum dilakukan di mesin: perencana hanya memakai akun merek sebagai pembanding peringatan.
+
+### 34.6 Pisah dan Shot Library tahan terputus (A10/A11)
+- `out/pisah.json`: `video_gagal: [{ file, alasan }]` (video yang gagal dipisah suaranya atau dianalisa potongannya; `file` = nama yang diunggah pemakai untuk video baru, nama di `1-upload` untuk video lama) dan `hasil[].gagal` (alasan berkalimat biasa). `file_ditolak[].alasan` kini kalimat biasa ("Video ini rusak atau tidak bisa dibaca, jadi dilewati."); alasan penolakan Pisah juga kalimat biasa.
+- `engine daftar_batch` menambah `diubah_pada`, `pustaka_rusak` (shots.json ada tapi tidak terbaca; `siap_batch` jadi false), `beku_dicek` (jumlah potongan yang sudah dicek gambar diam; null bila belum ada Shot Library), dan `peringatan` (daftar kalimat biasa; kalimat gambar-diam sama dengan `beku.peringatan_pustaka`).
+- `shots.json`: `beku_gagal` (footage yang pemutarnya gagal membaca; tidak dianggap aman) dan `footage[].watermark.logo_tanpa_akun`. Ditulis per video (`tulis_atomik`), jadi proses terputus bisa dilanjutkan.
+- `shotlib.py <batch> --lanjut --jsonl`: hanya video yang belum punya potongan dianalisa; stdout baris JSON `{tahap, persen, pesan}` atau `{tahap: "video_gagal", file, alasan}`. Bahan lama yang belum dicek gambar diam diperiksa dengan anggaran per jalan: maksimal 5 footage atau 5 menit; sisanya dilanjutkan di Pisah berikutnya (pesan kemajuan menyebut sisanya). Footage di `beku_gagal` dan footage yang baru diperiksa di jalan itu dilewati; coba lagi lewat `beku.py <batch>`.
+- `out/batch.json` `peringatan` (opsional): bila pustaka batch masih versi lama atau sebagian potongan belum dicek gambar diam, ada satu entri `{ level, jenis: "pustaka_lama", pesan }`.
+- Daftar potongan batch rusak saat Susun: ditolak berkalimat biasa ("Daftar potongan gambar batch ini rusak. Unggah ulang videonya supaya dibaca ulang."), bukan gagal teknis.

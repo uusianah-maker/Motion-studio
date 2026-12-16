@@ -1,5 +1,6 @@
 """Pratinjau kasar satu varian Batch Remix (540x960, tanpa caption/efek) untuk mengecek rencana.
 
+Alat bantu terminal untuk tim mesin; TIDAK tersambung ke Motion Studio (app tidak memanggilnya).
 BUKAN render final: render tetap di Motion Studio setelah rencana disetujui. Alat ini hanya merakit
 klip video + VO + musik dari ops.json supaya pilihan shot, sinkron bibir, dan musik bisa ditonton.
 
@@ -13,6 +14,9 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jalur import ffmpeg_hemat, kw_proses_ringan  # noqa: E402
 
 W, H = 540, 960
 
@@ -67,7 +71,7 @@ def rakit(job_dir: Path, vid: str, blur: bool = False) -> Path:
     out = job_dir / "out" / vid / ("pratinjau_blur.mp4" if blur else "pratinjau.mp4")
     args += ["-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "26",
              "-preset", "veryfast", "-c:a", "aac", "-b:a", "128k", "-shortest", str(out)]
-    subprocess.run(args, check=True)
+    subprocess.run(ffmpeg_hemat(args[1:]), check=True, **kw_proses_ringan())  # PC server: maks 2 thread, prioritas Idle
     return out
 
 
