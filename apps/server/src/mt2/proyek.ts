@@ -21,7 +21,7 @@ import { bacaRef, bungkusStorage, muatInti, olehDari, ringkasProyek, susunProyek
  */
 
 const MESIN: readonly Mt2MesinGambar[] = ['gpt_image', 'nano_banana'];
-const ATUR_KEYS = ['expected_revision', 'transfer_job_id', 'karakter_id', 'lokasi_ids', 'mesin_gambar', 'durasi_target'];
+const ATUR_KEYS = ['expected_revision', 'transfer_job_id', 'karakter_id', 'lokasi_ids', 'mesin_gambar', 'mesin_gerak', 'wajah', 'durasi_target'];
 const bad = (m: string) => new ApiError(400, 'BAD_REQUEST', m);
 
 /** The reference video of an engine job (`$sumber` in refs.json), or null. */
@@ -179,6 +179,18 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           if (!MESIN.includes(body.mesin_gambar as Mt2MesinGambar)) throw bad('mesin_gambar: gpt_image atau nano_banana');
           ubah.mesin_gambar = body.mesin_gambar as Mt2MesinGambar;
           if (ubah.mesin_gambar !== inti.mesin_gambar) log.push({ apa: 'proyek.mesin_gambar', sasaran: 'proyek', dari: inti.mesin_gambar, jadi: ubah.mesin_gambar, skor: null });
+        }
+        if ('mesin_gerak' in body) {
+          if (body.mesin_gerak !== 'omni' && body.mesin_gerak !== 'motion_control') throw bad('mesin_gerak: omni atau motion_control');
+          ubah.mesin_gerak = body.mesin_gerak;
+          const dulu = inti.mesin_gerak ?? 'omni';
+          if (ubah.mesin_gerak !== dulu) log.push({ apa: 'proyek.mesin_gerak', sasaran: 'proyek', dari: dulu, jadi: ubah.mesin_gerak, skor: null });
+        }
+        if ('wajah' in body) {
+          if (body.wajah !== 'pakai' && body.wajah !== 'tanpa') throw bad('wajah: pakai atau tanpa');
+          ubah.wajah = body.wajah;
+          const dulu = inti.wajah ?? 'pakai';
+          if (ubah.wajah !== dulu) log.push({ apa: 'proyek.wajah', sasaran: 'proyek', dari: dulu, jadi: ubah.wajah, skor: null });
         }
         if ('durasi_target' in body) {
           const d = body.durasi_target;

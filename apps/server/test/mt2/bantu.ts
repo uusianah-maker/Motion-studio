@@ -22,8 +22,8 @@ export function mesinPalsu(ubah: Partial<Mt2MesinAi> = {}): Mt2MesinAi & { pangg
   const panggilan: string[] = [];
   return {
     panggilan,
-    status: async () => ({ gpt_image: true, nano_banana: true, omni: true, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }),
-    harga: async () => ({ per_gambar: { gpt_image: 700, nano_banana: 300 }, per_potongan: 2500, batas_harian: null, catatan_video: null }),
+    status: async () => ({ gpt_image: true, nano_banana: true, omni: true, motion_control: true, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }),
+    harga: async () => ({ per_gambar: { gpt_image: 700, nano_banana: 300 }, per_potongan: 2500, per_potongan_mc: 1000, batas_harian: null, catatan_video: null }),
     buatGambar: async (i) => {
       panggilan.push(`gambar:${i.mesin}`);
       return { bytes: PNG_KECIL, mime: 'image/png', model: i.mesin === 'gpt_image' ? 'gpt-image-1' : 'nano-banana-2.1' };
@@ -31,6 +31,10 @@ export function mesinPalsu(ubah: Partial<Mt2MesinAi> = {}): Mt2MesinAi & { pangg
     gerakkan: async () => {
       panggilan.push('gerak');
       return { bytes: MP4_KECIL, model: 'omni-1.2' };
+    },
+    gerakPersis: async () => {
+      panggilan.push('gerak-persis');
+      return { bytes: MP4_KECIL, model: 'motion-control' };
     },
     penilai: async () => null,
     ...ubah,
@@ -52,7 +56,7 @@ export interface Mt2Uji {
   diam: () => Promise<void>;
 }
 
-export async function siapkanMt2(opts: { mesin?: Mt2MesinAi; fetchImpl?: typeof fetch } = {}): Promise<Mt2Uji> {
+export async function siapkanMt2(opts: { mesin?: Mt2MesinAi; fetchImpl?: typeof fetch; publicOrigin?: string | null } = {}): Promise<Mt2Uji> {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-mt2-t-'));
   const ws = await initWorkspace(path.join(dir, 'ws'));
   await createProject(ws, { project_id: 'p1', name: 'Uji MT2' });
@@ -61,7 +65,7 @@ export async function siapkanMt2(opts: { mesin?: Mt2MesinAi; fetchImpl?: typeof 
   const imageAi = await openImageAiStore(stateDir, secret);
   const aiStore = await openAiStore(stateDir, secret);
   const mesin = opts.mesin ?? mesinPalsu();
-  const mt2 = await createMt2(ws, { stateDir, tmpDir: path.join(dir, 'tmp'), secretKeyEnv: secret, imageAi, aiStore, mesin, sleep: async () => undefined, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  const mt2 = await createMt2(ws, { stateDir, tmpDir: path.join(dir, 'tmp'), secretKeyEnv: secret, publicOrigin: opts.publicOrigin ?? null, imageAi, aiStore, mesin, sleep: async () => undefined, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
 
   /** Run one route: body object = JSON; Buffer = raw upload (x-file-name `nama`). */
   async function panggil<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, nama = 'berkas.png'): Promise<T> {

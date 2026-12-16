@@ -87,6 +87,7 @@ export function createMt2Konfirmasi(opts: { mesin: Mt2MesinAi; biaya: Mt2Biaya; 
 }
 
 function harga_satuan(jenis: Mt2JenisBiaya, mesin: Mt2Perkiraan['mesin'], h: Awaited<ReturnType<Mt2MesinAi['harga']>>): number | null {
+  if (mesin === 'motion_control') return h.per_potongan_mc;
   if (jenis === 'gerak' || mesin === 'omni') return h.per_potongan;
   return h.per_gambar[mesin] ?? null;
 }

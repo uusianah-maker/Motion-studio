@@ -31,6 +31,34 @@ const ARAH_9ROUTER: Record<Mt2Ukuran, string> = {
 const MAKS_GAMBAR_BELIAPI = 5 * 1024 * 1024;
 const MAKS_TUNGGU_GAMBAR_MS = 15 * 60_000;
 const MAKS_TUNGGU_VIDEO_MS = 20 * 60_000;
+/** Motion Control: the provider stops a job after 180 minutes (and refunds it); wait a little longer. */
+const MAKS_TUNGGU_MC_MS = 190 * 60_000;
+const JEDA_CEK_MC_MS = 15_000;
+const MAKS_HASIL_MC_BYTES = 300 * 1024 * 1024;
+
+/** A failed Motion Control job's reason (English, from the provider) → plain Indonesian for the team. */
+export function alasanMc(err: string): string {
+  const e = err.toLowerCase();
+  if (/no subject|no person|not detected/.test(e)) return 'Orang di gambar atau video tidak terdeteksi. Pakai gambar dengan satu orang yang jelas, dan adegan yang orangnya kelihatan terus.';
+  if (/nsfw|content rejected/.test(e)) return 'Ditolak penyedia: dianggap konten tidak pantas. Coba pakaian atau pose yang lebih tertutup.';
+  if (/underage/.test(e)) return 'Ditolak penyedia: wajah dianggap di bawah umur.';
+  if (/too long|too large/.test(e)) return 'Potongan video contoh terlalu panjang atau terlalu besar (maks 15 detik, 10 MB).';
+  if (/did not return a media|url/.test(e)) return 'Server Motion Control tidak bisa mengambil gambar atau video dari Motion Studio. Coba lagi sebentar.';
+  if (/corrupt|invalid .*media/.test(e)) return 'Gambar atau video yang dikirim rusak atau tidak bisa dibaca.';
+  if (/overload/.test(e)) return 'Server Motion Control sedang penuh. Coba lagi nanti (kredit dikembalikan).';
+  if (/180 minutes|timed out|timeout/.test(e)) return 'Motion Control kelamaan (lebih dari 3 jam), kreditnya dikembalikan penyedia. Coba lagi nanti.';
+  return 'Motion Control gagal membuat video (kredit dikembalikan penyedia). Coba lagi.';
+}
+
+/** "antre ke-3 · ± 40 menit lagi" from one status answer; null when there is nothing to say. */
+export function teksProsesMc(j: { phase?: unknown; status?: unknown; queue_position?: unknown; eta_seconds?: unknown }): string | null {
+  const fase = typeof j.phase === 'string' ? j.phase : typeof j.status === 'string' ? j.status : '';
+  const eta = typeof j.eta_seconds === 'number' && Number.isFinite(j.eta_seconds) && j.eta_seconds > 0 ? Math.max(1, Math.round(j.eta_seconds / 60)) : null;
+  const sisa = eta ? ` · ± ${eta} menit lagi` : '';
+  if (fase === 'queued') return `antre${typeof j.queue_position === 'number' && j.queue_position > 0 ? ` ke-${j.queue_position}` : ''} di Motion Control${sisa}`;
+  if (fase === 'processing') return `sedang dibuat Motion Control${sisa}`;
+  return null;
+}
 
 const KATA_INGGRIS = /\b(the|is|are|was|were|your|you|invalid|incorrect|error|errors|failed|failure|request|provided|exceeded|please|not|found|limit|rate|quota|billing|account|content|policy|safety|api|key|insufficient|too|many|try|again|server|internal|model|image|moderation|unauthorized|permission|access|denied|expired|timeout|timed|with|for|and|has|have|been|this|that|must|cannot|unable|token|credit|credits|balance|bad|unsupported|overloaded|unavailable|forbidden|sorry|something|went|wrong)\b/i;
 const TERJEMAHAN_PENYEDIA: [RegExp, string][] = [
@@ -206,15 +234,16 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
         return v.asal_kunci !== 'tidak_ada' && v.status !== 'gagal';
       };
       const h = await deps.slots.hariIni();
-      return { gpt_image: await siap('gpt_image'), nano_banana: await siap('nano_banana'), omni: await siap('omni'), penilai: await siap('penilai'), biaya_hari_ini: { terpakai: h.terpakai, batas: h.batas, mata_uang: 'IDR' } };
+      return { gpt_image: await siap('gpt_image'), nano_banana: await siap('nano_banana'), omni: await siap('omni'), motion_control: await siap('motion_control'), penilai: await siap('penilai'), biaya_hari_ini: { terpakai: h.terpakai, batas: h.batas, mata_uang: 'IDR' } };
     },
 
     async harga() {
-      const [g, n, o] = await Promise.all([deps.slots.muat('gpt_image'), deps.slots.muat('nano_banana'), deps.slots.muat('omni')]);
+      const [g, n, o, mc] = await Promise.all([deps.slots.muat('gpt_image'), deps.slots.muat('nano_banana'), deps.slots.muat('omni'), deps.slots.muat('motion_control')]);
       return {
         // Owner 15 Des: no price has to be filled in — an empty price counts as Rp 0 (quota runs out = wait for tomorrow).
         per_gambar: { gpt_image: g?.harga ?? 0, nano_banana: n?.harga ?? 0 },
         per_potongan: o?.harga ?? 0,
+        per_potongan_mc: mc?.harga ?? 0,
         batas_harian: await deps.slots.batasHarian(),
         catatan_video: o?.catatan ?? null,
       };
@@ -246,6 +275,85 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
         );
         if (bytes.length < 12 || bytes.toString('latin1', 4, 8) !== 'ftyp') throw new Mt2MesinError('beliapi mengirim hasil yang bukan video MP4', 'lain');
         return { bytes, model: m.model ?? VIDEO_MODEL };
+      } catch (e) {
+        throw ubahError(e, m.kunci, i.signal);
+      }
+    },
+
+    async gerakPersis(i) {
+      if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
+      const m = await perlu('motion_control', 'Motion Control');
+      const base = (m.alamat ?? '').replace(/\/+$/, '');
+      if (!/^https:\/\//.test(base) && !(dev && /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(base))) throw new Mt2MesinError('Alamat Motion Control harus https. Periksa di menu AI → Motion Transfer — Kunci API.', 'config');
+      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+      const auth = { authorization: `Bearer ${m.kunci}` };
+      const tunggu = async (ms: number) => {
+        await sleep(ms);
+        if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
+      };
+      const baca = async (r: Response): Promise<Record<string, unknown>> => ((await r.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+      const pesanDari = (o: Record<string, unknown>) => (typeof o.error === 'string' ? o.error : typeof o.message === 'string' ? o.message : '').slice(0, 200);
+      const panggil = async (url: string, init: RequestInit, ms: number): Promise<Response> => {
+        try {
+          return await fetchImpl(url, { ...init, signal: gabungSinyal(i.signal, ms), redirect: 'error' });
+        } catch {
+          if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
+          throw new Mt2MesinError('Tidak bisa menghubungi server Motion Control', 'jaringan');
+        }
+      };
+      try {
+        // 1. Submit (the same key again = the same job, never a second charge). 409 = still being registered.
+        let jobId: string | null = null;
+        for (let coba = 0; coba < 8 && !jobId; coba++) {
+          const r = await panggil(`${base}/api/v1/mc/generate`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json', 'idempotency-key': i.kunciUlang }, body: JSON.stringify({ image_url: i.gambarUrl, video_url: i.videoUrl }) }, 60_000);
+          const o = await baca(r);
+          if (r.status === 202 || r.status === 200) {
+            jobId = typeof o.job_id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(o.job_id) ? o.job_id : null;
+            if (!jobId) throw new Mt2MesinError('Server Motion Control tidak memberi nomor pekerjaan', 'lain');
+          } else if (r.status === 409 || r.status >= 500) await tunggu(20_000);
+          else if (r.status === 401 || r.status === 403) throw new Mt2MesinError('Kunci Motion Control ditolak. Periksa di menu AI → Motion Transfer — Kunci API.', 'key');
+          else if (r.status === 402) throw new Mt2MesinError('Kredit Motion Control habis. Isi ulang kredit di penyedia, lalu coba lagi.', 'quota');
+          else if (r.status === 429) throw new Mt2MesinError('Batas harian Motion Control tercapai. Coba lagi besok.', 'quota');
+          else if (r.status === 400) throw new Mt2MesinError(`Motion Control menolak permintaan: ${terjemahDetail(pesanDari(o)) ?? 'gambar atau video tidak bisa dipakai'}`, 'ditolak');
+          else throw new Mt2MesinError(`Server Motion Control menjawab HTTP ${r.status}`, 'lain');
+        }
+        if (!jobId) throw new Mt2MesinError('Server Motion Control belum menerima pekerjaan ini. Coba lagi sebentar.', 'jaringan');
+        i.onJob?.(jobId);
+        // 2. Wait: every 15 s until completed / failed (provider limit 180 minutes).
+        const mulai = Date.now();
+        let gagalJaringan = 0;
+        for (;;) {
+          if (Date.now() - mulai > MAKS_TUNGGU_MC_MS) throw new Mt2MesinError('Motion Control kelamaan (lebih dari 3 jam). Coba lagi nanti.', 'lain');
+          let r: Response;
+          try {
+            r = await panggil(`${base}/api/v1/mc/status/${encodeURIComponent(jobId)}`, { headers: auth }, 30_000);
+          } catch (e) {
+            if (e instanceof Mt2MesinError && e.kind === 'batal') throw e;
+            if (++gagalJaringan > 20) throw e;
+            await tunggu(JEDA_CEK_MC_MS);
+            continue;
+          }
+          gagalJaringan = 0;
+          const o = await baca(r);
+          if (r.status === 404) throw new Mt2MesinError('Pekerjaan Motion Control ini tidak dikenal lagi oleh penyedia. Buat ulang potongan ini.', 'lain');
+          if (r.status === 401 || r.status === 403) throw new Mt2MesinError('Kunci Motion Control ditolak saat mengecek hasil.', 'key');
+          if (r.ok && o.status === 'completed') {
+            const url = typeof o.result_url === 'string' ? o.result_url : '';
+            if (!/^https:\/\//.test(url) && !(dev && url.startsWith(base))) throw new Mt2MesinError('Motion Control selesai tapi tidak memberi alamat video', 'lain');
+            const g = await panggil(url, {}, 10 * 60_000);
+            if (!g.ok) throw new Mt2MesinError(`Video hasil Motion Control tidak bisa diunduh (HTTP ${g.status})`, 'lain');
+            const bytes = Buffer.from(await g.arrayBuffer());
+            if (bytes.length > MAKS_HASIL_MC_BYTES) throw new Mt2MesinError('Video hasil Motion Control terlalu besar', 'lain');
+            if (bytes.length < 12 || bytes.toString('latin1', 4, 8) !== 'ftyp') throw new Mt2MesinError('Motion Control mengirim hasil yang bukan video MP4', 'lain');
+            return { bytes, model: m.model ?? 'motion-control' };
+          }
+          if (r.ok && o.status === 'failed') throw new Mt2MesinError(alasanMc(typeof o.error === 'string' ? o.error : ''), 'ditolak');
+          if (r.ok) {
+            const t = teksProsesMc(o);
+            if (t) i.onStatus?.(t);
+          }
+          await tunggu(JEDA_CEK_MC_MS);
+        }
       } catch (e) {
         throw ubahError(e, m.kunci, i.signal);
       }

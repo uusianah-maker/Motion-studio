@@ -23,6 +23,8 @@ export interface KeteranganLangkah {
   transfer?: StatusTransfer;
   /** Scene keys of the transfer job (null = job not ready / unknown). */
   kunciAdegan?: string[] | null;
+  /** "Tanpa muka" projects: the character has a body picture or its photo (enough to draw neck-down). */
+  badanSiap?: boolean;
 }
 
 export async function susunProyekView(ws: Workspace, projectId: string, antrean: Mt2Antrean): Promise<Mt2ProyekView> {
@@ -46,7 +48,8 @@ export async function susunProyekView(ws: Workspace, projectId: string, antrean:
   const v: Mt2ProyekView = { inti, produk, musik, variasi, adegan, potongan, hasil, tugas, langkah: {} as Mt2ProyekView['langkah'] };
   const karakter = inti.karakter_id ? await bacaKarakter(ws, inti.brand_id, inti.karakter_id).catch(() => null) : null;
   const tugasBrand = inti.karakter_id ? antrean.daftar({ brand_id: inti.brand_id }).filter((t) => t.sasaran.startsWith(`karakter/${inti.karakter_id}/`)) : [];
-  v.langkah = hitungLangkah(v, karakter?.status ?? null, tugasBrand, await keteranganTransfer(ws, inti));
+  const badanSiap = !!karakter && (karakter.foto_asli?.status === 'siap' || Object.values(karakter.badan ?? {}).some((g) => g?.status === 'siap'));
+  v.langkah = hitungLangkah(v, karakter?.status ?? null, tugasBrand, { ...(await keteranganTransfer(ws, inti)), badanSiap });
   return v;
 }
 
@@ -76,7 +79,9 @@ export function hitungLangkah(
   out.video = !inti.transfer_job_id ? 'belum' : inti.durasi_contoh !== null ? 'selesai' : ket.transfer === 'gagal' || ket.transfer === 'ditolak' ? 'gagal' : 'berjalan';
 
   // 2 Karakter: chosen but not locked (8 faces + 8 bodies) = perlu_dicek.
-  out.karakter = !inti.karakter_id ? 'belum' : tugasKarakter.some((t) => t.state === 'antre' || t.state === 'jalan') ? 'berjalan' : statusKarakter === 'terkunci' ? 'selesai' : 'perlu_dicek';
+  // "Tanpa muka": no face angles needed, the photo or a body picture is enough.
+  const cukup = statusKarakter === 'terkunci' || ((inti.wajah ?? 'pakai') === 'tanpa' && ket.badanSiap === true);
+  out.karakter = !inti.karakter_id ? 'belum' : tugasKarakter.some((t) => t.state === 'antre' || t.state === 'jalan') ? 'berjalan' : cukup ? 'selesai' : 'perlu_dicek';
 
   // 3 Lokasi
   out.lokasi = inti.lokasi_ids.length ? 'selesai' : 'belum';

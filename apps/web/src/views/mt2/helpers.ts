@@ -73,11 +73,12 @@ export const langkahDari = (nomor: number): Mt2Langkah | null => MT2_LANGKAH[nom
 // ------------------------------------------------------------------ engine pills (header)
 
 export function pilMesin(m: Mt2MesinStatus | null): { id: string; teks: string; ok: boolean }[] {
-  const x = m ?? { gpt_image: false, nano_banana: false, omni: false, penilai: false };
+  const x = m ?? { gpt_image: false, nano_banana: false, omni: false, motion_control: false, penilai: false };
   const baris: [string, string, boolean][] = [
     ['gpt_image', 'GPT Image', x.gpt_image],
     ['nano_banana', 'Nano Banana', x.nano_banana],
     ['omni', 'Omni Flash 1.2', x.omni],
+    ['motion_control', 'Motion Control', x.motion_control],
     ['penilai', 'Penilai mutu', x.penilai],
   ];
   return baris.map(([id, nama, ok]) => ({ id, teks: ok ? `● ${nama} tersambung` : `○ ${nama} belum tersambung`, ok }));

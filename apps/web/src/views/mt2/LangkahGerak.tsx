@@ -1,3 +1,4 @@
+import { MT2_MESIN_GERAK_LABEL, type Mt2MesinGerak } from '../../../../../packages/core/dist/storage/mt2.js';
 import { DaftarTugas, Kaki, PerkiraanBox } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { nomorVariasi, potonganUsang, ringkasGerak } from './helpers';
@@ -5,17 +6,30 @@ import { nomorVariasi, potonganUsang, ringkasGerak } from './helpers';
 const WARNA_KLIP: Record<string, string> = { siap: 'siap', membuat: 'membuat', antre: 'antre', gagal: 'gagal', batal: 'gagal', kosong: 'antre' };
 const TANDA_KLIP: Record<string, string> = { siap: '✓', membuat: '⏳', antre: '…', gagal: '✕', batal: '■', kosong: '…' };
 
-/** Step 6: Omni Flash moves each approved scene picture. Estimate first, progress with ■ Batalkan. */
+/** "12 menit" / "1 jam 5 menit" since a clip was sent to Motion Control. */
+export function lamaMenunggu(mulai: number, kini: number): string {
+  const m = Math.max(0, Math.floor((kini - mulai) / 60_000));
+  if (m < 1) return 'baru saja';
+  const j = Math.floor(m / 60);
+  return j ? `${j} jam${m % 60 ? ` ${m % 60} menit` : ''}` : `${m} menit`;
+}
+
+/** Step 6: Omni Flash or Motion Control moves each approved scene picture. Estimate first, progress with ■ Batalkan. */
 export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const { mt2, readOnly, busy, proyek, jalankan } = ctx;
   const pid = ctx.projectId;
+  const mesinGerak: Mt2MesinGerak = proyek.inti?.mesin_gerak ?? 'omni';
+  const mc = mesinGerak === 'motion_control';
+  const mcSiap = ctx.mesin?.motion_control === true;
+  const gantiMesin = (m: Mt2MesinGerak) => void jalankan(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, mesin_gerak: m })).then((p) => p && ctx.setProyek(p));
+  const menungguMc = proyek.potongan.filter((p) => p.status === 'membuat' && (p.proses || p.luar));
   const aktif = proyek.variasi.filter((v) => v.aktif);
   const ids = aktif.map((v) => v.variasi_id);
   const r = ringkasGerak(proyek.potongan, ids, proyek.adegan);
   const setuju = proyek.adegan.filter((a) => ids.includes(a.variasi_id) && a.keputusan === 'setuju' && a.gambar.status === 'siap').length;
   const tugas = proyek.tugas.filter((t) => t.jenis === 'gerak');
   const usang = proyek.potongan.filter((p) => ids.includes(p.variasi_id) && potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
-  const kunci = `${setuju}:${r.siap}:${r.membuat}:${r.antre}:${r.gagal}:${usang.length}`;
+  const kunci = `${mesinGerak}:${setuju}:${r.siap}:${r.membuat}:${r.antre}:${r.gagal}:${usang.length}`;
   const order = (k: string): number => Number(/\d+/.exec(k)?.[0] ?? 0);
   const adeganBaru = (p: { variasi_id: string; kunci: string }) => proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci);
   // Gambar adegan sudah jadi tapi belum disetujui dan belum punya potongan (mis. variasi yang baru ditambah): belum bisa digerakkan.
@@ -25,7 +39,29 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   return (
     <>
       <h2>6. Gerakkan</h2>
-      <p className="lead">Omni Flash 1.2 menggerakkan tiap gambar mengikuti gerakan adegan di video contoh.</p>
+      <p className="lead">
+        {mc
+          ? 'Motion Control membuat gambar adegan bergerak persis seperti orang di video contoh (gerakan, gaya, ekspresi), tinggal ganti baju.'
+          : 'Omni Flash 1.2 menggerakkan tiap gambar mengikuti gerakan adegan di video contoh.'}
+      </p>
+      <div className="row wrap mt2Gap" role="radiogroup" aria-label="Mesin gerak" style={{ gap: 6 }}>
+        {(['omni', 'motion_control'] as Mt2MesinGerak[]).map((m) => (
+          <button key={m} role="radio" aria-checked={mesinGerak === m} className={`btn small${mesinGerak === m ? ' primary' : ''}`} disabled={busy || readOnly || mesinGerak === m} onClick={() => gantiMesin(m)}>
+            {mesinGerak === m ? '● ' : '○ '}
+            {MT2_MESIN_GERAK_LABEL[m]}
+          </button>
+        ))}
+      </div>
+      {mc && !mcSiap && (
+        <div className="notice warn" role="status" data-mc-belum>
+          Kunci Motion Control belum dipasang atau belum berhasil dites. Tempel kuncinya di menu AI → Motion Transfer — Kunci API (baris "Video — Motion Control").
+        </div>
+      )}
+      {mc && (
+        <p className="mt2Meta" data-mc-info>
+          Tiap potongan biasanya jadi 30–70 menit (bisa sampai 3 jam kalau server mereka ramai). Halaman boleh ditutup, server tetap menunggu. Gagal = kredit kembali.
+        </p>
+      )}
       {usang.length > 0 && (
         <div className="notice warn" role="status">
           Gambar {usang.map((p) => `${nomorVariasi(p.variasi_id)} adegan ${p.kunci.slice(1).replace(/-/g, '+')}`).join(', ')} dibuat ulang sesudah potongannya jadi, jadi potongan itu masih menggerakkan gambar lama.{' '}
@@ -62,9 +98,11 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
           />
         )
       )}
-      <p className="mt2Meta" style={{ marginTop: 6 }}>
-        Antre maksimal 2 potongan sekaligus supaya server tidak lambat.
-      </p>
+      {!mc && (
+        <p className="mt2Meta" style={{ marginTop: 6 }}>
+          Antre maksimal 2 potongan sekaligus supaya server tidak lambat.
+        </p>
+      )}
       {r.total > 0 && (
         <div className="card mt2Gap" aria-label="Kemajuan gerak">
           <div className="mt2Qrow">
@@ -109,6 +147,14 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
               </div>
             );
           })}
+          {menungguMc
+            .sort((a, b) => a.variasi_id.localeCompare(b.variasi_id, undefined, { numeric: true }) || order(a.kunci) - order(b.kunci))
+            .map((p) => (
+              <p key={`mc-${p.variasi_id}/${p.kunci}`} className="mt2Meta" data-proses-potongan={`${p.variasi_id}/${p.kunci}`}>
+                ⏳ {nomorVariasi(p.variasi_id)} potongan {order(p.kunci)}: {p.proses ?? 'menunggu Motion Control'}
+                {p.luar ? ` · sudah ${lamaMenunggu(p.luar.mulai_at, Date.now())}` : ''}
+              </p>
+            ))}
           {proyek.potongan
             .filter((p) => (p.status === 'gagal' || p.status === 'siap') && p.alasan)
             .sort((a, b) => a.variasi_id.localeCompare(b.variasi_id, undefined, { numeric: true }) || order(a.kunci) - order(b.kunci))
