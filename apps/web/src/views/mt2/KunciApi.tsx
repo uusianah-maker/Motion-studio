@@ -86,12 +86,13 @@ export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotV
           </label>
         )}
         {s.slot === 'gpt_image' && s.penyedia === '9router' && <Sembilan s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
+        {s.slot === 'motion_control' && <AlamatMc s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
         <input
           type="password"
           autoComplete="off"
           spellCheck={false}
           aria-label={`Tempel kunci untuk ${label.judul}`}
-          placeholder={s.penyedia === '9router' && s.slot === 'gpt_image' ? 'tempel kunci API 9router di sini, otomatis dites' : s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci yang sudah ada' : s.slot === 'penilai' ? 'kosong = cek mutu cara lokal' : 'tempel kunci di sini, otomatis dites'}
+          placeholder={s.penyedia === '9router' && s.slot === 'gpt_image' ? 'tempel kunci API 9router di sini, otomatis dites' : s.slot === 'motion_control' ? 'tempel kunci Motion Control (sk_…) di sini, otomatis dites' : s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci yang sudah ada' : s.slot === 'penilai' ? 'kosong = cek mutu cara lokal' : 'tempel kunci di sini, otomatis dites'}
           value={kunci}
           disabled={sibuk || readOnly}
           onChange={(e) => setKunci(e.target.value)}
@@ -173,7 +174,7 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
       {d && (
         <>
           <div>
-            {(['gpt_image', 'nano_banana', 'omni', 'penilai'] as Mt2SlotId[]).map((id) => {
+            {(['gpt_image', 'nano_banana', 'omni', 'motion_control', 'penilai'] as Mt2SlotId[]).map((id) => {
               const s = d.slot.find((x) => x.slot === id);
               return s ? <SlotBaris key={id} api={api} s={s} onGanti={ganti} readOnly={readOnly} /> : null;
             })}
@@ -182,7 +183,7 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
             <summary className="small">Pengaturan lanjutan (model)</summary>
             <div className="mt2AdvBody">
               {d.slot
-                .filter((s) => s.slot !== 'penilai')
+                .filter((s) => s.slot !== 'penilai' && s.slot !== 'motion_control')
                 .map((s) => (
                   <ModelBaris key={s.slot} s={s} readOnly={readOnly} onSimpan={(model) => void api.mt2.slotAtur(s.slot, { model }).then(ganti, setError)} />
                 ))}
@@ -229,6 +230,30 @@ function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean
         />
       </label>
       <div className="mt2Meta">Kunci API 9router ditempel di kotak kunci di bawah.</div>
+    </div>
+  );
+}
+
+/** Motion Control: the API address (filled in already; only changed if the provider moves). */
+function AlamatMc({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean; readOnly: boolean; atur: (a: Mt2SlotAtur) => void }) {
+  const [alamat, setAlamat] = useState(s.alamat ?? '');
+  useEffect(() => setAlamat(s.alamat ?? ''), [s.alamat]);
+  return (
+    <div className="mt2Sembilan" data-penyedia="alatkreator">
+      <label className="mt2Inline">
+        Alamat Motion Control
+        <input
+          aria-label="Alamat Motion Control"
+          value={alamat}
+          placeholder="https://api.alatkreator.com"
+          spellCheck={false}
+          disabled={sibuk || readOnly}
+          onChange={(e) => setAlamat(e.target.value)}
+          onBlur={() => (alamat.trim() || null) !== s.alamat && atur({ alamat: alamat.trim() || null })}
+          style={{ width: 260 }}
+        />
+      </label>
+      <div className="mt2Meta">Sudah terisi. Ganti hanya kalau penyedia pindah alamat. Tes koneksi hanya mengecek saldo, tidak memotong kredit.</div>
     </div>
   );
 }

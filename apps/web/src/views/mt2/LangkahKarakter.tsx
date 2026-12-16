@@ -79,11 +79,48 @@ export function LangkahKarakter({ ctx }: { ctx: Mt2Ctx }) {
   const badanSiap = k ? jumlahSiap(k.badan) : 0;
   const atribut = k?.atribut ?? MT2_ATRIBUT_BAWAAN;
   const kunciMuka = k ? `${k.karakter_id}:${k.revision}:${mukaSiap}` : '';
+  const tanpaWajah = (proyek.inti.wajah ?? 'pakai') === 'tanpa';
+  const aturWajah = async (w: 'pakai' | 'tanpa') => {
+    const p = await jalankan(() => mt2.proyekAtur(ctx.projectId, { expected_revision: proyek.inti.revision, wajah: w }));
+    if (p) ctx.setProyek(p);
+  };
 
   return (
     <>
       <h2>2. Kunci karakter</h2>
-      <p className="lead">Cukup 1 foto muka dari depan. Mesin membuat muka dari semua sudut, lalu badannya 360°, supaya wajah di video tidak berubah-ubah.</p>
+      <div className="card mt2Gap" data-pilihan-wajah>
+        <div className="mt2Qrow">
+          <b>Wajah di video</b>
+          <span className="mt2Meta">berlaku untuk semua video di proyek ini</span>
+        </div>
+        <div className="row wrap" role="radiogroup" aria-label="Wajah di video" style={{ gap: 6 }}>
+          {(
+            [
+              ['pakai', 'Pakai muka', 'wajah karakter terlihat'],
+              ['tanpa', 'Tanpa muka', 'kepala terpotong di atas bingkai, yang terlihat dari leher ke bawah'],
+            ] as const
+          ).map(([w, judul, ket]) => {
+            const on = (proyek.inti.wajah ?? 'pakai') === w;
+            return (
+              <button key={w} role="radio" aria-checked={on} className={`btn${on ? ' primary' : ''}`} disabled={busy || readOnly || on} onClick={() => void aturWajah(w)} title={ket}>
+                {on ? '● ' : '○ '}
+                {judul}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt2Meta" style={{ marginTop: 6 }}>
+          {tanpaWajah
+            ? 'Tanpa muka: gambar adegan dipotong di leher, wajah tidak dikirim ke AI. Karakter tetap dipilih supaya bentuk badan dan warna kulitnya sama di semua adegan. Cukup foto orangnya, tidak perlu membuat muka semua sudut.'
+            : 'Pakai muka: wajah karakter ikut tampil dan dijaga sama di semua adegan.'}
+        </p>
+      </div>
+
+      <p className="lead">
+        {tanpaWajah
+          ? 'Cukup 1 foto orangnya. Kalau mau lebih rapi, buat juga gambar badannya (③). Muka semua sudut tidak dipakai.'
+          : 'Cukup 1 foto muka dari depan. Mesin membuat muka dari semua sudut, lalu badannya 360°, supaya wajah di video tidak berubah-ubah.'}
+      </p>
 
       <div className="card mt2Gap">
         <div className="mt2Qrow">

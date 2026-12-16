@@ -254,6 +254,16 @@ describe('MT2 hitungLangkah', () => {
     expect(hitungLangkah(v, null, [], { transfer: 'siap' }).video).toBe('selesai');
   });
 
+  it('karakter tanpa muka: foto orang atau gambar badan sudah cukup (muka semua sudut tidak perlu)', () => {
+    const v = dasar();
+    v.inti.karakter_id = 'k';
+    v.inti.wajah = 'tanpa';
+    expect(hitungLangkah(v, 'draf', [], { badanSiap: true }).karakter).toBe('selesai');
+    expect(hitungLangkah(v, 'draf', [], { badanSiap: false }).karakter).toBe('perlu_dicek');
+    v.inti.wajah = 'pakai';
+    expect(hitungLangkah(v, 'draf', [], { badanSiap: true }).karakter).toBe('perlu_dicek');
+  });
+
   it('karakter: dipilih tapi belum terkunci = perlu dicek; terkunci = selesai; tugas jalan = berjalan', () => {
     const v = dasar();
     v.inti.karakter_id = 'k';

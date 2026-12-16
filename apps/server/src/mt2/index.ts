@@ -19,6 +19,7 @@ import { adeganRoutes } from './adegan.js';
 import { gerakRoutes } from './gerak.js';
 import { qcRoutes } from './qc.js';
 import { gabungRoutes } from './gabung.js';
+import { createTautanPublik } from './tautan.js';
 
 /**
  * Motion Transfer v2 wiring (frozen; integrator only). main.ts calls `createMt2` once and adds
@@ -28,6 +29,8 @@ export interface Mt2Options {
   stateDir: string;
   tmpDir: string;
   secretKeyEnv: string | undefined;
+  /** https address of the site (MOTION_PUBLIC_URL): Motion Control downloads its inputs from here. */
+  publicOrigin?: string | null;
   imageAi: ImageAiStore;
   aiStore: AiStore;
   fetchImpl?: typeof fetch;
@@ -48,7 +51,8 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
   const antrean = createMt2Antrean({ now, ...(opts.onError ? { onError: opts.onError } : {}) });
   const biaya = createMt2Biaya({ stateDir: opts.stateDir, batasHarian: () => slots.batasHarian(), batasPermintaan: () => slots.batasPermintaan(), menunggu: () => antrean.biayaAktif(), now });
   const konfirmasi = createMt2Konfirmasi({ mesin, biaya, now });
-  const deps: Mt2Deps = { stateDir: opts.stateDir, tmpDir: opts.tmpDir, maxUploadBytes: MT2_MAKS_GAMBAR_BYTES, mesin, antrean, konfirmasi, biaya, now, ...(opts.onError ? { onError: opts.onError } : {}) };
+  const tautan = await createTautanPublik({ stateDir: opts.stateDir, publicOrigin: opts.publicOrigin ?? null, akar: [ws.root, opts.tmpDir], now });
+  const deps: Mt2Deps = { stateDir: opts.stateDir, tmpDir: opts.tmpDir, maxUploadBytes: MT2_MAKS_GAMBAR_BYTES, mesin, antrean, konfirmasi, biaya, now, tautanPublik: tautan.buat, ...(opts.onError ? { onError: opts.onError } : {}) };
 
   const umum: Route[] = [
     // Header pills for everyone: which engines are ready + spend today (no hints, no prices).
@@ -74,6 +78,7 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
 
   const routes: Route[] = [
     ...umum,
+    ...tautan.routes,
     ...mt2SlotRoutes(slots, { ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.devEndpoints ? { devEndpoints: true } : {}), ...(opts.sleep ? { sleep: opts.sleep } : {}) }),
     ...karakterRoutes(ws, deps),
     ...lokasiRoutes(ws, deps),

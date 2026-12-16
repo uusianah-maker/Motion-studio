@@ -86,7 +86,7 @@ describe('MT2 perbaikan audit: konfirmasi', () => {
   });
 
   it('no price = nothing to approve: estimate not within limits, approval refused (409), also one paid call', async () => {
-    const tanpa = mesinPalsu({ harga: async () => ({ per_gambar: { gpt_image: null, nano_banana: null }, per_potongan: null, batas_harian: null, catatan_video: null }) });
+    const tanpa = mesinPalsu({ harga: async () => ({ per_gambar: { gpt_image: null, nano_banana: null }, per_potongan: null, per_potongan_mc: null, batas_harian: null, catatan_video: null }) });
     const t = await siapkanMt2({ mesin: tanpa });
     const p = await t.mt2.deps.konfirmasi.terbit({ jenis: 'gerak', lingkup: 'a', jumlah: 3, rincian: '3 potongan', mesin: 'omni' });
     expect(p).toMatchObject({ biaya: null, dalam_batas: false });

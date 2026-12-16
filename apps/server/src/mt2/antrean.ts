@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { ApiError } from '../errors.js';
-import { MT2_MAKS_PARALEL_AI, MT2_MAKS_PARALEL_LOKAL, type Mt2Antrean, Mt2MesinError, type Mt2Tugas } from './kontrak.js';
+import { MT2_MAKS_PARALEL_AI, MT2_MAKS_PARALEL_LOKAL, MT2_MAKS_PARALEL_LUAR, type Mt2Antrean, Mt2MesinError, type Mt2Tugas } from './kontrak.js';
 
 /**
  * Motion Transfer v2 background queue (owner team: gerak-qc-gabung). Two lanes for the whole server:
@@ -19,7 +19,7 @@ export function createMt2Antrean(opts: { now?: () => number; onError?: (e: unkno
 
   const aktif = (i: Item) => i.t.state === 'antre' || i.t.state === 'jalan';
   const jalanDi = (jalur: Mt2Tugas['jalur']) => items.filter((i) => i.t.jalur === jalur && i.t.state === 'jalan').length;
-  const batasJalur = (jalur: Mt2Tugas['jalur']) => (jalur === 'ai' ? MT2_MAKS_PARALEL_AI : MT2_MAKS_PARALEL_LOKAL);
+  const batasJalur = (jalur: Mt2Tugas['jalur']) => (jalur === 'ai' ? MT2_MAKS_PARALEL_AI : jalur === 'luar' ? MT2_MAKS_PARALEL_LUAR : MT2_MAKS_PARALEL_LOKAL);
 
   const rapikan = () => {
     const selesai = items.filter((i) => !aktif(i));
@@ -32,7 +32,7 @@ export function createMt2Antrean(opts: { now?: () => number; onError?: (e: unkno
 
   const pompa = () => {
     if (berhenti) return;
-    for (const jalur of ['ai', 'lokal'] as const) {
+    for (const jalur of ['ai', 'luar', 'lokal'] as const) {
       while (jalanDi(jalur) < batasJalur(jalur)) {
         const i = items.find((x) => x.t.jalur === jalur && x.t.state === 'antre');
         if (!i) break;

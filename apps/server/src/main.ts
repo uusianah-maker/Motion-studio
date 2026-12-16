@@ -151,7 +151,7 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
   const pola = createPola(ws, { engine: { enqueue: engine.enqueue, tersedia: !!engineCfg }, ai: createPolaAi(aiStore, aiRouter), onError: (e) => process.stderr.write(`[server] pola: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
   polaSettled = pola.onSettled;
   // Motion Transfer v2 (docs/motion-transfer-v2/DESAIN-TEKNIS.md): own key slots, queue (max 2 AI calls), cost confirmation.
-  const mt2 = await createMt2(ws, { stateDir, tmpDir: renderTmp, secretKeyEnv: env.MOTION_SECRET_KEY, imageAi, aiStore, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] motion transfer v2: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
+  const mt2 = await createMt2(ws, { stateDir, tmpDir: renderTmp, secretKeyEnv: env.MOTION_SECRET_KEY, publicOrigin: publicUrl, imageAi, aiStore, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] motion transfer v2: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
   void engine.sweepOrphans().catch((e: unknown) => process.stderr.write(`[server] mesin (job yatim): ${String(e)}\n`));
   const app = createApp({
     ws,
