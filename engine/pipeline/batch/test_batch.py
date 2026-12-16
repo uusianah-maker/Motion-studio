@@ -728,6 +728,28 @@ class GayaR18(unittest.TestCase):
         tanpa = self.g.siapkan(dict(self.brand, preset={"p": {"penutup": {"end_card": True}}}), {}, {"preset": "p"})[1]
         self.assertEqual([p["jenis"] for p in self.g.peringatan(self.v, tanpa)], ["penutup"])
 
+    def test_template_aplikasi_end_card_dari_salinan_brand_kit(self):
+        """§35: template Batch Remix = aplikasi menimpa preset.<job.preset>.penutup.end_card + visual.penutup di brand_kit.json
+        milik job. Mesin tidak berubah: end_card menyala/mati hanya dari salinan itu, dan durasi klip penutup dibatasi durasi_ms."""
+        total = int(round(self.v["durasi"] * 1000))
+        aset = {"kunci": "$penutup", "durasi_ms": 1500, "lisensi_iklan": True}
+        dasar = dict(self.brand, aset=[aset], penutup={"aset": "$penutup", "detik": 2.0})
+
+        def broll_penutup(preset):
+            b2, g = self.g.siapkan(dict(dasar, preset=preset), {}, {"preset": "standar"})
+            ops = self.pr.buat_ops(self.v, b2, "u3", False, g)[0]
+            return [o for o in ops if o.get("track_kind") == "broll" and o.get("media") == "$penutup"], ops
+
+        nyala, ops = broll_penutup({"standar": {"penutup": {"end_card": True}}})
+        self.assertEqual([(o["start_ms"], o["duration_ms"]) for o in nyala], [(total, 1500 - 34)])  # dibatasi durasi berkas penutup
+        self.assertTrue(any(o.get("op") == "set_brand_logo" for o in ops))
+        self.assertEqual(broll_penutup({"standar": {"penutup": {"end_card": False}}})[0], [])  # template tanpa penutup mematikan end card
+        # Preset kosong buatan aplikasi (merek tanpa preset di Brand Kit) cukup untuk menyalakan end card.
+        self.assertEqual(len(broll_penutup({"standar": {"penutup": {"end_card": True}}, "lain": {"caption": {}}})[0]), 1)
+        # Penutup dikosongkan (aset null): end card dilewati dengan catatan, bukan galat.
+        b3, g3 = self.g.siapkan(dict(dasar, penutup={"aset": None, "detik": 2.0}, preset={"standar": {"penutup": {"end_card": True}}}), {}, {"preset": "standar"})
+        self.assertIsNone(g3["penutup_aset"])
+
     def test_audio_pilihan_salah_ditolak(self):
         self.assertIn("audio_pilihan", self.g.siapkan(self.brand, {}, {"audio_pilihan": "lagu"})[1]["salah"])
 
