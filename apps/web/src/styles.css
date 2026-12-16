@@ -986,3 +986,5 @@ details.rincian { border-top: 1px solid var(--line); padding-top: 8px; }
 details.rincian > summary { cursor: pointer; color: var(--muted); }
 details.rincian[open] { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 600px) { .iklanForm { padding: 14px; } .dropZone { min-height: 120px; } .btn.besar { width: 100%; } }
+.iklanBrand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.iklanBrand select { min-height: 34px; min-width: 180px; }
