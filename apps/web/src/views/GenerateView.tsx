@@ -536,7 +536,7 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
                     ? 'Mengecek mesin…'
                     : null;
   const namaGaya = brand?.presets.find((p) => p.id === preset)?.nama ?? preset;
-  const ringkasTambahan = [`tayang di ${TAYANG[brief.placement] ?? brief.placement}`, namaGaya ? `gaya ${namaGaya}` : '', vo ? 'suara VO' : '', overlays.length ? `${overlays.length} logo/stiker` : '', brief.catatan.trim() ? 'ada catatan' : '', ai ? 'pakai AI' : ''].filter(Boolean).join(' · ');
+  const ringkasTambahan = [brief.produk ? `produk ${brief.produk}` : 'tanpa info produk', `tayang di ${TAYANG[brief.placement] ?? brief.placement}`, namaGaya ? `gaya ${namaGaya}` : '', vo ? 'suara VO' : '', overlays.length ? `${overlays.length} logo/stiker` : '', brief.catatan.trim() ? 'ada catatan' : '', ai ? 'pakai AI' : ''].filter(Boolean).join(' · ');
 
   return (
     <>
@@ -549,6 +549,20 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
         <ErrorNotice error={error ?? jobError} />
         {installed === false && <div className="notice warn">Mesin belum dipasang di server ini. Set <code>MOTION_ENGINE_ROOT</code> ke folder repo mesin lalu jalankan ulang server.</div>}
         <section className="card iklanForm" aria-label="Video dan brief">
+          <div className="iklanBrand">
+            <label className="inline">
+              Brand
+              <select aria-label="Brand" value={brandId} onChange={(e) => setBrandId(e.target.value)}>
+                {brands.map((b) => (
+                  <option key={b.brand_id} value={b.brand_id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="muted small">gaya edit, subtitle, dan penutup ikut brand ini</span>
+            {brandNote && <span className="muted small">{brandNote}</span>}
+          </div>
           <div className="iklanLangkah">
             <span className="langkahNo" aria-hidden="true">
               1
@@ -560,60 +574,10 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
           </div>
           <FootageList value={footage} onChange={setFootage} disabled={busy} />
 
-          <div className="iklanLangkah">
+          <div className="iklanAksi">
             <span className="langkahNo" aria-hidden="true">
               2
             </span>
-            <div>
-              <h2>Produk yang dijual</h2>
-              <p className="muted small">Boleh dikosongkan. Kalau diisi, nama produk dan harga dipakai di tulisan iklan.</p>
-            </div>
-          </div>
-          <div className="iklanGrid">
-            <label>
-              Brand
-              <select aria-label="Brand" value={brandId} onChange={(e) => setBrandId(e.target.value)}>
-                {brands.map((b) => (
-                  <option key={b.brand_id} value={b.brand_id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Produk
-              {products.length ? (
-                <select aria-label="Produk" value={brief.produk} onChange={set('produk')}>
-                  <option value="">— tanpa produk —</option>
-                  {products.map((p) => (
-                    <option key={p.nama}>{p.nama}</option>
-                  ))}
-                </select>
-              ) : (
-                <input aria-label="Produk" value={brief.produk} maxLength={80} placeholder="contoh: Celana Kulot" onChange={set('produk')} />
-              )}
-            </label>
-            <label>
-              Varian / warna
-              {variants.length ? (
-                <select aria-label="Varian" value={brief.varian} onChange={set('varian')}>
-                  <option value="">— semua —</option>
-                  {variants.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              ) : (
-                <input aria-label="Varian" value={brief.varian} maxLength={80} placeholder="boleh kosong" onChange={set('varian')} />
-              )}
-            </label>
-            <label>
-              Harga
-              <input aria-label="Harga" value={brief.harga} maxLength={40} placeholder="boleh kosong, contoh 89rb" onChange={set('harga')} />
-            </label>
-          </div>
-          {brandNote && <div className="muted small">{brandNote}</div>}
-
-          <div className="iklanAksi">
             <button className="btn primary besar" disabled={alasanMati !== null} onClick={() => void start()}>
               ⚡ Susun draf otomatis
             </button>
@@ -632,7 +596,42 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
             <summary>
               <b>Pengaturan tambahan</b> <span className="muted small">boleh dilewati · {ringkasTambahan}</span>
             </summary>
-            <div className="inspGrid">
+            <div className="tambahanBagian">
+              <b>Info produk</b> <span className="muted small">boleh kosong; diisi kalau mau nama produk / harga muncul di tulisan video</span>
+            </div>
+            <div className="iklanGrid">
+              <label>
+                Produk
+                {products.length ? (
+                  <select aria-label="Produk" value={brief.produk} onChange={set('produk')}>
+                    <option value="">— tanpa produk —</option>
+                    {products.map((p) => (
+                      <option key={p.nama}>{p.nama}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input aria-label="Produk" value={brief.produk} maxLength={80} placeholder="contoh: Celana Kulot" onChange={set('produk')} />
+                )}
+              </label>
+              <label>
+                Varian / warna
+                {variants.length ? (
+                  <select aria-label="Varian" value={brief.varian} onChange={set('varian')}>
+                    <option value="">— semua —</option>
+                    {variants.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input aria-label="Varian" value={brief.varian} maxLength={80} placeholder="boleh kosong" onChange={set('varian')} />
+                )}
+              </label>
+              <label>
+                Harga
+                <input aria-label="Harga" value={brief.harga} maxLength={40} placeholder="boleh kosong, contoh 89rb" onChange={set('harga')} />
+              </label>
+            </div>
+            <div className="inspGrid" style={{ marginTop: 12 }}>
               <label>
                 Simpan ke proyek
                 <select aria-label="Proyek tujuan" value={target} onChange={(e) => setTarget(e.target.value)}>
