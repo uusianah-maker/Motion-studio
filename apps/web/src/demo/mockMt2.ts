@@ -255,6 +255,7 @@ const slotAwal = (): Mt2SlotView[] => [
   { slot: 'gpt_image', penyedia: 'openai', model: 'gpt-image-1', key_hint: '3fA9', asal_kunci: 'sendiri', status: 'tersambung', pesan: 'Tes berhasil (demo)', dites_at: now() - 3_600_000, harga: 1300, catatan: null },
   { slot: 'nano_banana', penyedia: 'beliapi', model: 'nano-banana-2.1', key_hint: 'Qx2k', asal_kunci: 'sendiri', status: 'tersambung', pesan: 'Tes berhasil (demo)', dites_at: now() - 3_600_000, harga: 900, catatan: null },
   { slot: 'omni', penyedia: 'beliapi', model: 'omni-1.2', key_hint: null, asal_kunci: 'pinjam', status: 'tersambung', pesan: 'Memakai kunci beliapi dari slot Nano Banana', dites_at: now() - 3_600_000, harga: 0, catatan: 'Paket unlimited s/d 24 Des 2026' },
+  { slot: 'motion_control', penyedia: 'alatkreator', model: 'motion-control', key_hint: null, asal_kunci: 'tidak_ada', status: 'belum_diisi', pesan: null, dites_at: null, harga: null, catatan: null, alamat: 'https://api.alatkreator.com' },
   { slot: 'penilai', penyedia: null, model: null, key_hint: null, asal_kunci: 'tidak_ada', status: 'belum_diisi', pesan: null, dites_at: null, harga: null, catatan: null },
 ];
 const HARGA_GAMBAR = 1300;
@@ -356,7 +357,7 @@ export function createDemoMt2(): Mt2Api {
     const siapPo = po.filter((x) => x.status === 'siap');
     return {
       video: st(p.inti.transfer_job_id ? 'selesai' : 'belum'),
-      karakter: karSibuk ? 'berjalan' : k ? (k.status === 'terkunci' ? 'selesai' : 'perlu_dicek') : 'belum',
+      karakter: karSibuk ? 'berjalan' : k ? (k.status === 'terkunci' || ((p.inti.wajah ?? 'pakai') === 'tanpa' && (k.foto_asli.status === 'siap' || Object.values(k.badan).some((g) => g.status === 'siap'))) ? 'selesai' : 'perlu_dicek') : 'belum',
       lokasi: p.inti.lokasi_ids.length ? 'selesai' : 'belum',
       produk: aktif.length ? 'selesai' : p.produk.length ? 'perlu_dicek' : 'belum',
       adegan: sibukAd ? 'berjalan' : ad.some((a) => a.gambar.status === 'gagal') ? 'gagal' : ad.length && ad.every((a) => a.keputusan === 'setuju') ? 'selesai' : ad.length ? 'perlu_dicek' : 'belum',
@@ -428,7 +429,7 @@ export function createDemoMt2(): Mt2Api {
   const mesinOk = (id: Mt2SlotId) => slotView(id).status === 'tersambung';
 
   const api: Mt2Api = {
-    mesin: async () => ({ gpt_image: mesinOk('gpt_image'), nano_banana: mesinOk('nano_banana'), omni: mesinOk('omni'), penilai: mesinOk('penilai'), biaya_hari_ini: { terpakai, batas: batasHarian, mata_uang: 'IDR' } }),
+    mesin: async () => ({ gpt_image: mesinOk('gpt_image'), nano_banana: mesinOk('nano_banana'), omni: mesinOk('omni'), motion_control: mesinOk('motion_control'), penilai: mesinOk('penilai'), biaya_hari_ini: { terpakai, batas: batasHarian, mata_uang: 'IDR' } }),
     slot: async () => daftarSlot(),
     slotBatas: async (b, p) => {
       if (b !== null && (!Number.isFinite(b) || b < 0)) throw new ApiError(422, 'VALIDATION', 'Batas biaya harus angka 0 atau lebih.');
@@ -676,6 +677,8 @@ export function createDemoMt2(): Mt2Api {
       }
       if (a.lokasi_ids) p.inti.lokasi_ids = [...a.lokasi_ids];
       if (a.mesin_gambar) p.inti.mesin_gambar = a.mesin_gambar;
+      if (a.mesin_gerak) p.inti.mesin_gerak = a.mesin_gerak;
+      if (a.wajah) p.inti.wajah = a.wajah;
       if (a.durasi_target !== undefined) {
         if (a.durasi_target !== null && (a.durasi_target < 3 || a.durasi_target > 180)) throw new ApiError(422, 'VALIDATION', 'Durasi harus antara 3 dan 180 detik.');
         p.inti.durasi_target = a.durasi_target;
@@ -821,7 +824,7 @@ export function createDemoMt2(): Mt2Api {
       const p = getP(id);
       const l = lingkupGerak(p, pil);
       const v = new Set(l.map((x) => x.split('/')[0])).size;
-      return perkiraan('gerak', l, pil.item ? `${l.length} potongan dibuat ulang` : `${l.length} potongan video (${v} variasi)`, 'potongan', 'omni', 0);
+      return perkiraan('gerak', l, pil.item ? `${l.length} potongan dibuat ulang` : `${l.length} potongan video (${v} variasi)`, 'potongan', p.inti.mesin_gerak ?? 'omni', 0);
     },
     gerakBuat: async (id, pil, token) => {
       const p = getP(id);
@@ -838,10 +841,18 @@ export function createDemoMt2(): Mt2Api {
         out.push(t);
         antreKerja({
           tugas: t,
-          mulai: () => void (x.status = 'membuat'),
+          mulai: () => {
+            x.status = 'membuat';
+            if (p.inti.mesin_gerak === 'motion_control') {
+              x.luar = { kunci: `demo-${s}`, job_id: 'mcj_demo', mulai_at: now() };
+              x.proses = 'antre ke-2 di Motion Control · ± 45 menit lagi';
+            }
+          },
           selesai: () => {
             const sc = sceneNow.find((q) => kunciAdegan(q.id) === kunci);
-            Object.assign(x, { status: 'siap', sumber: 'mesin', model: 'omni-1.2', versi: sebelum.versi + 1, adegan_versi: p.adegan.find((q) => q.variasi_id === vid && q.kunci === kunci)?.gambar.versi ?? null, durasi: sc?.durasi ?? 3, qc: nilaiQc(vid, kunci + x.versi, false), keputusan: 'belum', diubah_at: now() });
+            x.proses = null;
+            x.luar = null;
+            Object.assign(x, { status: 'siap', sumber: 'mesin', model: p.inti.mesin_gerak === 'motion_control' ? 'motion-control' : 'omni-1.2', versi: sebelum.versi + 1, adegan_versi: p.adegan.find((q) => q.variasi_id === vid && q.kunci === kunci)?.gambar.versi ?? null, durasi: sc?.durasi ?? 3, qc: nilaiQc(vid, kunci + x.versi, false), keputusan: 'belum', diubah_at: now() });
           },
           batal: () => void Object.assign(x, sebelum, { status: sebelum.status === 'siap' ? 'siap' : 'batal' }),
         });

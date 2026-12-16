@@ -99,7 +99,7 @@ export function pilihAcuan(calon: readonly CalonAcuan[], batas: number): CalonAc
 const RAMBUT_KATA: Record<(typeof RAMBUT)[number], string> = { panjang_lurus: 'rambut panjang lurus', panjang_ikal: 'rambut panjang ikal', sebahu: 'rambut sebahu', pendek: 'rambut pendek', hijab: 'berhijab' };
 
 /** The prompt of one scene picture: the engine's scene text plus the locks (face, product, place, pose). */
-export function susunPrompt(i: { scene: Pick<TransferScene, 'prompt_gambar'>; karakter: Pick<Mt2Karakter, 'nama' | 'atribut'>; produk: readonly Pick<Mt2Produk, 'nama' | 'jenis'>[]; lokasi: Pick<Mt2Lokasi, 'nama'>; acuan: readonly Pick<CalonAcuan, 'label'>[] }): string {
+export function susunPrompt(i: { scene: Pick<TransferScene, 'prompt_gambar'>; karakter: Pick<Mt2Karakter, 'nama' | 'atribut'>; produk: readonly Pick<Mt2Produk, 'nama' | 'jenis'>[]; lokasi: Pick<Mt2Lokasi, 'nama'>; acuan: readonly Pick<CalonAcuan, 'label'>[]; tanpaWajah?: boolean }): string {
   const at = i.karakter.atribut;
   const ciri = [`bentuk badan ${at.bentuk}`, `tinggi sekitar ${at.tinggi_cm} cm`, RAMBUT_KATA[at.rambut], at.catatan.trim()].filter(Boolean).join(', ');
   const pakaian = i.produk.length ? i.produk.map((p) => p.nama).join(' + ') : 'pakaian dari foto produk';
@@ -111,12 +111,20 @@ export function susunPrompt(i: { scene: Pick<TransferScene, 'prompt_gambar'>; ka
     'GAMBAR ACUAN (sesuai urutan yang dikirim):',
     ...i.acuan.map((a, n) => `${n + 1}. ${a.label}`),
     '',
+    ...(i.tanpaWajah
+      ? [
+          'BINGKAI (paling penting): potong di leher. Kepala dan wajah berada di luar bingkai atas, sama sekali tidak terlihat (tidak ada dagu, mulut, atau mata). Yang terlihat hanya dari leher sampai kaki, sesuai pose adegan.',
+          '',
+        ]
+      : []),
     'KUNCI (wajib sama persis, jangan diubah):',
-    `- Orangnya: wajah dan badan sama persis dengan gambar acuan muka dan badan (${i.karakter.nama}; ${ciri}). Jangan ganti orang.`,
+    i.tanpaWajah
+      ? `- Orangnya: badan, bentuk tubuh, dan warna kulit sama persis dengan gambar acuan badan (${i.karakter.nama}; ${ciri}). Jangan ganti orang.`
+      : `- Orangnya: wajah dan badan sama persis dengan gambar acuan muka dan badan (${i.karakter.nama}; ${ciri}). Jangan ganti orang.`,
     `- Pakaian: ${pakaian}. Bentuk, warna, motif, dan detailnya sama persis dengan foto produk. Jangan menambah atau mengganti pakaian lain.`,
     `- Lokasi: ${i.lokasi.nama}, sama dengan gambar acuan lokasi.`,
     '- Pose, gerakan, dan sudut kamera: ikuti gambar pose adegan.',
-    '- Tanpa teks, logo, atau watermark. Tangan dan jari normal. Wajah tidak berubah bentuk.',
+    i.tanpaWajah ? '- Tanpa teks, logo, atau watermark. Tangan dan jari normal. Kepala tetap di luar bingkai.' : '- Tanpa teks, logo, atau watermark. Tangan dan jari normal. Wajah tidak berubah bentuk.',
   ].join('\n');
 }
 
@@ -152,12 +160,19 @@ async function siapkanBahan(ws: Workspace, k: Konteks, variasi: Mt2Variasi): Pro
   if (!karakter) throw pre(`${no}: karakter tidak ada di pustaka brand`);
   if (!karakter.persetujuan_talent) throw new ApiError(403, 'FORBIDDEN', `${no}: karakter ${karakter.nama} belum ditandai talentnya setuju wajahnya dipakai`);
   const calon: CalonAcuan[] = [];
-  const muka = (['depan', 'serong_kiri', 'serong_kanan'] as const).filter((s) => karakter.muka[s]?.status === 'siap');
-  for (const s of muka) calon.push({ grup: 'muka', label: `muka ${s.replace('_', ' ')}`, file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'muka', s) });
-  if (!muka.length && karakter.foto_asli.status === 'siap') calon.push({ grup: 'muka', label: 'foto muka asli', file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'asli') });
-  if (!calon.length) throw pre(`${no}: karakter ${karakter.nama} belum punya gambar muka`);
   const arah = (['badan_penuh', 'depan'] as const).find((a) => karakter.badan[a]?.status === 'siap');
-  if (arah) calon.push({ grup: 'badan', label: `badan ${arah.replace('_', ' ')}`, file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'badan', arah) });
+  if ((inti.wajah ?? 'pakai') === 'tanpa') {
+    // No face in the video: the face pictures are not sent at all; the body picture keeps build + skin the same.
+    if (arah) calon.push({ grup: 'badan', label: `badan ${arah.replace('_', ' ')} (hanya untuk bentuk badan dan warna kulit)`, file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'badan', arah) });
+    else if (karakter.foto_asli.status === 'siap') calon.push({ grup: 'badan', label: 'foto orang (hanya untuk bentuk badan dan warna kulit, wajahnya jangan ditampilkan)', file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'asli') });
+    if (!calon.length) throw pre(`${no}: karakter ${karakter.nama} belum punya gambar badan. Buat gambar badannya dulu di langkah 3`);
+  } else {
+    const muka = (['depan', 'serong_kiri', 'serong_kanan'] as const).filter((s) => karakter.muka[s]?.status === 'siap');
+    for (const s of muka) calon.push({ grup: 'muka', label: `muka ${s.replace('_', ' ')}`, file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'muka', s) });
+    if (!muka.length && karakter.foto_asli.status === 'siap') calon.push({ grup: 'muka', label: 'foto muka asli', file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'asli') });
+    if (!calon.length) throw pre(`${no}: karakter ${karakter.nama} belum punya gambar muka`);
+    if (arah) calon.push({ grup: 'badan', label: `badan ${arah.replace('_', ' ')}`, file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'badan', arah) });
+  }
 
   const semuaProduk = new Map((await bacaProduk(ws, inti.project_id)).map((p) => [p.produk_id, p]));
   const produk: Mt2Produk[] = [];
@@ -340,7 +355,7 @@ export const adeganRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
               const bh = bahan.get(it.variasi_id)!;
               const calon = [...bh.calon, { grup: 'pose', label: 'gambar pose adegan (ikuti pose, gerak, dan sudut kamera ini)', file: null } as CalonAcuan];
               const acuan = pilihAcuan(calon, BATAS_ACUAN[mesin]);
-              const prompt = susunPrompt({ scene, karakter: bh.karakter, produk: bh.produk, lokasi: bh.lokasi, acuan });
+              const prompt = susunPrompt({ scene, karakter: bh.karakter, produk: bh.produk, lokasi: bh.lokasi, acuan, tanpaWajah: (k.inti.wajah ?? 'pakai') === 'tanpa' });
               return { it, scene, acuan, prompt };
             });
 

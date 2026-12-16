@@ -505,3 +505,38 @@ describe('MT2 gambar adegan: putaran 2 (Batalkan terlambat tidak menimpa gambar 
     expect(buku.every((b) => b.ok)).toBe(true);
   });
 });
+
+describe('MT2 tanpa muka (kepala terpotong di atas bingkai)', () => {
+  it('wajah tidak dikirim ke AI, perintahnya memotong di leher, pilihan tercatat; pakai muka tetap seperti dulu', async () => {
+    const rek = mesinMerekam();
+    const { t, pid, lihat, jalankan } = await siapkan(rek.mesin);
+    const rev = (await lihat()).inti.revision;
+    await expect(t.panggil('POST', `/api/mt2/proyek/${pid}/atur`, { expected_revision: rev, wajah: 'setengah' })).rejects.toMatchObject({ status: 400 });
+    const p = (await t.panggil<{ proyek: Mt2ProyekView }>('POST', `/api/mt2/proyek/${pid}/atur`, { expected_revision: rev, wajah: 'tanpa' })).proyek;
+    expect(p.inti.wajah).toBe('tanpa');
+    await jalankan({ variasi_ids: ['v1'] });
+    expect(rek.rekam).toHaveLength(3);
+    for (const r of rek.rekam) {
+      expect(r.tags.some((x) => x.startsWith('MUKA'))).toBe(false);
+      expect(r.tags[0]).toBe('BADAN-penuh');
+      expect(r.prompt).toContain('potong di leher');
+      expect(r.prompt).toContain('Kepala tetap di luar bingkai');
+      expect(r.prompt).not.toContain('Wajah tidak berubah bentuk');
+    }
+    // the choice is in the decision log
+    const log = await fsp.readFile(path.join(path.dirname(fileProyek(t.ws, pid, 'produk')), 'keputusan.jsonl'), 'utf8');
+    expect(log).toContain('proyek.wajah');
+    // back to "pakai muka": face pictures are sent again
+    await t.panggil('POST', `/api/mt2/proyek/${pid}/atur`, { expected_revision: (await lihat()).inti.revision, wajah: 'pakai' });
+    await jalankan({ variasi_ids: ['v2'] });
+    const lagi = rek.rekam.slice(3);
+    expect(lagi.every((r) => r.tags[0] === 'MUKA-depan' && !r.prompt.includes('potong di leher'))).toBe(true);
+  });
+
+  it('susunPrompt tanpa wajah: kunci badan dan warna kulit, bukan wajah', () => {
+    const teks = susunPrompt({ scene: { prompt_gambar: 'Adegan' }, karakter: { nama: 'D', atribut: { bentuk: 'sedang', tinggi_cm: 160, rambut: 'hijab', catatan: '' } }, produk: [], lokasi: { nama: 'X' }, acuan: [], tanpaWajah: true });
+    expect(teks).toContain('BINGKAI');
+    expect(teks).toContain('warna kulit sama persis');
+    expect(teks).not.toContain('wajah dan badan sama persis');
+  });
+});

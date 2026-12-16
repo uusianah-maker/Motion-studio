@@ -41,7 +41,7 @@ export interface Mt2SlotMuat {
   catatan: string | null;
   /** Loopback address of "AI gambar" (tests / dev only; used when devEndpoints is on). */
   endpoint_dev: string | null;
-  /** gpt_image with penyedia '9router': the router address (no trailing slash, no /v1). */
+  /** gpt_image with penyedia '9router' / motion_control: the API address (no trailing slash, no /v1). */
   alamat?: string;
   /** Judge slot only: where and how to call the text model. */
   target?: CallTarget;
@@ -98,7 +98,7 @@ interface FileShape {
   updated_at: number;
 }
 const SLOT_KOSONG = (): SlotData => ({ penyedia: null, model: null, model_terdeteksi: null, tujuan: null, harga: null, catatan: null, alamat: null, sealed_key: null, key_hint: null, last_test: null });
-const KOSONG = (): FileShape => ({ version: 1, batas_harian: null, batas_permintaan: null, slots: { gpt_image: SLOT_KOSONG(), nano_banana: SLOT_KOSONG(), omni: SLOT_KOSONG(), penilai: SLOT_KOSONG() }, updated_at: 0 });
+const KOSONG = (): FileShape => ({ version: 1, batas_harian: null, batas_permintaan: null, slots: { gpt_image: SLOT_KOSONG(), nano_banana: SLOT_KOSONG(), omni: SLOT_KOSONG(), motion_control: SLOT_KOSONG(), penilai: SLOT_KOSONG() }, updated_at: 0 });
 const aadOf = (slot: Mt2SlotId) => `mt2-slot/${slot}`;
 const LOOPBACK_RE = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?(\/[A-Za-z0-9._~/-]*)?$/;
 const bad = (msg: string) => new ApiError(422, 'EDIT_INVALID', msg);
@@ -106,6 +106,9 @@ const bad = (msg: string) => new ApiError(422, 'EDIT_INVALID', msg);
 /** 9router (local AI router, e.g. Codex subscription): default address on this PC + default picture model. */
 export const ALAMAT_9ROUTER = 'http://127.0.0.1:20128';
 export const MODEL_9ROUTER = 'cx/gpt-image-2';
+/** Motion Control (owner 15 Des): alatkreator / Aden Studio API. */
+export const ALAMAT_MC = 'https://api.alatkreator.com';
+export const MODEL_MC = 'motion-control';
 const PRIVAT_RE = /^(127\.\d+\.\d+\.\d+|localhost|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
 /**
  * Owner-typed 9router address → normalised base ("http://host:port", no /v1, no trailing slash), or null when not allowed.
@@ -138,6 +141,7 @@ const MODEL_BAWAAN: Record<Exclude<Mt2SlotId, 'penilai'>, (penyedia: string) => 
   gpt_image: (p) => (p === 'apimart' ? 'gpt-image-2' : 'gpt-image-1'),
   nano_banana: () => 'nano-banana-2.1',
   omni: () => 'omni-1.2',
+  motion_control: () => MODEL_MC,
 };
 
 const tujuanTarget = (id: TujuanId, key: string, model: string): CallTarget =>
@@ -220,6 +224,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       return { ...dasar, kunci: k, asal: 'pinjam', hint: c.key_hint, penyedia: c.provider, model, target: { provider: c.provider, model, base_url: providerBase(c) ?? '', api_key: k || null }, label: c.label };
     }
 
+    if (slot === 'motion_control') return own ? { ...dasar, kunci: own, asal: 'sendiri', hint: s.key_hint, penyedia: 'alatkreator', model: MODEL_MC, alamat: s.alamat ?? ALAMAT_MC } : null;
     if (own) {
       const penyedia = slot === 'gpt_image' ? (s.penyedia ?? providerFromKey(own) ?? 'apimart') : 'beliapi';
       // A model name without "provider/" (e.g. gpt-image-2 left from OpenAI/apimart) is refused by 9router
@@ -269,7 +274,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       dites_at: s.last_test?.at ?? null,
       harga: m?.harga ?? s.harga,
       catatan: s.catatan,
-      alamat: slot === 'gpt_image' && s.penyedia === '9router' ? (s.alamat ?? ALAMAT_9ROUTER) : null,
+      alamat: slot === 'gpt_image' && s.penyedia === '9router' ? (s.alamat ?? ALAMAT_9ROUTER) : slot === 'motion_control' ? (s.alamat ?? ALAMAT_MC) : null,
     };
   };
 
@@ -280,6 +285,16 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
         const t = m.target!;
         const ids = await listModels({ provider: t.provider, base_url: t.base_url, api_key: t.api_key }, timeout(), fetchImpl);
         return { ok: true, message: ids.length ? `Koneksi berhasil (${ids.length} model terbaca)` : 'Koneksi berhasil' };
+      }
+      if (slot === 'motion_control') {
+        // Free check: the credit balance (nothing is made).
+        const r = await fetchImpl(`${m.alamat}/api/v1/balance`, { headers: { authorization: `Bearer ${m.kunci}` }, signal: timeout(), redirect: 'error' });
+        if (r.status === 401 || r.status === 403) return { ok: false, message: `Kunci Motion Control ditolak (HTTP ${r.status})` };
+        if (r.status === 404) return { ok: false, message: 'Alamat itu bukan server Motion Control (jalur saldo tidak ada)' };
+        if (!r.ok) return { ok: false, message: `Server Motion Control menjawab HTTP ${r.status}` };
+        const o = ((await r.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+        const saldo = [o.balance, o.credits, o.credit, o.saldo].find((x) => typeof x === 'number' && Number.isFinite(x)) as number | undefined;
+        return { ok: true, message: saldo !== undefined ? `Koneksi Motion Control berhasil · saldo ${saldo} kredit` : 'Koneksi Motion Control berhasil' };
       }
       if (m.penyedia === '9router') {
         // 9router lists models without a key, so check the key on the picture door with an empty request:
@@ -481,7 +496,7 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
         if (body.penyedia !== undefined) {
           const p = body.penyedia === '' ? null : body.penyedia;
           if (p !== null && typeof p !== 'string') throw bad('Penyedia tidak valid');
-          const boleh = slot === 'gpt_image' ? ['openai', 'apimart', '9router'] : slot === 'penilai' ? null : ['beliapi'];
+          const boleh = slot === 'gpt_image' ? ['openai', 'apimart', '9router'] : slot === 'penilai' ? null : slot === 'motion_control' ? ['alatkreator'] : ['beliapi'];
           if (p !== null && boleh && !boleh.includes(p)) throw bad(`Penyedia slot ini: ${boleh.join(' atau ')}`);
           // Judge: the id of a text connection of "Tempel API key".
           if (p !== null && slot === 'penilai' && !slots.punyaSambungan(p)) throw bad('Koneksi AI teks itu tidak ada (menu AI → Tempel API key)');
@@ -503,9 +518,23 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
           a.catatan = c;
         }
         if (body.alamat !== undefined) {
-          if (slot !== 'gpt_image') throw bad('Alamat hanya untuk penyedia 9router di slot GPT Image');
+          if (slot !== 'gpt_image' && slot !== 'motion_control') throw bad('Alamat hanya untuk 9router (slot GPT Image) dan Motion Control');
           const v = body.alamat === '' ? null : body.alamat;
           if (v !== null && (typeof v !== 'string' || v.length > 200)) throw bad('Alamat 9router maks 200 karakter');
+          if (slot === 'motion_control') {
+            // The owner may paste the full door (".../api/v1/mc/generate"): keep the https origin only.
+            let o: string | null = null;
+            try {
+              const u = v === null ? null : new URL(v.trim());
+              o = u && u.protocol === 'https:' && !u.username && !u.password ? u.origin : null;
+            } catch {
+              o = null;
+            }
+            if (v !== null && !o) throw bad('Alamat Motion Control harus https, contoh: https://api.alatkreator.com');
+            a.alamat = o;
+            await slots.atur(slot, a);
+            return { slot: await slots.view(slot) };
+          }
           const r = v === null ? null : rapikanAlamat(v);
           if (v !== null && !r) throw bad('Alamat 9router tidak valid. Contoh: http://127.0.0.1:20128 (http hanya untuk PC ini / jaringan kantor, selain itu harus https)');
           a.alamat = r;

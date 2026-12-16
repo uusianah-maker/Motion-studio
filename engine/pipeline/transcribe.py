@@ -87,7 +87,7 @@ def hitung_token(model):
 
 
 def petunjuk(bk: dict, brief: dict, hitung=None) -> list[str]:
-    """Kosakata untuk hotwords DAN initial_prompt. Batas = yang lebih ketat: prompt juga memuat INITIAL_PROMPT,
+    """Kosakata untuk initial_prompt. Batas = yang lebih ketat: prompt juga memuat INITIAL_PROMPT,
     dan faster-whisper membuang token AWAL prompt yang kepanjangan (contoh kata pengisi ikut hilang)."""
     from brandkit import BATAS_TOKEN, kosakata_brand, perkiraan_token
 
@@ -124,7 +124,9 @@ def main() -> None:
         opsi = dict(initial_prompt=", ".join(vocab) + "." if vocab else None, hotwords=None, **GAYA_VO)
     else:
         opsi = dict(initial_prompt=INITIAL_PROMPT + (" " + ", ".join(vocab) + "." if vocab else ""),
-                    hotwords=", ".join(vocab) or None,
+                    # hotwords DIMATIKAN (17 Des): kosakata sudah ada di prompt; dikirim dua kali membuat Whisper
+                    # kehabisan ruang keluaran (video 27 dtk jadi 0 kata dengan Brand Kit Aysilla).
+                    hotwords=None,
                     vad_filter=False)  # jeda harus tetap terlihat di timestamp
 
     t1 = time.perf_counter()

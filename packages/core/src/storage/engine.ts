@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BrandKit, assetKunci, brandReferences, exportBrandKit, listBrands, readBrand, readBrandFor, sharedLibrary } from './brand.js';
 import { OVERLAY_DEFAULT, type Overlay, validateOverlay } from './overlay.js';
+import { TEMPLATE_LOGO, TEMPLATE_NAMA_MAKS, type TemplateLogo } from './templateTeks.js';
 import { localDate } from './brandGuard.js';
 import { createLease, releaseLease, setLeaseStatus } from './deps.js';
 import { StorageError } from './errors.js';
@@ -174,6 +175,12 @@ export interface EngineJobInput {
    */
   penutup?: { ref: MediaRef } | null;
   /**
+   * Template Batch Remix (17 Des): logo merek + video penutup untuk SEMUA varian satu penyusunan. Hanya mode `batch`.
+   * Diterapkan ke salinan brand_kit.json job ini (penutup, end_card, logo.tampil) dan ke rencana varian
+   * (`template.json`, lihat `terapkanLogoTemplate`), jadi kontrak mesin tidak berubah. Tidak boleh bersama `penutup`.
+   */
+  template?: JobTemplate;
+  /**
    * R37 "VO dari Library" (contract §22): a brand VO asset (jenis `vo`, from "Suara dari Teks") is the
    * main voice; footage becomes pictures. job.json gets `vo: {media: "$vo:<id>", index, suara_footage,
    * subtitle}` and the app copies the VO's `vo-index/1` file to `<job>/vo_index.json`.
@@ -227,8 +234,53 @@ export function validateJobPenutup(x: unknown): { ref: MediaRef } | null {
 
 const OUTRO_FILE = /\.(mp4|mov|webm|png|jpe?g|webp)$/i;
 
+/** Template Batch Remix: kapan logo merek tampil di video varian. */
+export { TEMPLATE_LOGO, TEMPLATE_NAMA_MAKS, type TemplateLogo };
+export interface JobTemplate {
+  /** Hanya untuk ditampilkan (log, ringkasan); tidak memengaruhi hasil. */
+  nama?: string;
+  logo: TemplateLogo;
+  /** Video penutup yang diputar di akhir; null = tanpa video penutup. */
+  penutup: { ref: MediaRef } | null;
+}
+
+/** Template Batch Remix (tidak tepercaya): `{nama?, logo, penutup: {ref} | null}`. */
+export function validateJobTemplate(x: unknown): JobTemplate {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) bad('template harus objek');
+  const o = x as Record<string, unknown>;
+  const extra = Object.keys(o).filter((k) => !['nama', 'logo', 'penutup'].includes(k));
+  if (extra.length) bad(`template: field tidak dikenal ${extra.join(', ')}`);
+  if (!(TEMPLATE_LOGO as readonly unknown[]).includes(o.logo)) bad(`template.logo harus ${TEMPLATE_LOGO.join(' | ')}`);
+  if (o.penutup === undefined) bad('template.penutup wajib: {ref} atau null (tanpa video penutup)');
+  let nama: string | undefined;
+  if (o.nama !== undefined && o.nama !== null) {
+    if (typeof o.nama !== 'string') bad('template.nama harus teks');
+    nama = (o.nama as string).trim();
+    if ([...nama].length > TEMPLATE_NAMA_MAKS) bad(`template.nama maksimal ${TEMPLATE_NAMA_MAKS} huruf`);
+  }
+  return { ...(nama ? { nama } : {}), logo: o.logo as TemplateLogo, penutup: validateJobPenutup(o.penutup) };
+}
+
+/** `visual.logo.tampil` di salinan Brand Kit job (pilihan "Kapan logo tampil" milik Brand Kit). */
+const TAMPIL_DARI_TEMPLATE: Record<Exclude<TemplateLogo, 'tidak'>, 'sepanjang' | 'penutup' | 'sepanjang+penutup'> = { sepanjang: 'sepanjang', akhir: 'penutup', sepanjang_akhir: 'sepanjang+penutup' };
+
+/**
+ * Template → salinan brand_kit.json job (kontrak mesin tetap): penutup (`$penutup`, + `durasi_ms` supaya klip penutup tidak
+ * melebihi videonya), preset yang dipakai job meminta / tidak meminta end card, logo mati bila "Tidak ada".
+ */
+async function applyJobTemplate(ws: Workspace, brandExport: Record<string, unknown>, refs: Record<string, MediaRef>, t: JobTemplate, presetId: string): Promise<void> {
+  await applyJobPenutup(ws, brandExport, refs, t.penutup, true);
+  const preset = ((brandExport.preset ?? {}) as Record<string, Record<string, unknown>>);
+  const aktif = preset[presetId] ?? {};
+  preset[presetId] = { ...aktif, penutup: { ...((aktif.penutup ?? {}) as Record<string, unknown>), end_card: !!t.penutup } };
+  brandExport.preset = preset;
+  const visual = (brandExport.visual ?? {}) as { logo?: Record<string, unknown> | null };
+  if (visual.logo) visual.logo = t.logo === 'tidak' ? null : { ...visual.logo, tampil: TAMPIL_DARI_TEMPLATE[t.logo] };
+  brandExport.visual = visual;
+}
+
 /** R28: put the job's end card into its brand_kit.json copy + refs (`$penutup`); null = none. */
-async function applyJobPenutup(ws: Workspace, brandExport: Record<string, unknown>, refs: Record<string, MediaRef>, choice: { ref: MediaRef } | null): Promise<void> {
+async function applyJobPenutup(ws: Workspace, brandExport: Record<string, unknown>, refs: Record<string, MediaRef>, choice: { ref: MediaRef } | null, denganDurasi = false): Promise<void> {
   const visual = (brandExport.visual ?? {}) as { penutup?: { aset: string | null; detik: number } };
   const aset = ((brandExport.aset ?? []) as { kunci: string }[]).filter((a) => a.kunci !== '$penutup');
   delete refs.$penutup;
@@ -237,7 +289,8 @@ async function applyJobPenutup(ws: Workspace, brandExport: Record<string, unknow
     const v = reg.versions[choice.ref.version_id];
     if (!v || v.media_id !== choice.ref.media_id || v.lifecycle !== 'active') bad('Video penutup tidak dikenal atau sedang di Trash');
     if (!OUTRO_FILE.test(v!.original_name)) bad('Penutup harus video (MP4/MOV/WebM) atau gambar');
-    aset.push({ kunci: '$penutup', jenis: 'penutup', tag: ['penutup'], lisensi_iklan: true, path: (await localPath(ws, choice.ref)).replace(/\\/g, '/') } as { kunci: string });
+    const dur = denganDurasi && typeof v!.probe?.duration_ms === 'number' ? { durasi_ms: Math.round(v!.probe.duration_ms) } : {};
+    aset.push({ kunci: '$penutup', jenis: 'penutup', tag: ['penutup'], lisensi_iklan: true, ...dur, path: (await localPath(ws, choice.ref)).replace(/\\/g, '/') } as unknown as { kunci: string });
     refs.$penutup = { ...choice.ref };
   }
   visual.penutup = { aset: choice ? '$penutup' : null, detik: visual.penutup?.detik ?? 2 };
@@ -347,7 +400,7 @@ export function validateEngineJob(x: unknown): EngineJobInput {
   if (o.mode === 'tts') return validateTtsJob(o);
   if (o.mode === 'visual') return validateVisualJob(o);
   if (o.mode === 'suara_profil') return validateSuaraProfilJob(o);
-  const extra = Object.keys(o).filter((k) => !['project_id', 'mode', 'sources', 'preset', 'brief', 'ai', 'mode_ops', 'batch', 'abaikan_cek_ucapan', 'audio_pilihan', 'overlay', 'penutup', 'vo'].includes(k));
+  const extra = Object.keys(o).filter((k) => !['project_id', 'mode', 'sources', 'preset', 'brief', 'ai', 'mode_ops', 'batch', 'abaikan_cek_ucapan', 'audio_pilihan', 'overlay', 'penutup', 'vo', 'template'].includes(k));
   if (extra.length) bad(`field tidak dikenal: ${extra.join(', ')}`);
   if (!isSafeId(o.project_id)) bad('project_id tidak valid');
   if (o.mode !== 'generate' && o.mode !== 'batch') bad('mode harus generate | batch');
@@ -423,8 +476,10 @@ export function validateEngineJob(x: unknown): EngineJobInput {
     };
   } else if (o.batch !== undefined) bad('Pengaturan batch hanya untuk Batch Remix');
   const audio = audioPilihan(o.audio_pilihan);
+  if (o.template !== undefined && o.mode !== 'batch') bad('Template hanya untuk Batch Remix');
+  if (o.template !== undefined && o.penutup !== undefined) bad('Template sudah memuat video penutup: jangan kirim penutup terpisah');
   if (o.mode === 'batch' && (audio.audio_pilihan === 'musik' || audio.audio_pilihan === 'keduanya')) bad('Batch Remix memakai narasi saja, tanpa musik.');
-  return { project_id: o.project_id as string, mode: o.mode as 'generate' | 'batch', sources, preset, brief, ai: (o.ai as boolean) ?? false, ...(o.mode_ops ? { mode_ops: o.mode_ops as 'kompat' | 'u3' } : {}), ...(batch ? { batch } : {}), ...(o.abaikan_cek_ucapan === true ? { abaikan_cek_ucapan: true as const } : {}), ...(o.mode === 'batch' ? { audio_pilihan: 'vo' as const } : audio), ...(o.overlay !== undefined ? { overlay: validateJobOverlays(o.overlay) } : {}), ...(o.penutup !== undefined ? { penutup: validateJobPenutup(o.penutup) } : {}), ...(o.vo !== undefined && o.vo !== null ? { vo: validateJobVo(o.vo, o.audio_pilihan) } : {}) };
+  return { project_id: o.project_id as string, mode: o.mode as 'generate' | 'batch', sources, preset, brief, ai: (o.ai as boolean) ?? false, ...(o.mode_ops ? { mode_ops: o.mode_ops as 'kompat' | 'u3' } : {}), ...(batch ? { batch } : {}), ...(o.abaikan_cek_ucapan === true ? { abaikan_cek_ucapan: true as const } : {}), ...(o.mode === 'batch' ? { audio_pilihan: 'vo' as const } : audio), ...(o.overlay !== undefined ? { overlay: validateJobOverlays(o.overlay) } : {}), ...(o.penutup !== undefined ? { penutup: validateJobPenutup(o.penutup) } : {}), ...(o.template !== undefined ? { template: validateJobTemplate(o.template) } : {}), ...(o.vo !== undefined && o.vo !== null ? { vo: validateJobVo(o.vo, o.audio_pilihan) } : {}) };
 }
 
 const PISAH_SRC = /^\$sumber:([A-Za-z0-9_-]{1,40})$/;
@@ -942,6 +997,11 @@ export async function prepareEngineJob(ws: Workspace, input: EngineJobInput, opt
     await addLearnedKamus(ws, kit, brandExport);
     const penutupRefs: Record<string, MediaRef> = {};
     if (input.penutup !== undefined) await applyJobPenutup(ws, brandExport, penutupRefs, input.penutup);
+    // Template Batch Remix: penutup + end card + logo; pilihan yang sama dicatat di template.json untuk rencana tiap varian (app saja).
+    if (input.template) {
+      await applyJobTemplate(ws, brandExport, penutupRefs, input.template, input.preset);
+      await writeJsonAtomic(path.join(jdir, 'template.json'), { schema: 'ms-template/1', template: input.template });
+    }
     await writeJsonAtomic(path.join(jdir, 'brand_kit.json'), brandExport);
     const job = {
       schema: 'engine-job/1',
@@ -991,7 +1051,7 @@ export async function prepareEngineJob(ws: Workspace, input: EngineJobInput, opt
       refs[assetKunci(a)] ??= a.ref;
     }
     // R28: this job's end card replaces the brand default (or removes it).
-    if (input.penutup !== undefined) {
+    if (input.penutup !== undefined || input.template) {
       delete refs.$penutup;
       Object.assign(refs, penutupRefs);
     }
@@ -1406,8 +1466,47 @@ export async function loadEnginePlan(ws: Workspace, cfg: EngineConfig | null, pr
   // §33.6: Ganti Outfit ikut pola mengatur logonya sendiri (pindah tiap adegan); "mati" = tanpa logo sama sekali.
   const jobDoc = await readJson<{ mode?: string; outfit?: { logo_pola?: string } }>(path.join(jdir, 'job.json'));
   const logoDiatur = jobDoc?.mode === 'outfit' && jobDoc.outfit?.logo_pola === 'mati';
+  // Template Batch Remix (hanya job Batch yang dibuat dengan template): logo ikut pilihan template, bukan "pasang logo otomatis".
+  const tmplFile = jobDoc?.mode === 'batch' ? await readJson<{ schema?: string; template?: unknown }>(path.join(jdir, 'template.json')) : null;
+  if (tmplFile?.schema === 'ms-template/1' && tmplFile.template) {
+    const tmpl = validateJobTemplate(tmplFile.template);
+    const kit = await readBrandFor(ws, project?.brand_id);
+    // Mulai klip penutup = klip b-roll `$penutup` yang ditaruh mesin (end card); tanpa itu, logo "di akhir" memakai 2 detik terakhir.
+    const mulaiPenutup = (opsFile.ops as Record<string, unknown>[]).filter((o) => o?.op === 'add_clip' && o.track_kind === 'broll' && o.media === '$penutup').map((o) => Number(o.start_ms)).filter(Number.isFinite);
+    return { ops: terapkanLogoTemplate(kit, withChosen, tmpl.logo, mulaiPenutup.length ? Math.max(...mulaiPenutup) : null), rencana, qc, imported };
+  }
   const auto = logoDiatur ? null : autoLogoOp(await readBrandFor(ws, project?.brand_id), withChosen);
   return { ops: auto ? [...withChosen, auto] : withChosen, rencana, qc, imported };
+}
+
+/** Lebar logo (persen lebar layar) di layar penutup: besar, beda dengan logo kecil di pojok. */
+export const LOGO_PENUTUP_SKALA = 40;
+/**
+ * Geser logo penutup ke atas (pecahan tinggi layar dari tengah): teks ajakan beli mesin ada di y 0,45 dan tagline layar
+ * penutup di y 0,5, jadi logo (pusat y 0,2) tidak boleh menutupinya. Dipakai tes tabrakan.
+ */
+export const LOGO_PENUTUP_GESER_Y = -0.3;
+
+/**
+ * Template Batch Remix: logo merek di rencana sebuah varian.
+ *  - tidak: tanpa logo sama sekali (juga tanpa "pasang logo otomatis").
+ *  - sepanjang: logo kecil di pojok seluruh video (saklar logo brand).
+ *  - akhir: logo besar di bagian atas (di atas teks ajakan/tagline, tidak menutupinya) hanya selama layar penutup (atau 2 detik terakhir bila tanpa video penutup).
+ *  - sepanjang_akhir: keduanya.
+ * Saklar `set_brand_logo` dari mesin diganti; Brand tanpa file logo = tanpa logo.
+ */
+export function terapkanLogoTemplate(kit: BrandKit, ops: readonly Record<string, unknown>[], logo: TemplateLogo, mulaiPenutup: number | null): Record<string, unknown>[] {
+  const tanpaSaklar = ops.filter((o) => o?.op !== 'set_brand_logo');
+  if (!kit.logo || logo === 'tidak') return tanpaSaklar;
+  const akhir = draftEnd(tanpaSaklar);
+  const out: Record<string, unknown>[] = [];
+  if (logo === 'sepanjang' || logo === 'sepanjang_akhir') out.push({ op: 'set_brand_logo', on: true });
+  out.push(...tanpaSaklar);
+  if ((logo === 'akhir' || logo === 'sepanjang_akhir') && akhir >= 100) {
+    const dari = Math.round(mulaiPenutup !== null && mulaiPenutup < akhir ? mulaiPenutup : Math.max(0, akhir - 2000));
+    if (akhir - dari >= 100) out.push({ op: 'add_clip', track_kind: 'overlay', media: { ...kit.logo.ref }, start_ms: dari, duration_ms: Math.round(akhir) - dari, overlay: { ...OVERLAY_DEFAULT, pos: 'c', dy: LOGO_PENUTUP_GESER_Y, skala: LOGO_PENUTUP_SKALA, opasitas: 1, layer: 999 } });
+  }
+  return out;
 }
 
 /**

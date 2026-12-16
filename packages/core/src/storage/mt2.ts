@@ -16,6 +16,11 @@ export const MT2_MAKS_VARIASI = 12;
 export const MT2_MAKS_PARALEL_AI = 2;
 /** Local heavy work (FFmpeg for music / QC / joining) at once. */
 export const MT2_MAKS_PARALEL_LOKAL = 1;
+/**
+ * 'luar' lane: Motion Control jobs (15 Des). The work runs on the provider's servers and takes 30–70
+ * minutes (up to 3 hours); this PC only waits, so many may wait at once without slowing the site.
+ */
+export const MT2_MAKS_PARALEL_LUAR = 10;
 /** A cost estimate ("perkiraan") must be approved within this time, once. */
 export const MT2_PERKIRAAN_BERLAKU_MS = 15 * 60_000;
 /** Biggest picture accepted from an upload (face photo, product, location, manual replacement). */
@@ -32,6 +37,18 @@ export type Mt2Ref = { media_id: string; version_id: string };
 /** Picture engines. gpt_image = GPT Image via OpenAI / apimart (main); nano_banana = beliapi (backup). */
 export type Mt2MesinGambar = 'gpt_image' | 'nano_banana';
 export const MT2_MESIN_GAMBAR_LABEL: Record<Mt2MesinGambar, string> = { gpt_image: 'GPT Image (Codex)', nano_banana: 'Nano Banana (cadangan)' };
+
+/**
+ * Motion engines (step 6). omni = Omni Flash 1.2 (picture + motion sentence); motion_control = the scene
+ * picture copies the exact movement of the reference video's scene (owner 15 Des, alatkreator / Aden Studio).
+ */
+export type Mt2MesinGerak = 'omni' | 'motion_control';
+/**
+ * Face in the video (owner 16 Des): 'pakai' = the character's face shows; 'tanpa' = the head is cut off
+ * above the frame (neck down), only body + outfit show.
+ */
+export type Mt2Wajah = 'pakai' | 'tanpa';
+export const MT2_MESIN_GERAK_LABEL: Record<Mt2MesinGerak, string> = { omni: 'Omni Flash 1.2', motion_control: 'Motion Control (gerak persis video contoh)' };
 
 /** Where a picture / clip came from: made by the engine or put in by hand (hybrid rule). */
 export type Mt2Sumber = 'mesin' | 'manual';
@@ -58,12 +75,13 @@ export const MT2_GAMBAR_KOSONG: Mt2Gambar = { status: 'kosong', sumber: null, me
 // ------------------------------------------------------------------ AI key slots (Pengaturan AI)
 
 /** PRD §7: four separate slots, each "tempel kunci, otomatis dites". */
-export const MT2_SLOT = ['gpt_image', 'nano_banana', 'omni', 'penilai'] as const;
+export const MT2_SLOT = ['gpt_image', 'nano_banana', 'omni', 'motion_control', 'penilai'] as const;
 export type Mt2SlotId = (typeof MT2_SLOT)[number];
 export const MT2_SLOT_LABEL: Record<Mt2SlotId, { judul: string; guna: string }> = {
   gpt_image: { judul: 'Gambar — GPT Image (Codex)', guna: 'Utama: muka, badan, lokasi, gambar adegan' },
   nano_banana: { judul: 'Gambar — Nano Banana', guna: 'Cadangan (kunci beliapi)' },
   omni: { judul: 'Video — Omni Flash 1.2', guna: 'Menggerakkan gambar (kunci beliapi)' },
+  motion_control: { judul: 'Video — Motion Control', guna: 'Gerak persis video contoh (kunci alatkreator / Aden Studio)' },
   penilai: { judul: 'Penilai mutu (opsional)', guna: 'Cek mutu lebih tajam pakai AI teks' },
 };
 
@@ -87,7 +105,7 @@ export interface Mt2SlotView {
   harga: number | null;
   /** Free-text note, e.g. "Paket unlimited s/d 24 Des 2026". */
   catatan: string | null;
-  /** gpt_image with penyedia '9router' only: the router address (e.g. http://127.0.0.1:20128); else null. */
+  /** gpt_image with penyedia '9router': the router address (e.g. http://127.0.0.1:20128); motion_control: the API address; else null. */
   alamat?: string | null;
 }
 
@@ -96,6 +114,7 @@ export interface Mt2MesinStatus {
   gpt_image: boolean;
   nano_banana: boolean;
   omni: boolean;
+  motion_control: boolean;
   penilai: boolean;
   /** Spend today (IDR) and the daily cap (null = none) for the confirm box. */
   biaya_hari_ini: { terpakai: number; batas: number | null; mata_uang: 'IDR' };
@@ -118,7 +137,7 @@ export interface Mt2Perkiraan {
   satuan: 'gambar' | 'potongan';
   /** e.g. "6 variasi × 5 adegan = 30 gambar". */
   rincian: string;
-  mesin: Mt2MesinGambar | 'omni';
+  mesin: Mt2MesinGambar | Mt2MesinGerak;
   /** Estimated total; `null` = price unknown (owner did not fill the slot price). */
   biaya: number | null;
   mata_uang: 'IDR';
@@ -139,7 +158,7 @@ export interface Mt2Tugas {
   tugas_id: string;
   jenis: Mt2JenisTugas;
   /** 'ai' = paid AI call (max 2 at once); 'lokal' = FFmpeg / QC on this PC (max 1). */
-  jalur: 'ai' | 'lokal';
+  jalur: 'ai' | 'lokal' | 'luar';
   project_id: string | null;
   brand_id: string | null;
   /** Short Indonesian label, e.g. "V2 · adegan 3". */
@@ -376,6 +395,13 @@ export interface Mt2Potongan {
   diubah_at: number | null;
   /** Version of the scene picture this clip was made from; lets the screen tell when the picture was redone afterwards. Missing on older clips. */
   adegan_versi?: number | null;
+  /** While waiting on Motion Control: plain progress, e.g. "antre ke-3 · ± 40 menit lagi". */
+  proses?: string | null;
+  /**
+   * Motion Control job in flight: the retry key (the provider returns the same job for it, never charges
+   * twice) and its job id. Kept across a server restart so the wait resumes instead of paying again.
+   */
+  luar?: { kunci: string; job_id: string | null; mulai_at: number; gambar_url?: string; video_url?: string } | null;
 }
 
 /** True when the scene picture was redone after this clip was made (the clip still moves the OLD picture). Older clips without a recorded version are never called out of date. */
@@ -448,6 +474,10 @@ export interface Mt2ProyekInti {
   karakter_id: string | null;
   lokasi_ids: string[];
   mesin_gambar: Mt2MesinGambar;
+  /** Step 6 engine; missing = omni (projects made before 15 Des). */
+  mesin_gerak?: Mt2MesinGerak;
+  /** Face in the video; missing = 'pakai' (projects made before 16 Des). */
+  wajah?: Mt2Wajah;
   created_at: number;
   updated_at: number;
 }
@@ -527,6 +557,8 @@ export interface Mt2AturProyek {
   karakter_id?: string | null;
   lokasi_ids?: string[];
   mesin_gambar?: Mt2MesinGambar;
+  mesin_gerak?: Mt2MesinGerak;
+  wajah?: Mt2Wajah;
   durasi_target?: number | null;
 }
 
