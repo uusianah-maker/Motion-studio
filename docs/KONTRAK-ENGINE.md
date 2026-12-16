@@ -1464,3 +1464,23 @@ Aplikasi mengirim `merek_ruang_kerja`, menampilkan `status_cek`/`peringatan[].pe
 - `shotlib.py <batch> --lanjut --jsonl`: hanya video yang belum punya potongan dianalisa; stdout baris JSON `{tahap, persen, pesan}` atau `{tahap: "video_gagal", file, alasan}`. Bahan lama yang belum dicek gambar diam diperiksa dengan anggaran per jalan: maksimal 5 footage atau 5 menit; sisanya dilanjutkan di Pisah berikutnya (pesan kemajuan menyebut sisanya). Footage di `beku_gagal` dan footage yang baru diperiksa di jalan itu dilewati; coba lagi lewat `beku.py <batch>`.
 - `out/batch.json` `peringatan` (opsional): bila pustaka batch masih versi lama atau sebagian potongan belum dicek gambar diam, ada satu entri `{ level, jenis: "pustaka_lama", pesan }`.
 - Daftar potongan batch rusak saat Susun: ditolak berkalimat biasa ("Daftar potongan gambar batch ini rusak. Unggah ulang videonya supaya dibaca ulang."), bukan gagal teknis.
+
+## 35. Template Batch Remix: logo merek + video penutup per penyusunan (v0.5.8, 17 Des 2026; keputusan owner 17 Des; contoh tampilan `docs/foto-batch-remix-2026-12-16/contoh-template.html` di repo Motion Studio) — DRAF
+
+**Mesin tidak berubah.** Pilihan template dikerjakan di sisi aplikasi dengan menimpa salinan `brand_kit.json` milik job (kontrak §4 tetap) dan, untuk logo, rencana tiap varian setelah mesin selesai. Bagian ini hanya mencatat apa yang sekarang ditulis aplikasi ke salinan itu supaya tim mesin tidak kaget.
+
+### 35.1 Yang ditulis aplikasi ke `brand_kit.json` job Batch yang memakai template
+| Bagian | Isi | Dibaca mesin lewat |
+|---|---|---|
+| `preset.<job.preset>.penutup.end_card` | `true` bila template punya video penutup, `false` bila "Tanpa video penutup". Bila preset itu tidak ada di Brand Kit, aplikasi membuat preset kosong dengan id itu. | `gaya.siapkan` → `g["end_card"]` → `gaya.end_card` (§17.1) |
+| `visual.penutup` + aset `$penutup` | `{aset: "$penutup", detik}` + aset `{kunci: "$penutup", jenis: "penutup", lisensi_iklan: true, durasi_ms, path}`; `aset: null` bila tanpa video penutup. `durasi_ms` (baru, dari data berkas) membuat klip penutup tidak melebihi berkasnya. | `g["penutup_aset"]`, `g["penutup_dtk"]` |
+| `visual.logo` | `tampil` = `sepanjang` / `penutup` / `sepanjang+penutup` sesuai template; `null` bila "Tidak ada" (mesin lalu menulis `set_brand_logo` `on: false`). | `op set_brand_logo` di `perencana.buat_ops` |
+
+### 35.2 Yang dikerjakan aplikasi setelah mesin selesai (bukan mesin)
+Mesin menulis `set_brand_logo` hanya menyala/mati untuk seluruh video dan tidak membaca `logo.tampil`. Karena itu aplikasi sendiri yang memasang logo sesuai template saat varian dijadikan proyek: "Sepanjang" = saklar logo menyala; "Di akhir" = logo besar di bagian atas layar (pos `c`, dy −0,3, lebar 40 %, supaya tidak menutupi teks ajakan y 0,45 dan tagline penutup y 0,5) hanya selama klip b-roll `$penutup` (atau 2 detik terakhir bila tanpa video penutup); "Sepanjang + di akhir" = keduanya; "Tidak ada" = tanpa logo dan tanpa "pasang logo otomatis". Job tanpa template berjalan seperti sebelumnya.
+
+### 35.3 Tes
+`pipeline/batch/test_batch.py::test_template_aplikasi_end_card_dari_salinan_brand_kit` (end card menyala/mati dari salinan, durasi dibatasi `durasi_ms`). Sisi aplikasi: `packages/core/test/batch-template.test.ts`.
+
+### 35.4 Belum
+Logo "Di akhir" belum bisa dibedakan dari video penutup yang sudah memuat logonya sendiri (dua logo bisa tumpang tindih bila video penutup merek sudah berlogo); tim memilih "Tidak ada" di kasus itu.
