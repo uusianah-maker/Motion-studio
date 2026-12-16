@@ -102,8 +102,12 @@ export function FootageList({ value, onChange, disabled = false }: { value: Foot
         tambah([...e.dataTransfer.files]);
       }}
     >
-      <label>
-        Video bicara
+      <label className={`dropZone${value.length ? ' kecil' : ''}`}>
+        <span className="dropIkon" aria-hidden="true">
+          {value.length ? '＋' : '🎬'}
+        </span>
+        <b>{value.length ? 'Tambah footage lagi' : 'Seret video ke sini, atau klik untuk pilih'}</b>
+        <span className="muted small">{value.length ? 'seret ke sini atau klik' : 'boleh beberapa sekaligus (1, 2, 3, 4, 5 footage…)'}</span>
         <input
           ref={ref}
           aria-label="Video bicara"
@@ -118,9 +122,6 @@ export function FootageList({ value, onChange, disabled = false }: { value: Foot
           }}
         />
       </label>
-      <span className="muted small">
-        Pilih File lagi atau seret file ke kotak ini untuk MENAMBAH (daftar tidak tertimpa). Boleh beberapa sekaligus (Ctrl/Shift + klik). Mesin menggabungkannya sesuai urutan di bawah jadi satu video.
-      </span>
       {note.map((n) => (
         <div key={n} className="notice warn small">
           {n}
@@ -153,7 +154,7 @@ export function FootageList({ value, onChange, disabled = false }: { value: Foot
       )}
       {value.length > 1 && (
         <div className="small" aria-label="Total footage">
-          {value.length} footage digabung · total {total === null ? '…' : dtk(total)}
+          {value.length} footage digabung jadi satu video · total {total === null ? '…' : dtk(total)}
         </div>
       )}
     </div>

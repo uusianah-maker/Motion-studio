@@ -948,3 +948,41 @@ kbd { font-size: 10px; border: 1px solid #ffffff44; border-radius: 4px; padding:
 .mt2Main .transferGrid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 .mt2Main .transferImg { max-height: 300px; }
 @media (max-width: 600px) { .mt2Faces { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mt2Pill { font-size: 10px; padding: 2px 7px; } .mt2Top h1 { font-size: 14px; } }
+
+/* Video iklan, simple layout (Des 2026): footage in, one button, extra settings folded away. */
+.iklanPage { max-width: 980px; width: 100%; margin: 0 auto; }
+.iklanForm { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.iklanLangkah { display: flex; align-items: flex-start; gap: 12px; }
+.iklanLangkah h2 { margin: 0; font-size: 16px; }
+.iklanLangkah p { margin: 3px 0 0; }
+.langkahNo { flex: none; width: 30px; height: 30px; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #8868ff, #6059de); font-weight: 800; font-size: 14px; }
+.iklanGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.iklanGrid label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: #b3bbce; min-width: 0; }
+.iklanGrid select, .iklanGrid input { min-height: 38px; font-size: 13px; }
+.iklanAksi { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.btn.besar { padding: 13px 22px; font-size: 15px; border-radius: 11px; }
+.btn.besar:disabled { opacity: 0.45; cursor: not-allowed; }
+.iklanSiap { color: var(--green); }
+.iklanForm .footageList { border: 0; padding: 0; gap: 8px; }
+.dropZone { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 150px; padding: 18px; border: 2px dashed #4b5270; border-radius: 14px; background: #171b28; cursor: pointer; text-align: center; transition: border-color 0.15s, background 0.15s; }
+.dropZone:hover, .dropOver .dropZone { border-color: #8a73e8; background: #211d36; }
+.dropZone.kecil { min-height: 0; flex-direction: row; gap: 10px; padding: 10px 14px; }
+.dropZone input[type='file'] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.dropZone:focus-within { outline: 2px solid #8a73e8; outline-offset: 2px; }
+.dropIkon { font-size: 30px; line-height: 1; }
+.dropZone.kecil .dropIkon { font-size: 18px; }
+.iklanForm .footageItems li { padding: 8px 10px; }
+.iklanForm .footageName { max-width: 60%; }
+details.tambahan { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+details.tambahan > summary { cursor: pointer; }
+details.tambahan[open] > summary { margin-bottom: 12px; }
+.tambahanBagian { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+details.tambahanBagian > summary { cursor: pointer; }
+.planCard.ramah h2 { margin: 0; }
+.ringkasList { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.ringkasList li { padding: 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); line-height: 1.45; }
+.planCard.ramah .notice ul { margin: 4px 0 0; padding-left: 18px; }
+details.rincian { border-top: 1px solid var(--line); padding-top: 8px; }
+details.rincian > summary { cursor: pointer; color: var(--muted); }
+details.rincian[open] { display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 600px) { .iklanForm { padding: 14px; } .dropZone { min-height: 120px; } .btn.besar { width: 100%; } }

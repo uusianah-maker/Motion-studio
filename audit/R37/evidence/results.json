@@ -25,38 +25,8 @@
     "detail": ""
   },
   {
-    "id": "R37-06 Batch Remix: pilihan VO dari Library ada dan permintaan job membawa vo {aset vo-promo}",
-    "ok": true,
-    "detail": "{\"aset\":\"vo-promo\",\"suara_footage\":\"mati\",\"subtitle\":true}"
-  },
-  {
-    "id": "R37-07 Beat Spot: job.json vo (suara_footage asli) + vo_index.json; VO bukan sumber/sound",
-    "ok": true,
-    "detail": "{\"media\":\"$vo:vo-promo\",\"index\":\"vo_index.json\",\"suara_footage\":\"asli\",\"subtitle\":true}"
-  },
-  {
-    "id": "R37-08 Editor: tab VO menampilkan VO brand",
-    "ok": true,
-    "detail": ""
-  },
-  {
-    "id": "R37-09 ▶ dengar VO di Editor",
-    "ok": true,
-    "detail": ""
-  },
-  {
-    "id": "R37-10 ＋ VO + subtitle → klip VO di track Audio (0–3 dtk) + subtitle dari teks VO (Halo kak. / Diskon hari ini.) dalam SATU edit",
-    "ok": true,
-    "detail": "[[\"Halo kak.\",0],[\"Diskon hari ini.\",1500]]"
-  },
-  {
-    "id": "R37-11 Undo → VO dan subtitle hilang bersama (satu langkah)",
-    "ok": true,
-    "detail": ""
-  },
-  {
-    "id": "R37-99 0 error JS",
-    "ok": true,
-    "detail": ""
+    "id": "R37-XX run selesai tanpa exception",
+    "ok": false,
+    "detail": "TimeoutError: locator.check: Timeout 30000ms exceeded. Call log: \u001b[2m  - waiting for getByRole('region', { name: 'Susun batch' }).getByRole('group', { name: 'Sumber suara' }).getByLabel('VO dari Library')\u001b[22m"
   }
 ]

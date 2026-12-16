@@ -26,6 +26,32 @@ const TAHAP: Record<string, string> = { antre: 'Menunggu giliran', mulai: 'Memul
 const sec = (n: number | undefined) => (typeof n === 'number' ? `${n.toFixed(1).replace('.', ',')} dtk` : '–');
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** Video iklan remembers the last extra settings per brand (this browser only). */
+interface Ingat {
+  placement?: EngineBrief['placement'];
+  preset?: string;
+  audio?: '' | 'vo' | 'musik' | 'keduanya';
+  ai?: boolean;
+}
+function bacaIngat(brandId: string | undefined): Ingat | null {
+  if (!brandId) return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(`ms.iklan.${brandId}`) ?? 'null') as unknown;
+    return v && typeof v === 'object' ? (v as Ingat) : null;
+  } catch {
+    return null;
+  }
+}
+function simpanIngat(brandId: string, v: Ingat) {
+  try {
+    localStorage.setItem(`ms.iklan.${brandId}`, JSON.stringify(v));
+  } catch {
+    // private mode / full storage: just don't remember
+  }
+}
+const TAYANG: Record<string, string> = { tiktok: 'TikTok', instagram: 'Instagram Reels', shopee: 'Shopee Video', youtube: 'YouTube Shorts' };
+const jam = (ms: number) => new Date(ms).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 /** Poll a job until it stops running. */
 export function useEngineJob(api: Api, projectId: string | null, jobId: string | null) {
   const [job, setJob] = useState<EngineJob | null>(null);
@@ -107,11 +133,88 @@ function instruksiHasil(x: { aksi?: string; teks?: string; ditemukan?: number; h
   return 'diterapkan';
 }
 
-export function PlanCard({ rencana, qc, plan, diff, busy, onApprove, onReject }: { rencana: EngineRencana; qc: EngineQc | null; plan: EditPlan; diff: DiffItem[]; busy: boolean; onApprove: () => void; onReject: () => void }) {
+/** Video iklan: what the engine did, in everyday words (no codes, no English terms). */
+export function ringkasRencana(rencana: EngineRencana, plan: EditPlan): { ikon: string; teks: string }[] {
   const d = rencana.durasi;
+  const out: { ikon: string; teks: string }[] = [];
+  const subtitle = plan.operations.filter((o) => o.op.op === 'add_clip' && o.op.track_kind === 'subtitle').length;
+  const efek = rencana.efek?.length ?? 0;
+  if (typeof d?.mentah === 'number' && typeof d?.akhir === 'number') out.push({ ikon: '⏱', teks: `Panjang video ${sec(d.mentah)} jadi ${sec(d.akhir)}` });
+  const buang = rencana.dibuang?.length ?? 0;
+  out.push({ ikon: '✂', teks: buang ? `${buang} bagian diam / salah ucap dibuang` : 'Tidak ada bagian yang perlu dibuang' });
+  if (rencana.hook?.teks) out.push({ ikon: '💬', teks: `Kalimat pembuka di layar: “${rencana.hook.teks}”` });
+  out.push({ ikon: '🔤', teks: subtitle ? `Subtitle otomatis dipasang (${subtitle} baris)` : 'Subtitle otomatis dipasang' });
+  if (efek) out.push({ ikon: '✨', teks: `${efek} efek gerak / zoom` });
+  if (rencana.audio?.sfx) out.push({ ikon: '🔊', teks: `${rencana.audio.sfx} efek suara` });
+  out.push({ ikon: '🎵', teks: rencana.audio?.musik ? `Musik: ${rencana.audio.musik.replace(/^\$musik:/, '')}` : `Tanpa musik${rencana.audio?.alasan_tanpa_musik ? ` (${rencana.audio.alasan_tanpa_musik})` : ''}` });
+  if (rencana.cta) out.push({ ikon: '👉', teks: `Ajakan di akhir: “${rencana.cta}”` });
+  return out;
+}
+
+export function PlanCard({ rencana, qc, plan, diff, busy, onApprove, onReject, ramah = false }: { rencana: EngineRencana; qc: EngineQc | null; plan: EditPlan; diff: DiffItem[]; busy: boolean; onApprove: () => void; onReject: () => void; /** Video iklan: everyday summary first, the full plan folded away; approving also opens Edit. */ ramah?: boolean }) {
+  if (ramah) {
+    const perluCek = [...(qc?.butir.filter((b) => !b.lulus).map((b) => b.butir) ?? []), ...(rencana.instruksi_tim?.tidak_dipahami?.map((x) => `Catatan “${x.kalimat}” tidak dipahami mesin, atur manual di Edit`) ?? [])];
+    return (
+      <section className="card planCard ramah" aria-label="Rencana edit">
+        <h2>3 · Draf siap. Cek sebentar, lalu setujui</h2>
+        <ul className="ringkasList" aria-label="Yang dikerjakan mesin">
+          {ringkasRencana(rencana, plan).map((x) => (
+            <li key={x.teks}>
+              <span aria-hidden="true">{x.ikon}</span> {x.teks}
+            </li>
+          ))}
+        </ul>
+        {plan.warnings.map((w, i) => (
+          <div key={i} className="notice warn small">
+            {w}
+          </div>
+        ))}
+        {perluCek.length > 0 && (
+          <div className="notice warn small" aria-label="Perlu dicek">
+            <b>Perlu dicek di Edit:</b>
+            <ul>
+              {perluCek.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="row wrap" style={{ gap: 10 }}>
+          <button className="btn primary besar" disabled={busy} onClick={onApprove}>
+            ✓ Setuju &amp; buka di Edit
+          </button>
+          <button className="btn" disabled={busy} onClick={onReject}>
+            Buang draf ini
+          </button>
+        </div>
+        <p className="muted small">Video belum dirender. Di Edit lo bisa tonton, ganti tulisan, lalu render.</p>
+        <details className="rincian">
+          <summary className="small">Rincian lengkap</summary>
+          <RincianRencana rencana={rencana} qc={qc} plan={plan} diff={diff} />
+        </details>
+      </section>
+    );
+  }
   return (
     <section className="card planCard" aria-label="Rencana edit">
       <h2>Rencana edit siap — render ditahan sampai disetujui</h2>
+      <RincianRencana rencana={rencana} qc={qc} plan={plan} diff={diff} />
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn primary" disabled={busy} onClick={onApprove}>
+          ✓ Terapkan ke timeline
+        </button>
+        <button className="btn" disabled={busy} onClick={onReject}>
+          Tolak
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function RincianRencana({ rencana, qc, plan, diff }: { rencana: EngineRencana; qc: EngineQc | null; plan: EditPlan; diff: DiffItem[] }) {
+  const d = rencana.durasi;
+  return (
+    <>
       <div className="statGrid">
         <div className="stat">
           <small>Hook</small>
@@ -193,15 +296,7 @@ export function PlanCard({ rencana, qc, plan, diff, busy, onApprove, onReject }:
           ))}
         </ol>
       </details>
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn primary" disabled={busy} onClick={onApprove}>
-          ✓ Terapkan ke timeline
-        </button>
-        <button className="btn" disabled={busy} onClick={onReject}>
-          Tolak
-        </button>
-      </div>
-    </section>
+    </>
   );
 }
 
@@ -285,6 +380,15 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
   useEffect(() => {
     setPreset((p) => (brand?.presets.some((x) => x.id === p) ? p : (brand?.presets[0]?.id ?? 'standar')));
   }, [brand]);
+  // The last choices of this brand come back (where to show, style, audio, AI): the team only adds footage.
+  useEffect(() => {
+    const ingat = bacaIngat(brand?.brand_id);
+    if (!brand || !ingat) return;
+    if (ingat.preset && (brand.presets.length === 0 || brand.presets.some((x) => x.id === ingat.preset))) setPreset(ingat.preset);
+    if (ingat.placement) setBrief((b) => ({ ...b, placement: ingat.placement! }));
+    setAudio(ingat.audio ?? '');
+    setAi(!!ingat.ai);
+  }, [brand?.brand_id]);
   // R28: another brand = its own end cards; back to its default.
   useEffect(() => setPenutup({ value: 'default', opt: null }), [brandId]);
 
@@ -369,6 +473,7 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
       setUpload(null);
       const j = await api.engineStart(projectId, { mode: 'generate', sources, preset, brief, ai, ...(audio ? { audio_pilihan: audio } : {}), ...(vo ? { vo } : {}), ...(overlays.length ? { overlay: overlays } : {}), ...(penutup.value === 'none' ? { penutup: null } : penutup.value !== 'default' && penutup.opt ? { penutup: { ref: penutup.opt.ref } } : {}) });
       unstarted.current = null;
+      simpanIngat(brand.brand_id, { placement: brief.placement, preset, audio, ai });
       // The next ad starts from an empty footage list (the job keeps its own copy of the order).
       setFootage([]);
       setTarget(projectId);
@@ -390,6 +495,8 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
       await api.copilotApply(current.project_id, plan.plan.plan_id, p.revision);
       setApplied(current.project_id);
       setPlan(null);
+      // One click: approved = straight to Edit (watch, fix text, render there).
+      onOpenProject(current.project_id);
     } catch (e) {
       setError(e);
     } finally {
@@ -406,66 +513,88 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
   const set = (k: keyof EngineBrief) => (e: { target: { value: string } }) => setBrief((b) => ({ ...b, [k]: e.target.value }));
   const products = brand?.produk ?? [];
   const variants = products.find((x) => x.nama === brief.produk)?.varian ?? [];
+  const berjalan = job?.state === 'berjalan' || job?.state === 'menunggu';
+  /** Why the big button is off, in one short sentence (null = ready). */
+  const alasanMati =
+    role === 'reviewer'
+      ? 'Peran Reviewer hanya bisa melihat.'
+      : installed === false
+        ? 'Mesin belum terpasang di server.'
+        : !brand
+          ? brandsLoaded
+            ? 'Buat brand dulu di menu Brand.'
+            : 'Memuat brand…'
+          : !file
+            ? 'Masukkan minimal 1 footage dulu.'
+            : !preset
+              ? 'Pilih gaya video di Pengaturan tambahan.'
+              : berjalan
+                ? 'Tunggu, mesin masih mengerjakan video sebelumnya.'
+                : busy
+                  ? 'Sebentar…'
+                  : installed === null
+                    ? 'Mengecek mesin…'
+                    : null;
+  const namaGaya = brand?.presets.find((p) => p.id === preset)?.nama ?? preset;
+  const ringkasTambahan = [`tayang di ${TAYANG[brief.placement] ?? brief.placement}`, namaGaya ? `gaya ${namaGaya}` : '', vo ? 'suara VO' : '', overlays.length ? `${overlays.length} logo/stiker` : '', brief.catatan.trim() ? 'ada catatan' : '', ai ? 'pakai AI' : ''].filter(Boolean).join(' · ');
 
   return (
     <>
       <header className="top">
-        <h1>Generate Otomatis</h1>
+        <h1>Video iklan</h1>
         <div className="spacer" />
-        <span className="muted small hideNarrow">Video bicara + brief → mesin menyusun draf → tim menyetujui → render di Edit</span>
+        <span className="muted small hideNarrow">Masukkan footage, klik satu tombol, mesin yang edit</span>
       </header>
-      <div className="body enginePage">
+      <div className="body enginePage iklanPage">
         <ErrorNotice error={error ?? jobError} />
         {installed === false && <div className="notice warn">Mesin belum dipasang di server ini. Set <code>MOTION_ENGINE_ROOT</code> ke folder repo mesin lalu jalankan ulang server.</div>}
-        <section className="card" aria-label="Video dan brief">
-          <h2>1 · Video &amp; brief</h2>
-          <div className="inspGrid">
+        <section className="card iklanForm" aria-label="Video dan brief">
+          <div className="iklanLangkah">
+            <span className="langkahNo" aria-hidden="true">
+              1
+            </span>
+            <div>
+              <h2>Masukkan footage</h2>
+              <p className="muted small">Satu atau beberapa video orang bicara. Urutan di daftar = urutan di video jadi.</p>
+            </div>
+          </div>
+          <FootageList value={footage} onChange={setFootage} disabled={busy} />
+
+          <div className="iklanLangkah">
+            <span className="langkahNo" aria-hidden="true">
+              2
+            </span>
+            <div>
+              <h2>Produk yang dijual</h2>
+              <p className="muted small">Boleh dikosongkan. Kalau diisi, nama produk dan harga dipakai di tulisan iklan.</p>
+            </div>
+          </div>
+          <div className="iklanGrid">
             <label>
               Brand
               <select aria-label="Brand" value={brandId} onChange={(e) => setBrandId(e.target.value)}>
                 {brands.map((b) => (
                   <option key={b.brand_id} value={b.brand_id}>
-                    {b.name} ({b.kode})
-                  </option>
-                ))}
-              </select>
-              {brandNote && <span className="muted small">{brandNote}</span>}
-            </label>
-            <label>
-              Proyek
-              <select aria-label="Proyek tujuan" value={target} onChange={(e) => setTarget(e.target.value)}>
-                <option value="new">＋ Proyek baru</option>
-                {proyekFitur(projects, 'iklan', brandId, defaultBrand, target).map((p) => (
-                  <option key={p.project_id} value={p.project_id}>
-                    {p.name}
+                    {b.name}
                   </option>
                 ))}
               </select>
             </label>
-            {target === 'new' && (
-              <label>
-                Nama proyek
-                <input aria-label="Nama proyek baru" value={name} maxLength={120} placeholder={`Generate ${brief.produk || brand?.name || ''} ${today()}`} onChange={(e) => setName(e.target.value)} />
-              </label>
-            )}
-            <div className="inspFull">
-              <FootageList value={footage} onChange={setFootage} disabled={busy} />
-            </div>
             <label>
               Produk
               {products.length ? (
                 <select aria-label="Produk" value={brief.produk} onChange={set('produk')}>
-                  <option value="">— pilih —</option>
+                  <option value="">— tanpa produk —</option>
                   {products.map((p) => (
                     <option key={p.nama}>{p.nama}</option>
                   ))}
                 </select>
               ) : (
-                <input aria-label="Produk" value={brief.produk} maxLength={80} onChange={set('produk')} />
+                <input aria-label="Produk" value={brief.produk} maxLength={80} placeholder="contoh: Celana Kulot" onChange={set('produk')} />
               )}
             </label>
             <label>
-              Varian
+              Varian / warna
               {variants.length ? (
                 <select aria-label="Varian" value={brief.varian} onChange={set('varian')}>
                   <option value="">— semua —</option>
@@ -474,75 +603,111 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
                   ))}
                 </select>
               ) : (
-                <input aria-label="Varian" value={brief.varian} maxLength={80} onChange={set('varian')} />
+                <input aria-label="Varian" value={brief.varian} maxLength={80} placeholder="boleh kosong" onChange={set('varian')} />
               )}
             </label>
             <label>
-              Harga (persis; kosong = tanpa angka)
-              <input aria-label="Harga" value={brief.harga} maxLength={40} onChange={set('harga')} />
+              Harga
+              <input aria-label="Harga" value={brief.harga} maxLength={40} placeholder="boleh kosong, contoh 89rb" onChange={set('harga')} />
             </label>
-            <label>
-              Placement
-              <select aria-label="Placement" value={brief.placement} onChange={set('placement')}>
-                <option value="tiktok">TikTok</option>
-                <option value="instagram">Instagram Reels</option>
-                <option value="shopee">Shopee Video</option>
-                <option value="youtube">YouTube Shorts</option>
-              </select>
-            </label>
-            <label>
-              Preset
-              {brand?.presets.length ? (
-                <select aria-label="Preset" value={preset} onChange={(e) => setPreset(e.target.value)}>
-                  {brand.presets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nama}
+          </div>
+          {brandNote && <div className="muted small">{brandNote}</div>}
+
+          <div className="iklanAksi">
+            <button className="btn primary besar" disabled={alasanMati !== null} onClick={() => void start()}>
+              ⚡ Susun draf otomatis
+            </button>
+            <div className="small">
+              {upload !== null ? (
+                <span>Mengunggah footage {Math.round(upload * 100)}%…</span>
+              ) : alasanMati ? (
+                <span className="muted">{alasanMati}</span>
+              ) : (
+                <span className="iklanSiap">Siap. Mesin akan memotong jeda &amp; salah ucap, memasang subtitle, kalimat pembuka, efek, dan musik.</span>
+              )}
+            </div>
+          </div>
+
+          <details className="tambahan">
+            <summary>
+              <b>Pengaturan tambahan</b> <span className="muted small">boleh dilewati · {ringkasTambahan}</span>
+            </summary>
+            <div className="inspGrid">
+              <label>
+                Simpan ke proyek
+                <select aria-label="Proyek tujuan" value={target} onChange={(e) => setTarget(e.target.value)}>
+                  <option value="new">＋ Proyek baru</option>
+                  {proyekFitur(projects, 'iklan', brandId, defaultBrand, target).map((p) => (
+                    <option key={p.project_id} value={p.project_id}>
+                      {p.name}
                     </option>
                   ))}
                 </select>
-              ) : (
-                <input aria-label="Preset" value={preset} maxLength={60} onChange={(e) => setPreset(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
+              </label>
+              {target === 'new' && (
+                <label>
+                  Nama proyek
+                  <input aria-label="Nama proyek baru" value={name} maxLength={120} placeholder={`Generate ${brief.produk || brand?.name || ''} ${today()}`} onChange={(e) => setName(e.target.value)} />
+                </label>
               )}
-            </label>
-            <AudioPilihanSelect value={audio} onChange={setAudio} bawaan="musik kalau ada yang boleh" tanpaMusikSaja={!!vo} />
-            <SuaraPilihan api={api} kit={brand} value={vo} onChange={setVo} audio={audio} setAudio={setAudio} />
-            <label className="inspFull">
-              Catatan untuk mesin
-              <textarea aria-label="Catatan" rows={2} maxLength={500} value={brief.catatan} onChange={set('catatan')} />
-            </label>
-            <label className="inline">
-              <input type="checkbox" aria-label="Pakai AI untuk hook" checked={ai} onChange={(e) => setAi(e.target.checked)} /> Pakai AI untuk hook/kata kunci (API key di mesin; tanpa centang = aturan saja, gratis)
-            </label>
-          </div>
-          <div className="inspFull" style={{ marginTop: 8 }}>
-            <b>Video penutup</b> <span className="muted small">end card di akhir video (mesin menaruh CTA/tagline di atasnya)</span>
-            <PenutupPicker api={api} kit={brand} value={penutup.value} onChange={(value, opt) => setPenutup({ value, opt })} onKitSaved={(k) => setBrands((bs) => bs.map((b) => (b.brand_id === k.brand_id ? k : b)))} />
-          </div>
-          <details className="inspFull" open={overlays.length > 0 || undefined}>
-            <summary>
-              <b>Overlay</b> <span className="muted small">logo / watermark / stiker / frame di atas video ({overlays.length})</span>
-            </summary>
-            <JobOverlays
-              api={api}
-              kit={brand}
-              file={file}
-              value={overlays}
-              onChange={setOverlays}
-              onKitSaved={(k) => setBrands((bs) => bs.map((b) => (b.brand_id === k.brand_id ? k : b)))}
-            />
+              <label>
+                Tayang di
+                <select aria-label="Placement" value={brief.placement} onChange={set('placement')}>
+                  {Object.entries(TAYANG).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Gaya video
+                {brand?.presets.length ? (
+                  <select aria-label="Preset" value={preset} onChange={(e) => setPreset(e.target.value)}>
+                    {brand.presets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nama}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input aria-label="Preset" value={preset} maxLength={60} onChange={(e) => setPreset(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
+                )}
+              </label>
+              <AudioPilihanSelect value={audio} onChange={setAudio} bawaan="musik kalau ada yang boleh" tanpaMusikSaja={!!vo} />
+              <SuaraPilihan api={api} kit={brand} value={vo} onChange={setVo} audio={audio} setAudio={setAudio} />
+              <label className="inspFull">
+                Catatan untuk mesin
+                <textarea aria-label="Catatan" rows={2} maxLength={500} value={brief.catatan} placeholder="contoh: buang bagian yang bilang 'stok habis'" onChange={set('catatan')} />
+              </label>
+              <label className="inline inspFull">
+                <input type="checkbox" aria-label="Pakai AI untuk hook" checked={ai} onChange={(e) => setAi(e.target.checked)} /> Pakai AI untuk kalimat pembuka (perlu kunci AI; tanpa centang tetap jalan, gratis)
+              </label>
+            </div>
+            <div className="tambahanBagian">
+              <b>Video penutup</b> <span className="muted small">video di akhir iklan, mesin menaruh ajakan beli di atasnya</span>
+              <PenutupPicker api={api} kit={brand} value={penutup.value} onChange={(value, opt) => setPenutup({ value, opt })} onKitSaved={(k) => setBrands((bs) => bs.map((b) => (b.brand_id === k.brand_id ? k : b)))} />
+            </div>
+            <details className="tambahanBagian" open={overlays.length > 0 || undefined}>
+              <summary>
+                <b>Overlay: logo / stiker</b> <span className="muted small">gambar yang menempel di atas video ({overlays.length})</span>
+              </summary>
+              <JobOverlays
+                api={api}
+                kit={brand}
+                file={file}
+                value={overlays}
+                onChange={setOverlays}
+                onKitSaved={(k) => setBrands((bs) => bs.map((b) => (b.brand_id === k.brand_id ? k : b)))}
+              />
+            </details>
           </details>
-          <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-            <button className="btn primary" disabled={role === 'reviewer' || !installed || !file || !brand || !preset || busy || job?.state === 'berjalan' || job?.state === 'menunggu'} onClick={() => void start()}>
-              ⚡ Susun draf otomatis
-            </button>
-            {upload !== null && <span className="muted small">Mengunggah {Math.round(upload * 100)}%…</span>}
-            {!brand && <span className="muted small">{brandsLoaded ? 'Buat brand dulu di menu Brand.' : 'Memuat brand…'}</span>}
-          </div>
         </section>
 
         {job && current && (
           <section className="card" aria-label="Proses mesin">
-            <h2>2 · Proses mesin</h2>
+            <h2>{berjalan ? 'Mesin sedang menyusun draf…' : 'Hasil mesin'}</h2>
+            {berjalan && <p className="muted small">Halaman ini boleh ditinggal. Draf muncul di sini begitu selesai.</p>}
             <EngineProgress job={job} log={log} onCancel={() => void api.engineCancel(current.project_id, current.job_id).catch(setError)} />
             {canContinueRefused(job) && role !== 'reviewer' && (
               <div className="notice warn small" aria-label="Ditolak karena lagu">
@@ -574,11 +739,11 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
           </section>
         )}
         {role === 'reviewer' && <div className="notice info">Peran Reviewer: bisa melihat status job mesin. Rencana edit dibuka dan diterapkan oleh Editor / Owner; setelah itu Reviewer menilainya di Editor (Lulus / Revisi).</div>}
-        {plan && <PlanCard rencana={plan.rencana} qc={plan.qc} plan={plan.plan} diff={plan.diff} busy={busy || role === 'reviewer'} onApprove={() => void approve()} onReject={() => void reject()} />}
+        {plan && <PlanCard ramah rencana={plan.rencana} qc={plan.qc} plan={plan.plan} diff={plan.diff} busy={busy || role === 'reviewer'} onApprove={() => void approve()} onReject={() => void reject()} />}
         {applied && (
           <section className="card" aria-label="Draf diterapkan">
-            <h2>3 · Draf sudah di timeline</h2>
-            <p className="small">Satu langkah undo. Lanjut finishing, render dan QC di Edit.</p>
+            <h2>Draf sudah masuk ke Edit</h2>
+            <p className="small">Tinggal tonton, rapikan kalau perlu, lalu render di Edit.</p>
             <button className="btn primary" onClick={() => onOpenProject(applied)}>
               Buka di Edit →
             </button>
@@ -586,11 +751,12 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
         )}
         {history.length > 0 && (
           <section className="card" aria-label="Riwayat job mesin">
-            <h2>Riwayat job proyek ini</h2>
+            <h2>Riwayat draf proyek ini</h2>
             <table className="list">
               <thead>
                 <tr>
-                  <th>Job</th>
+                  <th>Kode</th>
+                  <th>Waktu</th>
                   <th>Status</th>
                   <th />
                 </tr>
@@ -599,6 +765,7 @@ export function GenerateView({ api, role = 'owner', projects, onOpenProject, onP
                 {history.map((h) => (
                   <tr key={h.job_id}>
                     <td>{h.job_id}</td>
+                    <td className="muted">{jam(h.created_at)}</td>
                     <td>
                       {ENGINE_STATE[h.state]}
                       {h.alasan ? ` · ${h.alasan}` : ''}

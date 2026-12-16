@@ -338,9 +338,10 @@ try {
   // ---- Generate: a start refused by the server, then retried, makes ONE project (not one per try).
   await nav.getByRole('button', { name: /Buat video/ }).click();
   await page.getByRole('button', { name: /^Buka Video iklan/ }).click();
-  await page.getByRole('heading', { name: 'Generate Otomatis' }).waitFor();
+  await page.getByRole('heading', { name: 'Video iklan', level: 1 }).waitFor();
   {
     const f = page.getByRole('region', { name: 'Video dan brief' });
+    await f.locator('details.tambahan').evaluate((d) => { d.open = true; }); // Pengaturan tambahan terlipat
     await until(async () => (await f.getByLabel('Brand').inputValue()) !== '');
     await f.getByLabel('Video bicara').setInputFiles(talk);
     await f.getByLabel('Preset').fill('aysilla-konversi');
@@ -361,8 +362,9 @@ try {
   await page.getByRole('button', { name: /^Buka Batch Remix/ }).click();
   await nav.getByRole('button', { name: /Buat video/ }).click();
   await page.getByRole('button', { name: /^Buka Video iklan/ }).click();
-  await page.getByRole('heading', { name: 'Generate Otomatis' }).waitFor();
+  await page.getByRole('heading', { name: 'Video iklan', level: 1 }).waitFor();
   const form = page.getByRole('region', { name: 'Video dan brief' });
+  await form.locator('details.tambahan').evaluate((d) => { d.open = true; }); // Pengaturan tambahan terlipat
   await until(async () => (await form.getByLabel('Brand').inputValue()) !== '');
   await form.getByLabel('Video bicara').setInputFiles(talk);
   await form.getByLabel('Preset').fill('aysilla-konversi');
@@ -405,7 +407,7 @@ try {
     await slow.goto(`http://127.0.0.1:${server.port}/#token=${server.app.token}`);
     await slow.getByRole('navigation', { name: 'Navigasi utama' }).getByRole('button', { name: /Buat video/ }).click();
     await slow.getByRole('button', { name: /^Buka Video iklan/ }).click();
-    await slow.getByRole('heading', { name: 'Generate Otomatis' }).waitFor();
+    await slow.getByRole('heading', { name: 'Video iklan', level: 1 }).waitFor();
     const loading = await slow.getByText('Memuat brand…').isVisible();
     const wrong = await slow.getByText('Buat brand dulu di menu Brand.').count();
     check('A14-17 Generate: saat brand dimuat tampil "Memuat brand…", bukan "Buat brand dulu"', loading && wrong === 0);
