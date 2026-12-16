@@ -1,15 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Api, BatchLine, BatchRow, BrandKit, EngineBatchInfo, LibraryShot, PisahResult, Role, ShotLibrary, ShotTag } from '../api';
+import type { Api, BatchLine, BatchRow, BrandKit, EngineBatchInfo, LibraryShot, PisahResult, ShotLibrary, ShotTag } from '../api';
 import { readyJobShown, shotWord } from '../lib';
-import { ErrorNotice } from '../ui';
-import { EngineProgress, useEngineJob } from './GenerateView';
+import { ErrorNotice, useSessionState } from '../ui';
+import { Galat, ProsesSusun, useBatchJob } from './BatchBagian';
+import { MAKS_VIDEO_UNGGAH, alasanNamaBatch, bersihkanNama, catatanKarakterDibuang, galatTidakAda, namaBatchBawaan, peringatanBatchAda } from './batchTeks';
 
 /**
  * Batch Remix library (audit yuki, 14 Nov): Pisah Audio from the dashboard, the batch list from
  * the engine, the Shot Library with the team's exclusions, and the shots behind each VO sentence.
  * Thumbnails are made by the engine and come as data URLs (an <img> cannot send the session).
  */
-const today = () => new Date().toISOString().slice(0, 10);
+const KUNCI_DIBERITAHU = 'ms:batch.pisah.diberitahu';
+export function sudahDiberitahu(id: string): boolean {
+  try {
+    return (JSON.parse(sessionStorage.getItem(KUNCI_DIBERITAHU) ?? '[]') as string[]).includes(id);
+  } catch {
+    return false;
+  }
+}
+export function tandaiDiberitahu(id: string): void {
+  try {
+    const l = JSON.parse(sessionStorage.getItem(KUNCI_DIBERITAHU) ?? '[]') as string[];
+    sessionStorage.setItem(KUNCI_DIBERITAHU, JSON.stringify([...l.slice(-19), id]));
+  } catch {
+    /* mode pribadi / penuh: cukup untuk kunjungan ini */
+  }
+}
 const sec = (n: number) => `${n.toFixed(1).replace('.', ',')}`;
 
 // ------------------------------------------------------------------ claim tags (Des 2026)
@@ -35,13 +51,19 @@ export const KLAIM: readonly { id: string; label: string }[] = [
 const KLAIM_LABEL = new Map(KLAIM.map((k) => [k.id, k.label]));
 export const klaimLabel = (id: string) => KLAIM_LABEL.get(id) ?? id.replace(/_/g, ' ');
 
-/** Tag filter: all, tagged by the owner, not tagged yet, or shots tagged with one claim (`k:<id>`). */
+/** Tag filter: all, tagged by the team, not tagged yet, or shots tagged with one claim (`k:<id>`). */
 export type TagFilter = '' | 'bertag' | 'tanpa' | `k:${string}`;
 export function matchesTagFilter(tag: ShotTag | undefined, f: TagFilter): boolean {
   if (!f) return true;
   if (f === 'bertag') return !!tag;
   if (f === 'tanpa') return !tag;
   return !!tag && tag.klaim.includes(f.slice(2));
+}
+
+/** Perubahan pengecualian orang ini: yang baru dicentang (tambah) dan yang dilepas dari simpanan (hapus). */
+export function ubahKecuali(tersimpan: readonly string[], draf: ReadonlySet<string>): { tambah: string[]; hapus: string[] } {
+  const lama = new Set(tersimpan);
+  return { tambah: [...draf].filter((x) => !lama.has(x)), hapus: tersimpan.filter((x) => !draf.has(x)) };
 }
 
 /** Tag coverage of a library: shots the owner has looked at, and those with at least one claim. */
@@ -62,7 +84,7 @@ export function lineMatch(l: Pick<BatchLine, 'klaim' | 'cocok'>): { text: string
   const klaim = (l.klaim ?? []).filter((k) => k !== 'cta' && k !== 'harga');
   if (!klaim.length || (l.cocok !== true && l.cocok !== false)) return null;
   const what = klaim.map(klaimLabel).join(', ');
-  return l.cocok ? { text: `cocok: ${what}`, kind: 'ok' } : { text: `belum ada shot demo: ${what}`, kind: 'warn' };
+  return l.cocok ? { text: `cocok: ${what}`, kind: 'ok' } : { text: `belum ada potongan yang memperlihatkan: ${what}`, kind: 'warn' };
 }
 
 // ------------------------------------------------------------------ thumbnails
@@ -83,8 +105,8 @@ export function useShotThumbs(api: Api, batch: string | null, ids: string[]): Re
     if (!missing.length) return;
     let stop = false;
     void (async () => {
-      for (let i = 0; i < missing.length && !stop; i += 60) {
-        const part = missing.slice(i, i + 60);
+      for (let i = 0; i < missing.length && !stop; i += 20) {
+        const part = missing.slice(i, i + 20);
         let got: Record<string, string>;
         try {
           got = await api.engineThumbs(batch, part);
@@ -110,7 +132,7 @@ export function useShotThumbs(api: Api, batch: string | null, ids: string[]): Re
 }
 
 function ShotThumb({ src, id, small }: { src: string | undefined; id: string; small?: boolean }) {
-  return src ? <img className={`shotThumb${small ? ' small' : ''}`} src={src} alt={`Shot ${id}`} loading="lazy" /> : <div className={`shotThumb none${small ? ' small' : ''}`} aria-label={`Shot ${id} tanpa thumbnail`} />;
+  return src ? <img className={`shotThumb${small ? ' small' : ''}`} src={src} alt={`Potongan ${id}`} loading="lazy" /> : <div className={`shotThumb none${small ? ' small' : ''}`} aria-label={`Potongan ${id} tanpa gambar kecil`} />;
 }
 
 /** Labels worth a badge: true booleans and short text (framing). */
@@ -140,25 +162,34 @@ export function useEngineBatches(api: Api, enabled: boolean) {
   return { list: state, error, reload };
 }
 
-export const batchLabel = (b: EngineBatchInfo) => `${b.batch} · ${b.footage} footage · ${b.vo} VO${b.shot_library ? ` · ${b.jumlah_shot} shot` : ' · Shot Library belum ada'}`;
+export const batchLabel = (b: EngineBatchInfo) => `${b.batch} · ${b.footage} video · ${b.vo} narasi${b.shot_library ? ` · ${b.jumlah_shot} potongan` : ' · potongan belum dibaca'}`;
 
-// ------------------------------------------------------------------ Pisah Audio
+// ------------------------------------------------------------------ unggah video bahan
 
-/** Upload footage into a new "Footage <batch>" project, then `engine pisah` (Demucs + Shot Library). */
-export function PisahPanel({ api, role, brand, installed, onDone }: { api: Api; role: Role; brand: BrandKit | null; installed: boolean; onDone: (batch: string) => void }) {
-  const [batch, setBatch] = useState(`${today()}_footage`);
+/** Unggah video bahan ke proyek "Footage <batch>", lalu mesin memisahkan gambar, suara orang, dan musik, dan membaca potongannya. */
+export function PisahPanel({ api, brand, installed, batches, onDone, active = true }: { api: Api; brand: BrandKit | null; installed: boolean; batches?: EngineBatchInfo[]; onDone: (batch: string) => void; active?: boolean }) {
+  const [batch, setBatch] = useState(() => namaBatchBawaan(brand?.kode));
+  /** Nama bawaan mengikuti kode merek sampai pemakai mengetik sendiri. */
+  const [diketik, setDiketik] = useState(false);
+  const [dibuang, setDibuang] = useState<string[]>([]);
+  useEffect(() => {
+    if (!diketik) setBatch(namaBatchBawaan(brand?.kode));
+  }, [brand?.kode, diketik]);
   const [files, setFiles] = useState<File[]>([]);
+  const [lebih, setLebih] = useState(0);
+  const [inputKey, setInputKey] = useState(0);
   const [videoSaja, setVideoSaja] = useState(false);
   const [busy, setBusy] = useState(false);
   const [upload, setUpload] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const [current, setCurrent] = useState<{ project_id: string; job_id: string } | null>(null);
+  // Tersimpan di tab ini: dimuat ulang saat memisah berjalan tidak menghilangkan kemajuannya.
+  const [current, setCurrent] = useSessionState<{ project_id: string; job_id: string } | null>('batch.pisah', null);
   const [result, setResult] = useState<PisahResult | null>(null);
-  const { job, log, error: jobError } = useEngineJob(api, current?.project_id ?? null, current?.job_id ?? null);
-  // The parent's callback, read once per finished job (not a reason to re-read the result).
+  const { job, log, error: jobError } = useBatchJob(api, current?.project_id ?? null, current?.job_id ?? null, active);
+  // Callback dari induk dibaca sekali per job selesai (bukan alasan membaca hasil lagi).
   const done = useRef(onDone);
   done.current = onDone;
-  // Only the CURRENT job's own "siap" (the previous job's state lingers for one render).
+  // Hanya "siap" milik job ini sendiri (status job sebelumnya masih tersisa satu kali tampil).
   const finished = readyJobShown(job, current);
   useEffect(() => {
     if (!finished || !current) return;
@@ -166,34 +197,56 @@ export function PisahPanel({ api, role, brand, installed, onDone }: { api: Api; 
       setError(null);
       setResult(r);
       if (r.batch) {
-        forgetThumbs(r.batch);
-        done.current(r.batch);
+        // Induk hanya diberi tahu sekali per unggahan; muat ulang tidak mengubah pilihan batch pemakai.
+        if (!sudahDiberitahu(current.job_id)) {
+          forgetThumbs(r.batch);
+          tandaiDiberitahu(current.job_id);
+          done.current(r.batch);
+        }
       }
     }, setError);
   }, [api, finished, current]);
 
   const unstarted = useRef<string | null>(null);
-  const nameOk = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(batch) && !batch.includes('..');
+  const alasanNama = alasanNamaBatch(batch);
+  const sudahAda = peringatanBatchAda(batch, batches);
+  const live = job?.state === 'menunggu' || job?.state === 'berjalan';
+  const alasan = !installed
+    ? 'Mesin belum terpasang di server ini. Hubungi tim teknis.'
+    : !brand
+      ? 'Pilih merek dulu (di kartu Susun varian).'
+      : !brand.kode
+        ? 'Merek ini belum punya kode. Isi dulu di pengaturan merek.'
+        : !files.length
+          ? 'Pilih video bahan dulu.'
+          : alasanNama
+            ? alasanNama
+            : live
+              ? 'Pemisahan sebelumnya masih berjalan.'
+              : busy
+                ? 'Sedang mengunggah…'
+                : null;
   const start = async () => {
-    if (!brand || !files.length) return;
-    // Checked before anything is uploaded: a refusal after the upload would leave a stray project.
-    if (!nameOk) return setError(new Error('Nama batch: mulai huruf/angka, lalu huruf, angka, _ . -'));
-    if (!brand.kode) return setError(new Error('Brand belum punya kode (Brand Kit → A)'));
+    if (!brand || !files.length || alasan) return;
+    // Halaman yang dibiarkan terbuka melewati tengah malam: nama bawaan memakai tanggal hari ini, kecuali pemakai mengetik sendiri.
+    const nama = diketik ? batch : namaBatchBawaan(brand.kode);
+    if (nama !== batch) setBatch(nama);
+    setDibuang([]);
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      // A project made for a start that then failed is reused by the retry (audit 14 Nov).
-      const p = unstarted.current ? { project_id: unstarted.current } : await api.createProject(`Footage ${batch}`.slice(0, 120), 'batch');
+      // Proyek yang dibuat untuk percobaan yang gagal dipakai lagi oleh percobaan berikutnya.
+      const p = unstarted.current ? { project_id: unstarted.current } : await api.createProject(`Video bahan ${nama}`.slice(0, 120), 'batch');
       unstarted.current = p.project_id;
       const full = await api.project(p.project_id);
       if (full.brand_id !== brand.brand_id) await api.updateProject(p.project_id, full.revision, { brand_id: brand.brand_id });
       const sources: { kunci: string; ref: { media_id: string; version_id: string } }[] = [];
       const used = new Set<string>();
       for (const [i, f] of files.entries()) {
-        setUpload(`Upload ${i + 1}/${files.length}: ${f.name}`);
-        const r = await api.importFile(f, { kind: 'project', project_id: p.project_id }, (x) => setUpload(`Upload ${i + 1}/${files.length}: ${f.name} · ${Math.round(x * 100)}%`));
-        // The name becomes the file name in the engine (IN1.mp4 → IN1): safe and unique.
+        setUpload(`Mengunggah ${i + 1} dari ${files.length}: ${f.name}`);
+        const r = await api.importFile(f, { kind: 'project', project_id: p.project_id }, (x) => setUpload(`Mengunggah ${i + 1} dari ${files.length}: ${f.name} · ${Math.round(x * 100)}%`));
+        // Nama menjadi nama file di mesin (IN1.mp4 → IN1): aman dan unik.
         const stem = (f.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 36) || 'video').replace(/^_+/, '') || 'video';
         let name = stem;
         for (let n = 2; used.has(name.toLowerCase()); n++) name = `${stem}-${n}`;
@@ -201,8 +254,12 @@ export function PisahPanel({ api, role, brand, installed, onDone }: { api: Api; 
         sources.push({ kunci: `$sumber:${name}`, ref: { media_id: r.media_id, version_id: r.version.version_id } });
       }
       setUpload(null);
-      const j = await api.enginePisah(p.project_id, { mode: 'pisah', sources, pisah: { batch, ...(videoSaja ? { video_saja: true } : {}) } });
+      const j = await api.enginePisah(p.project_id, { mode: 'pisah', sources, pisah: { batch: nama, ...(videoSaja ? { video_saja: true } : {}) } });
       unstarted.current = null;
+      // Daftar file dikosongkan: tidak terunggah dua kali kalau tombol ditekan lagi.
+      setFiles([]);
+      setLebih(0);
+      setInputKey((k) => k + 1);
       setCurrent({ project_id: p.project_id, job_id: j.job_id });
     } catch (e) {
       setError(e);
@@ -211,47 +268,116 @@ export function PisahPanel({ api, role, brand, installed, onDone }: { api: Api; 
       setBusy(false);
     }
   };
-  const live = job?.state === 'menunggu' || job?.state === 'berjalan';
 
   return (
-    <section className="card" aria-label="Footage baru">
-      <h2>0 · Footage baru — Upload &amp; Pisah Audio</h2>
-      <p className="muted small">Video winning diunggah ke proyek “Footage …”, lalu mesin memisahkan video bisu, vokal, dan musik ke batch ini dan membuat Shot Library-nya.</p>
-      <ErrorNotice error={error ?? jobError} />
+    <section className="card" aria-label="Video bahan baru">
+      <h2>0 · Video bahan baru: unggah dan pisahkan</h2>
+      <p className="muted small">Video winning diunggah ke proyek “Video bahan …”. Lalu mesin memisahkan gambar, suara orang bicara, dan musik latar ke batch ini, dan membaca potongan gambarnya. Cukup sekali; batch yang sama bisa dipakai berkali-kali.</p>
+      <Galat error={error ?? (galatTidakAda(jobError) ? null : jobError)} />
       <div className="inspGrid">
         <label>
           Nama batch baru
-          <input aria-label="Nama batch baru" value={batch} maxLength={80} onChange={(e) => setBatch(e.target.value.replace(/[^A-Za-z0-9_.-]/g, ''))} />
+          <input
+            aria-label="Nama batch baru"
+            value={batch}
+            maxLength={80}
+            onChange={(e) => {
+              const h = bersihkanNama(e.target.value);
+              setDiketik(true);
+              setBatch(h.nama);
+              // Catatan karakter yang dibuang tetap tampil di ketikan berikutnya; hilang saat isian dikosongkan atau unggah dimulai.
+              setDibuang((d) => (h.nama ? [...new Set([...d, ...h.dibuang])] : []));
+            }}
+          />
+          <span className="muted small">Terisi otomatis: kode merek + tanggal hari ini. Boleh diganti.</span>
         </label>
         <label>
-          Video (.mp4 / .mov)
-          <input aria-label="Video footage" type="file" multiple accept="video/mp4,video/quicktime,.mp4,.mov" onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 50))} />
+          Video (.mp4 atau .mov)
+          <input
+            key={inputKey}
+            aria-label="Video bahan"
+            type="file"
+            multiple
+            accept="video/mp4,video/quicktime,.mp4,.mov"
+            onChange={(e) => {
+              const semua = [...(e.target.files ?? [])];
+              setFiles(semua.slice(0, MAKS_VIDEO_UNGGAH));
+              setLebih(Math.max(0, semua.length - MAKS_VIDEO_UNGGAH));
+            }}
+          />
         </label>
         <label className="inline inspFull">
-          <input type="checkbox" aria-label="Video saja" checked={videoSaja} onChange={(e) => setVideoSaja(e.target.checked)} /> Video saja (tanpa pisah vokal / musik — lebih cepat)
+          <input type="checkbox" aria-label="Hanya gambar" checked={videoSaja} onChange={(e) => setVideoSaja(e.target.checked)} /> Hanya gambar (suara orang dan musik tidak dipisah, lebih cepat)
         </label>
       </div>
-      <button className="btn primary" disabled={role === 'reviewer' || !installed || !brand || !files.length || !nameOk || busy || live} onClick={() => void start()}>
-        ⇪ Upload {files.length || ''} video &amp; Pisahkan
-      </button>
+      {catatanKarakterDibuang(dibuang) && (
+        <div className="notice warn small" role="status" aria-label="Karakter dihapus">
+          {catatanKarakterDibuang(dibuang)}
+        </div>
+      )}
+      {sudahAda && (
+        <div className="notice warn small" role="status" aria-label="Batch sudah ada">
+          {sudahAda}
+        </div>
+      )}
+      {lebih > 0 && (
+        <div className="notice warn small" role="status" aria-label="Terlalu banyak video">
+          Yang dipakai hanya {MAKS_VIDEO_UNGGAH} video pertama. {lebih} video sisanya tidak ikut diunggah; unggah sisanya di batch terpisah.
+        </div>
+      )}
+      <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+        <button className="btn primary" disabled={!!alasan} onClick={() => void start()}>
+          ⇪ Unggah {files.length || ''} video dan pisahkan
+        </button>
+        {alasan && (
+          <span className="muted small" role="note">
+            {alasan}
+          </span>
+        )}
+      </div>
       {upload && (
         <div className="muted small" role="status">
           {upload}
         </div>
       )}
-      {job && current && <EngineProgress job={job} log={log} onCancel={() => void api.engineCancel(current.project_id, current.job_id).catch(setError)} />}
+      {galatTidakAda(jobError) && current && (
+        <div className="notice warn small" role="status" aria-label="Pemisahan tidak ditemukan">
+          Pemisahan ini sudah tidak ada (mungkin proyeknya dihapus). <button className="btn small" onClick={() => setCurrent(null)}>Tutup</button>
+        </div>
+      )}
+      {job && current && (
+        <ProsesSusun
+          job={job}
+          log={log}
+          jenis="pisah"
+          onTutup={() => setCurrent(null)}
+          labelSiap="Selesai dipisah"
+          onCancel={() => {
+            if (window.confirm('Batalkan pemisahan ini? Video yang belum selesai diproses dibuang.')) void api.engineCancel(current.project_id, current.job_id).catch(setError);
+          }}
+        />
+      )}
       {result && (
         <div aria-label="Hasil pisah">
           <div className="notice small" role="status">
-            Batch <b>{result.batch}</b> siap: {result.files.length} file dipisah. Shot Library dibuat — cek di menu Shot.
+            Batch <b>{result.batch}</b> siap: {result.files.length} video dipisah dan potongan gambarnya sudah dibaca. Bisa dicek di menu Potongan.{' '}
+            <button
+              className="btn small"
+              onClick={() => {
+                setResult(null);
+                setCurrent(null);
+              }}
+            >
+              Tutup
+            </button>
           </div>
-          {result.ditolak.length > 0 && (
-            <div className="notice warn small" aria-label="File dilewati">
-              {result.ditolak.length} file dilewati mesin:
+          {[...result.ditolak, ...(result.video_gagal ?? [])].length > 0 && (
+            <div className="notice warn small" aria-label="Video dilewati">
+              {result.ditolak.length + (result.video_gagal?.length ?? 0)} video dilewati mesin (video lain tetap selesai):
               <ul>
-                {result.ditolak.map((f) => (
+                {[...result.ditolak, ...(result.video_gagal ?? [])].map((f) => (
                   <li key={f.file}>
-                    <b>{f.file}</b> — {f.alasan}
+                    <b>{f.file}</b>: {f.alasan}
                   </li>
                 ))}
               </ul>
@@ -260,10 +386,10 @@ export function PisahPanel({ api, role, brand, installed, onDone }: { api: Api; 
           <table className="list">
             <thead>
               <tr>
-                <th>File</th>
-                <th>Video bisu</th>
-                <th>Vokal</th>
-                <th>Musik</th>
+                <th>Video</th>
+                <th title="Gambar tanpa suara">Gambar</th>
+                <th title="Suara orang bicara">Suara orang</th>
+                <th title="Musik latar">Musik</th>
               </tr>
             </thead>
             <tbody>
@@ -294,7 +420,7 @@ export function LineBreakdown({ api, batch, row, library }: { api: Api; batch: s
   if (!lines.length) return <div className="muted small">Belum ada rincian kalimat dari mesin untuk varian ini.</div>;
   return (
     <div className="lineBreakdown" aria-label={`Rincian ${row.id}`}>
-      {row.kalimat_sumber === 'ops' && <div className="muted small">Dari caption rencana — mesin belum menulis shot per kalimat untuk batch ini.</div>}
+      {row.kalimat_sumber === 'ops' && <div className="muted small">Dari teks rencana. Mesin belum mencatat potongan gambar per kalimat untuk batch ini.</div>}
       <ol>
         {lines.map((l, i) => (
           <li key={i}>
@@ -307,7 +433,7 @@ export function LineBreakdown({ api, batch, row, library }: { api: Api; batch: s
               return m ? (
                 <>
                   {' '}
-                  <span className={`badge ${m.kind}`} title={m.kind === 'warn' ? 'Tandai shot yang memperlihatkan klaim ini di Shot Library, atau ganti gambarnya di editor' : 'Shot di bawah kalimat ini memperlihatkan klaimnya'}>
+                  <span className={`badge ${m.kind}`} title={m.kind === 'warn' ? 'Tandai potongan yang memperlihatkan klaim ini di menu Potongan, atau ganti gambarnya di Edit' : 'Potongan di bawah kalimat ini memperlihatkan klaimnya'}>
                     {m.text}
                   </span>
                 </>
@@ -343,9 +469,9 @@ function ShotTagChips({ id, tag, canTag, busy, picked, onPick, onSet }: { id: st
   const klaim = tag?.klaim ?? [];
   const free = KLAIM.filter((k) => !klaim.includes(k.id));
   return (
-    <div className="row wrap" style={{ gap: 4, alignItems: 'center' }} aria-label={`Tag klaim ${id}`}>
+    <div className="row wrap" style={{ gap: 4, alignItems: 'center' }} aria-label={`Tanda klaim ${id}`}>
       {canTag && (
-        <label className="inline small" title="Pilih untuk diberi tag sekaligus">
+        <label className="inline small" title="Pilih untuk diberi tanda sekaligus">
           <input type="checkbox" aria-label={`Pilih ${id}`} checked={picked} onChange={onPick} /> pilih
         </label>
       )}
@@ -360,7 +486,7 @@ function ShotTagChips({ id, tag, canTag, busy, picked, onPick, onSet }: { id: st
           </span>
         ),
       )}
-      {tag && !klaim.length && <span className="badge">bukan demo</span>}
+      {tag && !klaim.length && <span className="badge">tidak memperlihatkan klaim</span>}
       {canTag && (
         <>
           <select aria-label={`Tambah klaim ${id}`} value="" disabled={busy || !free.length} onChange={(e) => e.target.value && onSet([...klaim, e.target.value])}>
@@ -373,11 +499,11 @@ function ShotTagChips({ id, tag, canTag, busy, picked, onPick, onSet }: { id: st
           </select>
           {!tag && (
             <button className="btn small" disabled={busy} title="Gambar ini tidak memperlihatkan klaim apa pun (tebakan mesin dari ucapan diabaikan)" onClick={() => onSet([])}>
-              ∅ Bukan demo
+              ∅ Tidak memperlihatkan klaim
             </button>
           )}
           {tag && (
-            <button className="btn small" disabled={busy} title="Hapus tanda owner: mesin menebak lagi dari ucapan" onClick={() => onSet(null)}>
+            <button className="btn small" disabled={busy} title="Hapus tanda dari tim: mesin menebak lagi dari ucapan" onClick={() => onSet(null)}>
               ↺ Otomatis
             </button>
           )}
@@ -391,7 +517,7 @@ function ShotTagChips({ id, tag, canTag, busy, picked, onPick, onSet }: { id: st
 
 const PAGE = 60;
 
-export function ShotLibraryView({ api, role = 'owner', active = true }: { api: Api; role?: Role; active?: boolean }) {
+export function ShotLibraryView({ api, active = true }: { api: Api; active?: boolean }) {
   const [installed, setInstalled] = useState<boolean | null>(null);
   const { list, error: listError, reload: reloadList } = useEngineBatches(api, installed === true);
   // Tetap hidup saat pindah menu: batch baru (dari Pisah Audio di menu Batch) muncul saat dibuka lagi.
@@ -417,9 +543,9 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState<string | null>(null);
   const batchRef = useRef('');
-  const readOnly = role === 'reviewer';
-  // Claim tags steer every Batch Remix of the batch: the owner's (the server checks this too).
-  const canTag = role === 'owner';
+  const readOnly = false; // semua peran boleh mengecualikan potongan (tanpa tingkatan)
+  // Tanda klaim mengarahkan setiap Batch Remix dari batch ini; semua peran boleh (keputusan owner 16 Des, tanpa tingkatan).
+  const canTag = true;
 
   useEffect(() => {
     void api.engineInfo().then((r) => setInstalled(r.installed), setError);
@@ -513,17 +639,20 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
   const bulk = (mode: 'tambah' | 'hapus') => {
     const ids = [...picked];
     if (!ids.length) return;
-    void saveTags({ shots: ids, [mode]: [bulkKlaim] }, `${ids.length} shot: klaim “${klaimLabel(bulkKlaim)}” ${mode === 'tambah' ? 'ditambahkan' : 'dihapus'}. Berlaku untuk batch yang disusun berikutnya.`);
+    void saveTags({ shots: ids, [mode]: [bulkKlaim] }, `${ids.length} potongan: klaim “${klaimLabel(bulkKlaim)}” ${mode === 'tambah' ? 'ditandai' : 'tandanya dilepas'}. Berlaku untuk batch yang disusun berikutnya.`);
   };
   const save = async () => {
     if (!lib || lib.batch !== batch) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await api.engineSetExcluded(lib.batch, [...draft]);
+      // Hanya perubahan orang ini yang dikirim, jadi dua orang yang menyunting bersamaan tidak saling menimpa.
+      const { tambah, hapus } = ubahKecuali(saved, draft);
+      const r = await api.engineUbahKecuali(lib.batch, { tambah, hapus });
+      if (lib.batch !== batchRef.current) return;
       setSaved(r);
       setDraft(new Set(r));
-      setNote(`${r.length} shot dikecualikan. Berlaku untuk batch yang disusun berikutnya.`);
+      setNote(`${r.length} potongan dikecualikan. Berlaku untuk batch yang disusun berikutnya.`);
     } catch (e) {
       setError(e);
     } finally {
@@ -534,23 +663,23 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
   return (
     <>
       <header className="top">
-        <h1>Shot Library</h1>
+        <h1>Potongan</h1>
         <div className="spacer" />
-        <span className="muted small hideNarrow">Potongan footage per batch dengan label mesin — kecualikan shot yang tidak boleh dipakai Batch Remix</span>
+        <span className="muted small hideNarrow">Potongan video bahan per batch dengan keterangan dari mesin. Kecualikan potongan yang tidak boleh dipakai Batch Remix</span>
       </header>
       <div className="body enginePage">
         <ErrorNotice error={error ?? listError} />
-        {installed === false && <div className="notice warn">Mesin belum dipasang di server ini. Set <code>MOTION_ENGINE_ROOT</code> ke folder repo mesin lalu jalankan ulang server.</div>}
+        {installed === false && <div className="notice warn">Mesin belum terpasang di server ini. Hubungi tim teknis.</div>}
         {list && !list.tersedia && <div className="notice warn small">Daftar batch belum bisa dibaca dari mesin: {list.alasan}</div>}
         {installed === null || (installed && !list && !listError) ? <div className="muted" role="status">Memuat daftar batch…</div> : null}
-        {batch && !lib && !error && withLib.length > 0 && <div className="muted" role="status">Memuat Shot Library {batch}…</div>}
-        {list?.tersedia && !withLib.length && <div className="notice small">Belum ada batch dengan Shot Library. Upload &amp; pisahkan footage dulu di halaman Batch.</div>}
+        {batch && !lib && !error && withLib.length > 0 && <div className="muted" role="status">Memuat potongan {batch}…</div>}
+        {list?.tersedia && !withLib.length && <div className="notice small">Belum ada batch yang potongannya sudah dibaca. Unggah dan pisahkan video bahan dulu di halaman Batch.</div>}
         {withLib.length > 0 && (
           <section className="card" aria-label="Pilih batch">
             <div className="inspGrid">
               <label>
                 Batch
-                <select aria-label="Batch Shot Library" value={batch} onChange={(e) => setBatch(e.target.value)}>
+                <select aria-label="Batch untuk potongan" value={batch} onChange={(e) => setBatch(e.target.value)}>
                   {withLib.map((b) => (
                     <option key={b.batch} value={b.batch}>
                       {batchLabel(b)}
@@ -559,9 +688,9 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
                 </select>
               </label>
               <label>
-                Footage
-                <select aria-label="Filter footage" value={footage} onChange={(e) => (setFootage(e.target.value), setPage(0))}>
-                  <option value="">Semua footage</option>
+                Video bahan
+                <select aria-label="Saring video bahan" value={footage} onChange={(e) => (setFootage(e.target.value), setPage(0))}>
+                  <option value="">Semua video bahan</option>
                   {(lib?.footage ?? []).map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.id}
@@ -571,9 +700,9 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
                 </select>
               </label>
               <label>
-                Label
-                <select aria-label="Filter label" value={label} onChange={(e) => (setLabel(e.target.value), setPage(0))}>
-                  <option value="">Semua label</option>
+                Keterangan
+                <select aria-label="Saring keterangan" value={label} onChange={(e) => (setLabel(e.target.value), setPage(0))}>
+                  <option value="">Semua keterangan</option>
                   {labelKeys.map((k) => (
                     <option key={k} value={k}>
                       {shotWord(k)}
@@ -583,15 +712,15 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
               </label>
               <label>
                 Tampilkan
-                <select aria-label="Filter status" value={show} onChange={(e) => (setShow(e.target.value as typeof show), setPage(0))}>
-                  <option value="semua">Semua shot</option>
+                <select aria-label="Saring status" value={show} onChange={(e) => (setShow(e.target.value as typeof show), setPage(0))}>
+                  <option value="semua">Semua potongan</option>
                   <option value="dipakai">Dipakai</option>
                   <option value="dikecualikan">Dikecualikan</option>
                 </select>
               </label>
               <label>
-                Tag klaim
-                <select aria-label="Filter tag klaim" value={tagFilter} onChange={(e) => (setTagFilter(e.target.value as TagFilter), setPage(0))}>
+                Tanda klaim
+                <select aria-label="Saring tanda klaim" value={tagFilter} onChange={(e) => (setTagFilter(e.target.value as TagFilter), setPage(0))}>
                   <option value="">Semua</option>
                   <option value="bertag">Sudah ditandai</option>
                   <option value="tanpa">Belum ditandai</option>
@@ -606,14 +735,14 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
           </section>
         )}
         {lib && (
-          <section className="card" aria-label="Daftar shot">
+          <section className="card" aria-label="Daftar potongan">
             <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <b>
-                {shown.length} dari {lib.shots.length} shot
+                {shown.length} dari {lib.shots.length} potongan
               </b>
               <span className="muted small">· {draft.size} dikecualikan</span>
-              <span className="muted small" aria-label="Cakupan tag klaim" title="Shot yang sudah ditandai owner (klaim apa yang diperlihatkan gambarnya). Shot lain memakai tebakan mesin dari ucapan.">
-                · tag klaim: {coverage.ditandai} dari {coverage.total} shot ditandai ({coverage.berklaim} memperlihatkan klaim)
+              <span className="muted small" aria-label="Cakupan tanda klaim" title="Potongan yang sudah ditandai tim (klaim apa yang diperlihatkan gambarnya). Potongan lain memakai tebakan mesin dari ucapan.">
+                · tanda klaim: {coverage.ditandai} dari {coverage.total} potongan ditandai ({coverage.berklaim} memperlihatkan klaim)
               </span>
               <div className="spacer" />
               {!readOnly && (
@@ -628,9 +757,9 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
               </div>
             )}
             {canTag && (
-              <div className="row wrap" style={{ gap: 6, alignItems: 'center' }} aria-label="Tandai klaim banyak shot">
+              <div className="row wrap" style={{ gap: 6, alignItems: 'center' }} aria-label="Tandai klaim banyak potongan">
                 <span className="small">
-                  <b>{picked.size}</b> shot dipilih
+                  <b>{picked.size}</b> potongan dipilih
                 </span>
                 <button className="btn small" onClick={() => setPicked((p) => new Set([...p, ...pageShots.map((s) => s.id)]))}>
                   Pilih semua di halaman ini
@@ -638,7 +767,7 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
                 <button className="btn small" disabled={!picked.size} onClick={() => setPicked(new Set())}>
                   Batal pilih
                 </button>
-                <select aria-label="Klaim untuk shot dipilih" value={bulkKlaim} onChange={(e) => setBulkKlaim(e.target.value)}>
+                <select aria-label="Klaim untuk potongan dipilih" value={bulkKlaim} onChange={(e) => setBulkKlaim(e.target.value)}>
                   {KLAIM.map((k) => (
                     <option key={k.id} value={k.id}>
                       {k.label}
@@ -646,10 +775,10 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
                   ))}
                 </select>
                 <button className="btn small primary" disabled={!picked.size || tagBusy} onClick={() => bulk('tambah')}>
-                  ＋ Beri tag
+                  ＋ Beri tanda
                 </button>
                 <button className="btn small" disabled={!picked.size || tagBusy} onClick={() => bulk('hapus')}>
-                  − Hapus tag
+                  − Lepas tanda
                 </button>
               </div>
             )}
@@ -657,7 +786,7 @@ export function ShotLibraryView({ api, role = 'owner', active = true }: { api: A
               {pageShots.map((s) => {
                 const out = draft.has(s.id);
                 return (
-                  <div key={s.id} className={`shotCard${out ? ' excluded' : ''}`} data-shot={s.id} aria-label={`Shot ${s.id}`}>
+                  <div key={s.id} className={`shotCard${out ? ' excluded' : ''}`} data-shot={s.id} aria-label={`Potongan ${s.id}`}>
                     <ShotThumb src={thumbs[s.id]} id={s.id} />
                     <div className="small">
                       <b>{s.id}</b> · {sec(s.dari)}–{sec(s.sampai)} dtk{s.koreksi ? ' · dikoreksi tim' : ''}

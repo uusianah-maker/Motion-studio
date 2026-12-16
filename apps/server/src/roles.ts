@@ -4,8 +4,9 @@ import { parseAllowlist } from './auth.js';
 /**
  * U7 roles (was X10), enforced HERE on every request — the UI only hides what a role cannot do.
  *  - owner:    everything, incl. Brand Kit, AI providers & budget, permanent delete.
- *  - editor:   edit projects, upload, render, run the engine, comment. Cannot approve.
- *  - reviewer: read everything, comment, approve / ask for revision. Cannot edit or render.
+ *  - editor:   edit projects, upload, render, run the engine, comment. Cannot approve a whole project (Lulus).
+ *  - reviewer: read everything, comment, approve / ask for revision. Cannot edit.
+ *  - Batch Remix (owner, 16 Des): no tiers. Every role may decide / approve batch variants and render them.
  * Local URL-token mode (one person on this PC) is always the owner. With Google login and no role
  * lists configured every allowed account stays owner (behaviour before U7); once any list is set,
  * an allowed account that is in none of them is a reviewer (least privilege).
@@ -40,8 +41,29 @@ const RULES: { method: RegExp; path: RegExp; roles: readonly Role[] }[] = [
   // Review: comments by anyone, decisions by approvers.
   { method: /./, path: /^\/api\/projects\/:project_id\/comments(\/|$)/, roles: ALL },
   { method: /./, path: /^\/api\/projects\/:project_id\/review$/, roles: APPROVE },
-  { method: /./, path: /^\/api\/projects\/:project_id\/variant-approval$/, roles: APPROVE },
-  { method: /./, path: /^\/api\/projects\/:project_id\/engine\/jobs\/:job_id\/batch\/decide$/, roles: APPROVE },
+  // Keputusan owner 16 Des: Batch Remix tanpa tingkatan. Memilih/menyetujui varian batch dan
+  // merendernya boleh semua peran (Editor, Reviewer, Owner); aturan "render hanya varian disetujui" tetap.
+  { method: /./, path: /^\/api\/projects\/:project_id\/variant-approval$/, roles: ALL },
+  { method: /./, path: /^\/api\/projects\/:project_id\/engine\/jobs\/:job_id\/batch\/decide$/, roles: ALL },
+  // Render: terbuka untuk semua peran; handler menolak Reviewer bila proyeknya bukan varian Batch Remix (fitur batch). Varian tetap wajib disetujui dulu.
+  { method: /./, path: /^\/api\/projects\/:project_id\/(variants\/)?render$/, roles: ALL },
+  // Batalkan render: semua peran (handler menolak Reviewer bila proyeknya bukan varian Batch Remix).
+  { method: /^POST$/, path: /^\/api\/render\/jobs\/:job_id\/cancel$/, roles: ALL },
+  // Batalkan Susun dan atur potongan yang dikecualikan: semua peran (handler menolak Reviewer untuk job selain batch).
+  { method: /^POST$/, path: /^\/api\/projects\/:project_id\/engine\/jobs\/:job_id\/cancel$/, roles: ALL },
+  { method: /^POST$/, path: /^\/api\/engine\/batches\/:batch\/kecualikan$/, roles: ALL },
+  // Halaman Batch membuat proyek fitur batch lalu mengisi merek-nya sebelum Susun; semua peran boleh (handler menolak Reviewer untuk fitur lain / isian lain).
+  { method: /^POST$/, path: /^\/api\/projects$/, roles: ALL },
+  { method: /^POST$/, path: /^\/api\/projects\/:project_id\/meta$/, roles: ALL },
+  // Tanda klaim pada potongan: semua peran (keputusan owner 16 Des, tanpa tingkatan).
+  { method: /^POST$/, path: /^\/api\/engine\/batches\/:batch\/tag$/, roles: ALL },
+  // Riwayat batch (Sembunyikan / Hapus / Pulihkan): semua peran untuk proyek fitur batch; handler menolak Reviewer untuk fitur lain.
+  { method: /^POST$/, path: /^\/api\/projects\/:project_id\/hapus$/, roles: ALL },
+  { method: /^POST$/, path: /^\/api\/trash\/projects\/:project_id\/restore$/, roles: ALL },
+  // Unggah video bahan ke proyek fitur batch (langkah awal halaman Batch): semua peran; handler menolak Reviewer untuk tujuan lain.
+  { method: /^POST$/, path: /^\/api\/media\/import$/, roles: ALL },
+  // Susun (mesin): semua peran boleh untuk mode batch (termasuk "Hak pakai jelas"); mode lain ditolak di handler untuk Reviewer.
+  { method: /^POST$/, path: /^\/api\/projects\/:project_id\/engine\/jobs$/, roles: ALL },
   // Everything else that changes something: editors and the owner.
   { method: /./, path: /./, roles: EDIT },
 ];

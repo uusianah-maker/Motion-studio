@@ -61,9 +61,10 @@ describe('owner shot tags API', () => {
   it('owner only; validated; bulk; the stored tags reach job.json as koreksi_shot (browser cannot send them)', async () => {
     const s = await setup();
     const url = '/api/engine/batches/2026-11-13_video-winning/tag';
+    // Keputusan owner 16 Des: tanpa tingkatan, semua peran boleh memberi tanda klaim.
     for (const r of ['editor', 'reviewer'] as const) {
       s.setRole(r);
-      expect((await s.call(url, { set: { 'IN7#14': ['anti_kusut'] } })).status, r).toBe(403);
+      expect((await s.call(url, { set: { 'IN13#06': ['adem'] } })).status, r).toBe(200);
     }
     s.setRole('owner');
     const one = await s.call(url, { set: { 'IN7#14': ['anti_kusut'], 'IN13#06': [] } });

@@ -20,7 +20,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type BrandKit, assetKunci, brandReferences, exportBrandKit, readBrand, readBrandFor, sharedLibrary } from './brand.js';
+import { type BrandKit, assetKunci, brandReferences, exportBrandKit, listBrands, readBrand, readBrandFor, sharedLibrary } from './brand.js';
 import { OVERLAY_DEFAULT, type Overlay, validateOverlay } from './overlay.js';
 import { localDate } from './brandGuard.js';
 import { createLease, releaseLease, setLeaseStatus } from './deps.js';
@@ -52,6 +52,10 @@ export const ENGINE_DIR = '06_ENGINE';
 /** `.motionstudio/engine-ids/<job_id>`: one empty-ish file per job id ever handed out (R4). */
 export const ENGINE_ID_CLAIMS = 'engine-ids';
 export const MAX_ENGINE_LOG = 64 * 1024;
+/** Alasan abort() dari tombol Batal; alasan lain (server dimatikan) tidak dilabeli "dibatalkan pemakai". */
+export const DIBATALKAN_PEMAKAI = 'dibatalkan-pemakai';
+/** A10: batas mutlak sebuah job Pisah Audio yang masih menunjukkan kemajuan (6 jam). */
+export const PISAH_BATAS_MUTLAK_MS = 6 * 3_600_000;
 
 export interface EngineConfig {
   /** Engine DATA folder (konten/, aset/, .venv): cwd of the CLI; every path check stays inside it. */
@@ -106,6 +110,10 @@ export interface EngineStatus {
   /** Refusal (2) or failure (1) reason shown to the team. */
   alasan: string | null;
   lease_id: string | null;
+  /** C7: dibatalkan pemakai (bukan gagal); halaman menulis "Dibatalkan". */
+  dibatalkan?: true;
+  /** Gagal karena mesin yang terpasang belum punya perintah ini (dibaca dari log); halaman menampilkan pesan khusus. */
+  mesin_belum_mendukung?: true;
 }
 
 export interface EngineBrief {
@@ -380,31 +388,32 @@ export function validateEngineJob(x: unknown): EngineJobInput {
     const bo = (o.batch ?? {}) as Record<string, unknown>;
     const ok = ['batch', 'jumlah', 'tujuan', 'seed', 'izinkan_musik_tanpa_lisensi', 'akun_sendiri', 'hak_pakai_jelas', 'shot_tiktok', 'vo_batch', 'buang_otomatis', 'batas_durasi'];
     const be = Object.keys(bo).filter((k) => !ok.includes(k));
-    if (be.length) bad(`batch: field tidak dikenal ${be.join(', ')}`);
+    if (be.length) bad('Ada isian batch yang tidak dikenali. Muat ulang halaman lalu coba lagi.');
     const name = str(bo.batch, 'nama batch', 80, false);
-    if (!isBatchName(name)) bad('nama batch: mulai huruf/angka, lalu huruf, angka, _ . -');
+    if (!isBatchName(name)) bad('Nama batch harus mulai dengan huruf atau angka, lalu hanya huruf, angka, garis bawah, titik, atau tanda minus.');
     const jumlah = bo.jumlah;
-    if (typeof jumlah !== 'number' || !Number.isInteger(jumlah) || jumlah < 1 || jumlah > 50) bad('jumlah varian 1–50');
+    if (typeof jumlah !== 'number' || !Number.isInteger(jumlah) || jumlah < 1 || jumlah > 50) bad('Jumlah varian harus antara 1 dan 50.');
     const tujuan = str(bo.tujuan ?? 'konversi', 'tujuan', 30, false);
-    const bool = (k: string) => (bo[k] === undefined ? undefined : typeof bo[k] === 'boolean' ? (bo[k] as boolean) : bad(`batch.${k} harus true/false`));
+    const bool = (k: string) => (bo[k] === undefined ? undefined : typeof bo[k] === 'boolean' ? (bo[k] as boolean) : bad('Pilihan ini harus dicentang atau tidak dicentang.'));
     const akun = bo.akun_sendiri;
-    if (akun !== undefined && (!Array.isArray(akun) || akun.length > 20 || !akun.every((a) => typeof a === 'string' && /^@?[A-Za-z0-9_.]{1,40}$/.test(a)))) bad('akun_sendiri harus daftar @akun');
+    if (akun !== undefined && (!Array.isArray(akun) || akun.length > 20 || !akun.every((a) => typeof a === 'string' && /^@?[A-Za-z0-9_.]{1,40}$/.test(a)))) bad('Akun sendiri harus berupa daftar akun seperti @namaakun.');
     // Contract §8: VO taken from another batch (pictures stay from `batch`).
     const voBatch = bo.vo_batch === undefined || bo.vo_batch === '' ? undefined : str(bo.vo_batch, 'vo_batch', 80, false);
-    if (voBatch !== undefined && !isBatchName(voBatch)) bad('vo_batch: mulai huruf/angka, lalu huruf, angka, _ . -');
+    if (voBatch !== undefined && !isBatchName(voBatch)) bad('Nama batch narasi harus mulai dengan huruf atau angka, lalu huruf, angka, garis bawah, titik, atau tanda hubung.');
     // Kinds of VO sentence the engine may drop by itself (superlatif, urgensi, live, musiman, …). Default [] = none.
     const buang = bo.buang_otomatis;
-    if (buang !== undefined && (!Array.isArray(buang) || buang.length > 20 || !buang.every((a) => typeof a === 'string' && a.trim().length > 0 && a.length <= 60))) bad('buang_otomatis harus daftar alasan (maks 20, tiap alasan maks 60 karakter)');
+    if (buang !== undefined && (!Array.isArray(buang) || buang.length > 20 || !buang.every((a) => typeof a === 'string' && a.trim().length > 0 && a.length <= 60))) bad('Daftar alasan yang dibuang otomatis tidak sah (maks 20 alasan, tiap alasan maks 60 huruf)');
     // [min, maks] seconds, or null = no limit (owner's decision; default).
     const batas = bo.batas_durasi;
-    if (batas !== undefined && batas !== null && (!Array.isArray(batas) || batas.length !== 2 || !batas.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 600) || (batas[0] as number) > (batas[1] as number))) bad('batas_durasi harus [min, maks] detik (0–600, min ≤ maks) atau null');
-    if (bo.seed !== undefined && (typeof bo.seed !== 'number' || !Number.isInteger(bo.seed) || bo.seed < 0)) bad('seed harus bilangan bulat ≥ 0');
+    if (batas !== undefined && batas !== null && (!Array.isArray(batas) || batas.length !== 2 || !batas.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 600) || (batas[0] as number) > (batas[1] as number))) bad('Batas durasi tidak sah (dua angka detik 0–600, kecil dulu lalu besar)');
+    if (bo.seed !== undefined && (typeof bo.seed !== 'number' || !Number.isInteger(bo.seed) || bo.seed < 0)) bad('Angka acak harus bilangan bulat 0 atau lebih');
     batch = {
       batch: name,
       jumlah: jumlah as number,
       tujuan,
       ...(bo.seed !== undefined ? { seed: bo.seed as number } : {}),
-      ...(bool('izinkan_musik_tanpa_lisensi') !== undefined ? { izinkan_musik_tanpa_lisensi: bool('izinkan_musik_tanpa_lisensi')! } : {}),
+      // 16 Des (keputusan owner): Batch Remix dikunci narasi saja. "Musik tanpa lisensi" tidak dipakai lagi:
+      // kalau halaman lama masih mengirimnya, diabaikan (tidak diteruskan ke mesin).
       ...(akun !== undefined ? { akun_sendiri: akun as string[] } : {}),
       ...(bool('hak_pakai_jelas') !== undefined ? { hak_pakai_jelas: bool('hak_pakai_jelas')! } : {}),
       ...(bool('shot_tiktok') !== undefined ? { shot_tiktok: bool('shot_tiktok')! } : {}),
@@ -412,8 +421,10 @@ export function validateEngineJob(x: unknown): EngineJobInput {
       ...(buang !== undefined ? { buang_otomatis: [...new Set((buang as string[]).map((a) => a.trim()))] } : {}),
       ...(batas !== undefined ? { batas_durasi: batas === null ? null : ([(batas as number[])[0], (batas as number[])[1]] as [number, number]) } : {}),
     };
-  } else if (o.batch !== undefined) bad('batch hanya untuk mode batch');
-  return { project_id: o.project_id as string, mode: o.mode as 'generate' | 'batch', sources, preset, brief, ai: (o.ai as boolean) ?? false, ...(o.mode_ops ? { mode_ops: o.mode_ops as 'kompat' | 'u3' } : {}), ...(batch ? { batch } : {}), ...(o.abaikan_cek_ucapan === true ? { abaikan_cek_ucapan: true as const } : {}), ...audioPilihan(o.audio_pilihan), ...(o.overlay !== undefined ? { overlay: validateJobOverlays(o.overlay) } : {}), ...(o.penutup !== undefined ? { penutup: validateJobPenutup(o.penutup) } : {}), ...(o.vo !== undefined && o.vo !== null ? { vo: validateJobVo(o.vo, o.audio_pilihan) } : {}) };
+  } else if (o.batch !== undefined) bad('Pengaturan batch hanya untuk Batch Remix');
+  const audio = audioPilihan(o.audio_pilihan);
+  if (o.mode === 'batch' && (audio.audio_pilihan === 'musik' || audio.audio_pilihan === 'keduanya')) bad('Batch Remix memakai narasi saja, tanpa musik.');
+  return { project_id: o.project_id as string, mode: o.mode as 'generate' | 'batch', sources, preset, brief, ai: (o.ai as boolean) ?? false, ...(o.mode_ops ? { mode_ops: o.mode_ops as 'kompat' | 'u3' } : {}), ...(batch ? { batch } : {}), ...(o.abaikan_cek_ucapan === true ? { abaikan_cek_ucapan: true as const } : {}), ...(o.mode === 'batch' ? { audio_pilihan: 'vo' as const } : audio), ...(o.overlay !== undefined ? { overlay: validateJobOverlays(o.overlay) } : {}), ...(o.penutup !== undefined ? { penutup: validateJobPenutup(o.penutup) } : {}), ...(o.vo !== undefined && o.vo !== null ? { vo: validateJobVo(o.vo, o.audio_pilihan) } : {}) };
 }
 
 const PISAH_SRC = /^\$sumber:([A-Za-z0-9_-]{1,40})$/;
@@ -427,7 +438,7 @@ function validatePisahJob(o: Record<string, unknown>): EngineJobInput {
   const sources = (o.sources as unknown[]).map((s, i) => {
     const so = (s ?? {}) as Record<string, unknown>;
     const r = (so.ref ?? {}) as Record<string, unknown>;
-    if (typeof so.kunci !== 'string' || !PISAH_SRC.test(so.kunci)) bad(`sources[${i}].kunci harus $sumber:<nama file>`);
+    if (typeof so.kunci !== 'string' || !PISAH_SRC.test(so.kunci)) bad(`Video ${i + 1}: nama berkasnya tidak dikenali. Unggah ulang videonya.`);
     if (!isSafeId(r.media_id) || !isSafeId(r.version_id)) bad(`sources[${i}].ref tidak valid`);
     return { kunci: so.kunci as string, ref: { media_id: r.media_id as string, version_id: r.version_id as string } };
   });
@@ -436,9 +447,9 @@ function validatePisahJob(o: Record<string, unknown>): EngineJobInput {
   if (new Set(sources.map((s) => s.ref.version_id)).size !== sources.length) bad('video yang sama dipilih dua kali');
   const po = (o.pisah ?? {}) as Record<string, unknown>;
   const pe = Object.keys(po).filter((k) => !['batch', 'video_saja'].includes(k));
-  if (pe.length) bad(`pisah: field tidak dikenal ${pe.join(', ')}`);
+  if (pe.length) bad('Ada isian pemisahan yang tidak dikenali. Muat ulang halaman lalu coba lagi.');
   const name = str(po.batch, 'nama batch', 80, false);
-  if (!isBatchName(name)) bad('nama batch: mulai huruf/angka, lalu huruf, angka, _ . -');
+  if (!isBatchName(name)) bad('Nama batch harus mulai dengan huruf atau angka, lalu hanya huruf, angka, garis bawah, titik, atau tanda minus.');
   if (po.video_saja !== undefined && typeof po.video_saja !== 'boolean') bad('pisah.video_saja harus true/false');
   return {
     project_id: o.project_id as string,
@@ -823,6 +834,39 @@ async function visualJob(ws: Workspace, input: EngineJobInput, masuk: string | u
   return { ...rest, jalur: file.replace(/\\/g, '/'), masuk };
 }
 
+/** Tanda di log bahwa perintah mesin belum ada (mesin lebih tua dari aplikasi). */
+const MESIN_BELUM = /invalid choice|unrecognized arguments|perintah .{0,40}(tidak dikenal|belum (ada|tersedia))/i;
+/** Hanya beberapa baris terakhir log yang dicek (peringatan biasa di tengah log tidak boleh dianggap mesin lama). */
+const ekorLog = (log: string, baris = 5) => log.trimEnd().split(/\r?\n/).slice(-baris).join('\n');
+const AKUN_RE = /^@?[A-Za-z0-9_.]{1,40}$/;
+const akunBersih = (v: unknown): string | null => {
+  const t = typeof v === 'string' ? v.trim() : '';
+  return AKUN_RE.test(t) ? (t.startsWith('@') ? t : `@${t}`) : null;
+};
+/** Akun TikTok sebuah merek (logo di video bahan memakai akun TikTok); kalau tidak ada, akun pertama yang sah. */
+const akunMerek = (k: Pick<BrandKit, 'handles'>): string | null => akunBersih(k.handles?.tiktok) ?? Object.values(k.handles ?? {}).map(akunBersih).find((a): a is string => !!a) ?? null;
+
+/**
+ * Kontrak §34.1 (16 Des): yang ditambahkan server ke job.json Batch Remix.
+ *  - `merek_ruang_kerja`: nama + akun semua merek di ruang kerja (A4), supaya mesin tahu mana "toko lain"
+ *    dan nama merek sendiri tidak ikut terbuang;
+ *  - `akun_sendiri` TIDAK diisi otomatis (A5): isian itu menyingkirkan bahan berlogo akun lain walau hak pakai
+ *    jelas; akun merek di Brand Kit cukup lewat `merek_ruang_kerja` (mesin §34 memberi peringatan, bukan membuang).
+ */
+export async function batchExtras(ws: Workspace): Promise<Record<string, unknown>> {
+  const merek: { nama: string; handle?: string; kode?: string }[] = [];
+  const lihat = new Set<string>();
+  for (const b of await listBrands(ws).catch(() => [] as BrandKit[])) {
+    const nama = (b.name ?? '').trim().slice(0, 80);
+    if (!nama || lihat.has(nama.toLowerCase())) continue;
+    lihat.add(nama.toLowerCase());
+    const handle = akunMerek(b);
+    merek.push({ nama, ...(handle ? { handle } : {}), ...(b.kode ? { kode: b.kode } : {}) });
+    if (merek.length >= 50) break;
+  }
+  return merek.length ? { merek_ruang_kerja: merek } : {};
+}
+
 export async function prepareEngineJob(ws: Workspace, input: EngineJobInput, opts: { now?: number; actor?: 'user' } = {}): Promise<EngineStatus> {
   const project = await readProject(ws, input.project_id);
   const kit = await readBrandFor(ws, project.brand_id);
@@ -879,7 +923,7 @@ export async function prepareEngineJob(ws: Workspace, input: EngineJobInput, opt
       for (const s of input.sources) {
         const dest = await withSourceFile(ws, s.ref, async (abs) => {
           const ext = path.extname(abs).toLowerCase();
-          if (ext !== '.mp4' && ext !== '.mov') bad(`${s.kunci.slice(8)}: Pisah Audio hanya untuk video .mp4 / .mov`);
+          if (ext !== '.mp4' && ext !== '.mov') bad(`${s.kunci.slice(8)}: video harus berformat .mp4 atau .mov`);
           const d = path.join(masuk, `${s.kunci.slice(8)}${ext}`);
           await fsp.copyFile(abs, d);
           return d;
@@ -911,6 +955,7 @@ export async function prepareEngineJob(ws: Workspace, input: EngineJobInput, opt
       ...(input.mode_ops ? { mode_ops: input.mode_ops } : {}),
       ...(input.abaikan_cek_ucapan ? { abaikan_cek_ucapan: true } : {}),
       ...(input.batch ?? {}),
+      ...(input.mode === 'batch' ? await batchExtras(ws) : {}),
       ...(input.pisah ?? {}),
       ...(input.audio_pilihan ? { audio_pilihan: input.audio_pilihan } : {}),
       // "auto" / empty BPM are left out, so a chosen preset's beat defaults can apply (§17.5).
@@ -1021,7 +1066,7 @@ export async function runEngineJob(
   cfg: EngineConfig,
   projectId: string,
   jobId: string,
-  opts: { mode?: EngineMode; signal?: AbortSignal; onProgress?: (s: EngineStatus) => void; spawnImpl?: Spawner } = {},
+  opts: { mode?: EngineMode; signal?: AbortSignal; onProgress?: (s: EngineStatus) => void; spawnImpl?: Spawner; sebelumMulai?: (info: { batch: string; signal?: AbortSignal }) => Promise<unknown> } = {},
 ): Promise<EngineStatus> {
   let s = await readEngineStatus(ws, projectId, jobId);
   const jdir = jobAbs(ws, projectId, jobId);
@@ -1033,9 +1078,22 @@ export async function runEngineJob(
   await writeStatus(ws, s);
   if (s.lease_id) await setLeaseStatus(ws, { lease_id: s.lease_id, status: 'running', actor: 'user' }).catch(() => undefined);
   opts.onProgress?.(s);
+  // Batch lama tanpa tanda gambar diam: dicek dulu sekali (prioritas rendah, tanpa tombol baru). Tidak pernah menggagalkan job.
+  if (mode === 'batch' && opts.sebelumMulai && !opts.signal?.aborted) {
+    const jb = await readJson<{ batch?: unknown }>(path.join(jdir, 'job.json')).catch(() => null);
+    if (isBatchName(jb?.batch)) {
+      s = { ...s, tahap: 'cek_gambar_diam', pesan: 'Memeriksa gambar diam di bahan lama (hanya sekali per batch)…' };
+      await writeStatus(ws, s);
+      opts.onProgress?.({ ...s });
+      await opts.sebelumMulai({ batch: jb.batch, ...(opts.signal ? { signal: opts.signal } : {}) }).catch(() => undefined);
+      s = { ...s, tahap: 'mulai', pesan: '' };
+    }
+  }
   let log = '';
   let lastWrite = 0;
   let writing: Promise<void> = Promise.resolve(); // progress writes in order, finished before the final one
+  let terlalu_lama = false;
+  let kena_mutlak = false; // batas mutlak Pisah (6 jam) tercapai walau kemajuan masih ada
   let code = await new Promise<number>((resolve) => {
     if (opts.signal?.aborted) {
       log += '[Motion Studio] dibatalkan sebelum mesin mulai';
@@ -1045,16 +1103,35 @@ export async function runEngineJob(
     let child: ReturnType<Spawner>;
     try {
       child = (opts.spawnImpl ?? spawn)(cfg.command, [cfg.script, mode, jdir], { cwd: cfg.root, windowsHide: true, env: engineEnv(process.env, cfg) });
-      lowerPriority(child, undefined, mode === 'pola' || mode === 'outfit' ? 'idle' : 'below'); // Whisper / Demucs / FFmpeg children inherit it; baca video contoh dan Ganti Outfit (deteksi orang) paling rendah
+      lowerPriority(child, undefined, mode === 'pola' || mode === 'outfit' || mode === 'pisah' ? 'idle' : 'below'); // Whisper / Demucs / FFmpeg children inherit it; baca video contoh dan Ganti Outfit (deteksi orang) paling rendah
     } catch (e) {
       log += `tidak bisa menjalankan mesin: ${String(e)}`;
       resolve(1);
       return;
     }
-    const timer = setTimeout(() => {
-      log += `\n[Motion Studio] mesin dihentikan setelah ${Math.round(cfg.timeout_ms / 60000)} menit`;
+    // A10: Pisah Audio / pustaka potongan berjalan per video dan bisa jauh lebih lama dari batas biasa.
+    // Batasnya dihitung dari KEMAJUAN terakhir (tiap video selesai menggeser persen/pesan), bukan dari
+    // awal job, dengan batas mutlak supaya tidak menggantung selamanya.
+    const berdasarkanKemajuan = mode === 'pisah';
+    const batasMutlak = Date.now() + Math.max(cfg.timeout_ms, PISAH_BATAS_MUTLAK_MS);
+    let kemajuan = '';
+    const batasan = () => {
+      log += `\n[Motion Studio] mesin dihentikan setelah ${Math.round(cfg.timeout_ms / 60000)} menit${berdasarkanKemajuan ? ' tanpa kemajuan' : ''}`;
+      terlalu_lama = true;
+      if (berdasarkanKemajuan && Date.now() >= batasMutlak - 100) kena_mutlak = true;
       killTree(child);
-    }, cfg.timeout_ms);
+    };
+    let timer = setTimeout(batasan, cfg.timeout_ms);
+    const perbaruiBatas = () => {
+      if (!berdasarkanKemajuan) return;
+      const sisa = batasMutlak - Date.now();
+      clearTimeout(timer);
+      if (sisa <= 0) {
+        batasan();
+        return;
+      }
+      timer = setTimeout(batasan, Math.min(cfg.timeout_ms, sisa));
+    };
     const onAbort = () => {
       log += '\n[Motion Studio] dibatalkan';
       killTree(child);
@@ -1075,6 +1152,11 @@ export async function runEngineJob(
           if (typeof p.tahap === 'string') s.tahap = p.tahap.slice(0, 40);
           if (typeof p.persen === 'number' && Number.isFinite(p.persen)) s.persen = Math.max(0, Math.min(100, Math.round(p.persen)));
           if (typeof p.pesan === 'string') s.pesan = p.pesan.slice(0, 200);
+          const k = `${s.tahap}|${s.persen}|${s.pesan}`;
+          if (k !== kemajuan) {
+            kemajuan = k;
+            perbaruiBatas();
+          }
           opts.onProgress?.({ ...s });
           const t = Date.now();
           if (t - lastWrite > 500) {
@@ -1109,7 +1191,9 @@ export async function runEngineJob(
   const resultFile = mode === 'pisah' ? 'pisah.json' : mode === 'tts' ? 'tts.json' : mode === 'visual' ? 'visual.json' : mode === 'suara_profil' ? 'suara_profil.json' : 'rencana.json';
   const rencana = await readJson<{ status?: string; alasan?: string }>(path.join(jdir, 'out', resultFile)).catch(() => null);
   if (code === 0 && rencana?.status === 'ditolak') code = 2; // contract §5.1: the plan itself says refused
-  // The log tail can hold local paths (D:\...): never shown to the browser as is.
+  // Kalimat biasa (tanpa catatan teknis) hanya untuk Batch dan Pisah; mode lain tetap menampilkan ekor log seperti dulu.
+  const kalimatBiasa = mode === 'batch' || mode === 'pisah';
+  // Ekor log bisa memuat path lokal (D:\...): tidak pernah ke browser apa adanya.
   const tail = scrubPaths(log.trim().split('\n').slice(-3).join(' · ')).slice(0, 300);
   if (code === 0) {
     const outfitTahap = mode === 'outfit' ? ((await readJson<{ outfit?: { tahap?: string } }>(path.join(jdir, 'job.json')))?.outfit?.tahap ?? 'siapkan') : null;
@@ -1117,10 +1201,13 @@ export async function runEngineJob(
     const okFiles = await fsp.stat(path.join(jdir, 'out', need)).catch(() => null);
     s = okFiles
       ? { ...s, state: 'siap', tahap: 'selesai', persen: 100, ...(rencana?.status === 'perlu_keputusan' ? { pesan: 'Perlu keputusan tim (lihat kartu rencana)' } : {}) }
-      : { ...s, state: 'gagal', alasan: `Mesin selesai tanpa ${need}` };
+      : { ...s, state: 'gagal', alasan: kalimatBiasa ? 'Mesin selesai tetapi hasilnya tidak lengkap. Coba jalankan lagi; kalau tetap begitu, kabari admin.' : `Mesin selesai tanpa ${need}` };
   } else if (code === 2) s = { ...s, state: 'ditolak', alasan: scrubPaths(typeof rencana?.alasan === 'string' ? rencana.alasan : 'Input ditolak mesin').slice(0, 300) };
   // Contract v0.3.2a: on a technical failure the result file may say why (`status: "gagal"`).
-  else s = { ...s, state: 'gagal', alasan: (rencana?.status === 'gagal' && typeof rencana.alasan === 'string' && rencana.alasan.trim() ? scrubPaths(rencana.alasan) : tail || `Mesin gagal (kode ${code})`).slice(0, 300) };
+  else if (opts.signal?.aborted && opts.signal.reason === DIBATALKAN_PEMAKAI) s = { ...s, state: 'gagal', alasan: kalimatBiasa ? 'Dibatalkan oleh pemakai.' : (tail || 'Dibatalkan oleh pemakai.'), dibatalkan: true };
+  else if (terlalu_lama && kalimatBiasa) s = { ...s, state: 'gagal', alasan: kena_mutlak ? 'Pemisahan dihentikan setelah 6 jam. Unggah videonya dalam beberapa kali.' : `Mesin dihentikan karena terlalu lama (lebih dari ${Math.round(cfg.timeout_ms / 60000)} menit${mode === 'pisah' ? ' tanpa kemajuan' : ''}). Coba lagi; untuk video yang banyak, unggah dalam beberapa kali.` };
+  // Alasan dari mesin sudah kalimat biasa. Catatan teknis (ekor log) TIDAK ikut ke layar; ada di log job.
+  else s = { ...s, ...(MESIN_BELUM.test(ekorLog(log)) ? { mesin_belum_mendukung: true as const } : {}), state: 'gagal', alasan: (rencana?.status === 'gagal' && typeof rencana.alasan === 'string' && rencana.alasan.trim() ? scrubPaths(rencana.alasan) : kalimatBiasa ? 'Mesin berhenti sebelum selesai. Coba jalankan lagi; kalau tetap begitu, kabari admin.' : tail || `Mesin gagal (kode ${code})`).slice(0, 300) };
   s = { ...s, exit_code: code, finished_at: ws.clock.now() };
   if (s.lease_id) {
     await releaseLease(ws, { lease_id: s.lease_id, outcome: s.state === 'siap' ? 'completed' : 'failed', actor: 'user' }).catch(() => undefined);
@@ -1170,12 +1257,12 @@ export async function continueRefusedJob(ws: Workspace, projectId: string, jobId
 }
 
 /** A job left `berjalan` / `menunggu` by a server that stopped: mark it failed, free its lease. */
-export async function settleOrphanJob(ws: Workspace, s: EngineStatus, alasan = 'Terhenti (server dimulai ulang); jalankan lagi'): Promise<EngineStatus> {
+export async function settleOrphanJob(ws: Workspace, s: EngineStatus, alasan = 'Terhenti (server dimulai ulang); jalankan lagi', dibatalkan = false): Promise<EngineStatus> {
   if (s.state !== 'berjalan' && s.state !== 'menunggu') return s;
   if (s.lease_id) await releaseLease(ws, { lease_id: s.lease_id, outcome: 'failed', actor: 'user' }).catch(() => undefined);
   // A Pisah Audio job never run (cancelled in the queue / server restart): drop its copies of the uploads.
   if (s.mode === 'pisah') await removeMasuk(jobAbs(ws, s.project_id, s.job_id));
-  const out: EngineStatus = { ...s, state: 'gagal', alasan, lease_id: null, finished_at: ws.clock.now() };
+  const out: EngineStatus = { ...s, state: 'gagal', alasan, lease_id: null, finished_at: ws.clock.now(), ...(dibatalkan ? { dibatalkan: true as const } : {}) };
   await writeStatus(ws, out);
   return out;
 }
@@ -1346,7 +1433,7 @@ export function autoLogoOp(kit: BrandKit, ops: readonly Record<string, unknown>[
 /** Batch Remix table (`out/batch.json`) as written by the engine. */
 export async function readEngineBatch(ws: Workspace, projectId: string, jobId: string): Promise<Record<string, unknown>> {
   const b = await readJson<Record<string, unknown>>(path.join(jobAbs(ws, projectId, jobId), 'out', 'batch.json'));
-  if (!b) throw new StorageError('NOT_FOUND', 'batch.json belum ada');
+  if (!b) throw new StorageError('NOT_FOUND', 'Hasil susun belum ada. Coba Susun lagi.');
   return b;
 }
 
@@ -1357,11 +1444,11 @@ export interface PisahFile {
   musik: boolean;
 }
 /** `out/pisah.json` (Pisah Audio): what was split, without local paths. */
-export async function readPisahResult(ws: Workspace, projectId: string, jobId: string): Promise<{ batch: string | null; files: PisahFile[]; ditolak: { file: string; alasan: string }[]; alasan: string | null }> {
+export async function readPisahResult(ws: Workspace, projectId: string, jobId: string): Promise<{ batch: string | null; files: PisahFile[]; ditolak: { file: string; alasan: string }[]; video_gagal: { file: string; alasan: string }[]; alasan: string | null }> {
   const s = await readEngineStatus(ws, projectId, jobId);
   if (s.mode !== 'pisah') bad('Job ini bukan Pisah Audio');
   const r = await readJson<unknown>(path.join(jobAbs(ws, projectId, jobId), 'out', 'pisah.json'));
-  if (!r) throw new StorageError('NOT_FOUND', 'pisah.json belum ada');
+  if (!r) throw new StorageError('NOT_FOUND', 'Hasil pemisahan belum ada. Coba pisahkan lagi.');
   const o = (Array.isArray(r) ? { hasil: r } : r) as Record<string, unknown>;
   const list = (Array.isArray(o.hasil) ? o.hasil : Array.isArray(o.file) ? o.file : Array.isArray(o.files) ? o.files : []) as Record<string, unknown>[];
   const job = await readJson<{ batch?: unknown }>(path.join(jobAbs(ws, projectId, jobId), 'job.json'));
@@ -1374,6 +1461,11 @@ export async function readPisahResult(ws: Workspace, projectId: string, jobId: s
       .slice(0, 200)
       .filter((f) => f && base(f.file))
       .map((f) => ({ file: base(f.file), alasan: scrubPaths(typeof f.alasan === 'string' ? f.alasan : 'dilewati mesin').slice(0, 200) })),
+    // A10 (mesin): video rusak / gagal diproses dilewati, yang lain tetap selesai.
+    video_gagal: (Array.isArray(o.video_gagal) ? (o.video_gagal as Record<string, unknown>[]) : [])
+      .slice(0, 200)
+      .filter((f) => f && base(f.file))
+      .map((f) => ({ file: base(f.file), alasan: scrubPaths(typeof f.alasan === 'string' ? f.alasan : 'dilewati mesin').slice(0, 300) })),
     alasan: typeof o.alasan === 'string' ? scrubPaths(o.alasan).slice(0, 300) : null,
   };
 }
@@ -1426,9 +1518,110 @@ export async function readEngineBatchView(ws: Workspace, projectId: string, jobI
         .map((o) => ({ teks: (o.text as string).slice(0, 300), dari: (o.start_ms as number) / 1000, sampai: ((o.start_ms as number) + (o.duration_ms as number)) / 1000, shot: [] }));
       sumber = kalimat.length ? 'ops' : null;
     }
-    varian.push({ ...r, kalimat, kalimat_sumber: sumber });
+    varian.push({ ...r, ...peringatanView(r), kalimat, kalimat_sumber: sumber });
   }
-  return { ...batch, varian };
+  return { ...batch, ...alasanBatchView(batch), varian };
+}
+
+// ------------------------------------------------------------------ alasan mesin untuk layar (kontrak §34)
+
+const teksBersih = (v: unknown, max = 400): string => (typeof v === 'string' ? scrubPaths(v).trim().slice(0, max) : '');
+/** Saran dari mesin lama yang menyuruh melepas bahan batch lama dibuang (keputusan owner 16 Des: tidak ada tombol lepas bahan). */
+export const tindakanBisa = (v: unknown): string => teksBersih(v).replace(/,\s*atau lepaskan bahan[^.]*\./i, '.');
+const LEVEL = ['info', 'warn', 'block'] as const;
+const KELOMPOK = /^[a-z_]{1,40}$/;
+const PESAN_LAMA = 'Mesin memberi catatan pada varian ini (versi lama), periksa videonya sebelum dipilih.';
+
+/**
+ * Peringatan satu varian (kontrak §34.2) dalam bentuk yang aman dan siap tampil: hanya `pesan` kalimat
+ * biasa, tanpa path lokal. `ikut_pilih_semua` = aturan layar: varian ⚠ (cek gagal / ada blokir),
+ * UJI (bukan iklan) atau rusak tidak ikut "Pilih semua"; boleh dipilih satu-satu.
+ */
+export function peringatanView(r: Record<string, unknown>): {
+  peringatan: { level: (typeof LEVEL)[number]; jenis: string; pesan: string; detik?: number }[];
+  kalimat_dibuang: { teks: string; pesan: string; kelompok: string; dari: number | null; sampai: number | null }[];
+  status_cek: 'lulus' | 'perhatian' | 'gagal';
+  ikut_pilih_semua: boolean;
+} {
+  const list = (x: unknown) => (Array.isArray(x) ? (x as Record<string, unknown>[]) : []);
+  const peringatan = list(r.peringatan)
+    .slice(0, 60)
+    .map((w) => {
+      // Batch lama (sebelum §34) tidak punya `pesan`: tetap tampil dengan kalimat cadangan, jangan dibuang.
+      const pesan = teksBersih(w?.pesan) || PESAN_LAMA;
+      const level = (LEVEL as readonly unknown[]).includes(w.level) ? (w.level as (typeof LEVEL)[number]) : 'warn';
+      const d = num(w.detik);
+      return { level, jenis: typeof w.jenis === 'string' && KELOMPOK.test(w.jenis) ? w.jenis : 'lain', pesan, ...(d !== null ? { detik: d } : {}) };
+    })
+    .filter((w): w is NonNullable<typeof w> => !!w)
+    // Yang memblokir paling atas.
+    .sort((a, b) => LEVEL.indexOf(b.level) - LEVEL.indexOf(a.level));
+  // ⚠ tanpa alasan sama sekali (batch lama, qc_lulus=false): klik ⚠ tetap menampilkan satu kalimat.
+  if (!peringatan.length && r.qc_lulus === false) peringatan.push({ level: 'warn', jenis: 'lain', pesan: PESAN_LAMA });
+  const kalimat_dibuang = list(r.kalimat_dibuang)
+    .slice(0, 100)
+    .map((k) => ({ teks: teksBersih(k?.teks, 300), pesan: teksBersih(k?.pesan), kelompok: typeof k?.kelompok === 'string' && KELOMPOK.test(k.kelompok) ? k.kelompok : 'lain', dari: num(k?.dari), sampai: num(k?.sampai) }))
+    .filter((k) => k.pesan || k.teks);
+  const status_cek = r.status_cek === 'lulus' || r.status_cek === 'perhatian' || r.status_cek === 'gagal' ? r.status_cek : peringatan.some((w) => w.level === 'block') || r.qc_lulus === false ? 'gagal' : peringatan.some((w) => w.level === 'warn') ? 'perhatian' : 'lulus';
+  const ikut_pilih_semua = r.qc_lulus !== false && r.bukan_iklan !== true && !r.rusak && status_cek !== 'gagal';
+  return { peringatan, kalimat_dibuang, status_cek, ikut_pilih_semua };
+}
+
+/** Alasan tingkat batch (§34.3) berkalimat biasa: hanya teks yang aman; kode lama (`alasan`) tidak diteruskan. */
+function alasanBatchView(b: Record<string, unknown>): Record<string, unknown> {
+  const list = (x: unknown) => (Array.isArray(x) ? (x as Record<string, unknown>[]) : []);
+  const strs = (x: unknown) => (Array.isArray(x) ? x.map((t) => tindakanBisa(t)).filter(Boolean).slice(0, 20) : []);
+  return {
+    vo_ditolak: list(b.vo_ditolak)
+      .slice(0, 100)
+      .map((v) => {
+        const id = typeof v?.id === 'string' ? v.id.slice(0, 40) : '';
+        // Data lama: hanya {id, alasan} tanpa kalimat; tetap tampil dengan kalimat cadangan.
+        const pesan = teksBersih(v?.pesan) || (typeof v?.alasan === 'string' && v.alasan.trim() ? `Narasi ${id || 'ini'} tidak dipakai (catatan versi lama mesin).` : '');
+        return { id, pesan, tindakan: tindakanBisa(v?.tindakan) };
+      })
+      .filter((v) => v.pesan),
+    calon_ditolak_pesan: list(b.calon_ditolak_pesan)
+      .slice(0, 30)
+      .map((v) => ({ jumlah: typeof v?.jumlah === 'number' && Number.isFinite(v.jumlah) ? v.jumlah : 0, pesan: teksBersih(v?.pesan), tindakan: tindakanBisa(v?.tindakan) }))
+      .filter((v) => v.pesan),
+    saran_tindakan: strs(b.saran_tindakan),
+    alasan_kurang: teksBersih(b.alasan_kurang, 600) || null,
+    musik_dilewati: list(b.musik_dilewati)
+      .slice(0, 20)
+      .map((v) => ({ pesan: teksBersih(v?.pesan) }))
+      .filter((v) => v.pesan),
+  };
+}
+
+export interface PenolakanBatch {
+  alasan: string;
+  narasi_tidak_dipakai: { id: string; pesan: string; tindakan: string }[];
+  calon_ditolak: { jumlah: number; pesan: string; tindakan: string }[];
+  saran: string[];
+}
+/**
+ * A2: sebab sebuah Batch Remix ditolak mesin ("tidak ada varian"): `out/rencana.json` → `alasan` dan
+ * `rincian` (kontrak §34.3). Semuanya kalimat biasa; null kalau job ini tidak ditolak / belum ada rinciannya.
+ */
+export async function readPenolakanBatch(ws: Workspace, projectId: string, jobId: string): Promise<PenolakanBatch | null> {
+  const s = await readEngineStatus(ws, projectId, jobId);
+  if (s.mode !== 'batch' || s.state !== 'ditolak') return null;
+  const r = await readJson<{ alasan?: unknown; rincian?: Record<string, unknown> }>(path.join(jobAbs(ws, projectId, jobId), 'out', 'rencana.json')).catch(() => null);
+  const list = (x: unknown) => (Array.isArray(x) ? (x as Record<string, unknown>[]) : []);
+  const rin = (r?.rincian ?? {}) as Record<string, unknown>;
+  return {
+    alasan: teksBersih(r?.alasan, 1200) || teksBersih(s.alasan, 600),
+    narasi_tidak_dipakai: list(rin.narasi_tidak_dipakai)
+      .slice(0, 100)
+      .map((v) => ({ id: typeof v?.id === 'string' ? v.id.slice(0, 40) : '', pesan: teksBersih(v?.pesan), tindakan: tindakanBisa(v?.tindakan) }))
+      .filter((v) => v.pesan),
+    calon_ditolak: list(rin.calon_ditolak)
+      .slice(0, 30)
+      .map((v) => ({ jumlah: typeof v?.jumlah === 'number' && Number.isFinite(v.jumlah) ? v.jumlah : 0, pesan: teksBersih(v?.pesan), tindakan: tindakanBisa(v?.tindakan) }))
+      .filter((v) => v.pesan),
+    saran: (Array.isArray(rin.saran) ? rin.saran : []).map((t) => tindakanBisa(t)).filter(Boolean).slice(0, 20),
+  };
 }
 
 /** Engine log tail for the "gagal" card. */
@@ -1479,9 +1672,9 @@ export async function decideBatch(
   input: { project_id: string; job_id: string; rows: unknown; actor: 'user'; newId: () => string; plans?: ReadonlyMap<string, EnginePlan> },
 ): Promise<Record<string, BatchDecision>> {
   const s = await readEngineStatus(ws, input.project_id, input.job_id);
-  if (s.mode !== 'batch') bad('Job ini bukan Batch Remix');
+  if (s.mode !== 'batch') bad('Pekerjaan ini bukan Batch Remix.');
   if (s.state !== 'siap') bad('Batch belum siap');
-  if (!Array.isArray(input.rows) || input.rows.length === 0 || input.rows.length > 50) bad('rows harus daftar 1–50');
+  if (!Array.isArray(input.rows) || input.rows.length === 0 || input.rows.length > 50) bad('Pilih antara 1 dan 50 baris.');
   const batch = await readEngineBatch(ws, input.project_id, input.job_id);
   const table = (Array.isArray(batch.varian) ? batch.varian : []) as { id?: unknown; hook?: unknown; bukan_iklan?: unknown; rusak?: unknown }[];
   const byId = new Map(table.filter((r) => typeof r.id === 'string').map((r) => [r.id as string, r]));

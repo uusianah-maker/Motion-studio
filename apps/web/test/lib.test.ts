@@ -140,7 +140,7 @@ describe('W09 auth error fragment', () => {
 
   it('audit 14 Nov: Shot Library labels in Indonesian', () => {
     expect(shotWord('full_body')).toBe('seluruh badan');
-    expect(shotWord('closeup_produk')).toBe('close-up produk');
+    expect(shotWord('closeup_produk')).toBe('produk dari dekat');
     expect(shotWord('wajah_bicara')).toBe('wajah bicara');
     expect(shotWord('label_baru_mesin')).toBe('label baru mesin'); // unknown: readable, never snake_case
   });

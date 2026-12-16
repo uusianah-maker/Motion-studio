@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { BebanGate } from './beban.js';
 import {
   type Actor,
   type PreflightProblem,
@@ -43,6 +44,8 @@ interface Job extends RenderJobView {
 }
 
 export interface RenderJobsOptions {
+  /** A11: penghitung bersama "maks 2 kerja berat" (dengan mesin dan pratinjau). */
+  gate?: BebanGate;
   /** Job temp folder parent (outside the workspace). */
   tmpRoot: string;
   /** Fixed settings (tests use a tiny size); request settings are merged on top. */
@@ -82,6 +85,14 @@ export function createRenderJobs(ws: Workspace, opts: RenderJobsOptions, onError
     const next = jobs.find((j) => j.status === 'queued');
     if (!next) return;
     running = true;
+    const lepasGate = opts.gate ? await opts.gate.acquire() : null;
+    // Dibatalkan selagi menunggu giliran: tidak jadi dijalankan.
+    if (next.status !== 'queued') {
+      lepasGate?.();
+      running = false;
+      void pump();
+      return;
+    }
     next.status = 'running';
     try {
       const r = await renderProject(
@@ -120,6 +131,7 @@ export function createRenderJobs(ws: Workspace, opts: RenderJobsOptions, onError
       if (!isStorageError(e)) onError?.(e);
     } finally {
       next.finished_at = Date.now();
+      lepasGate?.();
       running = false;
       // Forget old finished jobs (outputs stay in 05_OUTPUT).
       while (jobs.length > keep) {

@@ -6,6 +6,7 @@
  * which browsers never send to servers or proxies.
  */
 import { backupRoutes } from './backup.js';
+import { createBebanGate } from './beban.js';
 import { createRiwayatSignal } from './riwayat.js';
 import { createProxyQueue } from './proxy.js';
 import { imageAiRoutes, openImageAiStore } from './ai/imageAi.js';
@@ -106,7 +107,9 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
   const releasedLeases = await releaseOrphanLeases(ws);
   const engineCfg = engineConfigFromEnv(env);
   const riwayat = createRiwayatSignal(ws, engineCfg, { onError: (e) => process.stderr.write(`[server] riwayat mesin: ${e instanceof Error ? e.message : String(e)}\n`) });
-  const jobs = createRenderJobs(ws, { tmpRoot: renderTmp, onCompleted: (pid) => void riwayat.rendered(pid) }, (e) => process.stderr.write(`[server] render: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}
+  // A11: satu batas bersama "maks 2 kerja berat" untuk mesin, render, dan pratinjau ringan.
+  const beban = createBebanGate(2);
+  const jobs = createRenderJobs(ws, { tmpRoot: renderTmp, gate: beban, onCompleted: (pid) => void riwayat.rendered(pid) }, (e) => process.stderr.write(`[server] render: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}
 `));
   let auth: GoogleAuth | undefined;
   const stateDir = env.MOTION_STATE_DIR ? path.resolve(env.MOTION_STATE_DIR) : defaultStateDir();
@@ -134,11 +137,11 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
     });
   }
   // R14/R25b: one background proxy maker shared by uploads and the engine (one FFmpeg at a time).
-  const proxies = createProxyQueue({ onError: (e) => process.stderr.write(`[server] pratinjau ringan: ${e instanceof Error ? e.message : String(e)}\n`) });
+  const proxies = createProxyQueue({ gate: beban, onError: (e) => process.stderr.write(`[server] pratinjau ringan: ${e instanceof Error ? e.message : String(e)}\n`) });
   // Â§29 Ganti Outfit: the app makes the AI pictures between the engine's siapkan and rakit stages.
   let outfitSettled: (s: EngineStatus) => void = () => undefined;
   let polaSettled: (s: EngineStatus) => void = () => undefined;
-  const engine = createEngine(ws, { copilot, config: engineCfg, riwayat, proxies, onSettled: (s) => {
+  const engine = createEngine(ws, { copilot, config: engineCfg, riwayat, proxies, gate: beban, onSettled: (s) => {
     outfitSettled(s);
     polaSettled(s);
   }, onError: (e) => process.stderr.write(`[server] mesin: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
