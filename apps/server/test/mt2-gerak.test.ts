@@ -194,6 +194,8 @@ describe('MT2 gerak (langkah 6)', () => {
     const sesudah = await bacaPotongan(t.ws, PROYEK);
     expect(sesudah.find((p) => p.variasi_id === 'v1' && p.kunci === 'a1')).toMatchObject({ versi: 1, status: 'siap' });
     for (const p of sesudah.filter((x) => x.variasi_id === 'v2')) expect(['antre', 'membuat']).toContain(p.status);
+    // the cancelled task is marked once its run has stopped (later when the PC is busy)
+    await tunggu(() => t.mt2.deps.antrean.daftar({ project_id: PROYEK, jenis: 'gerak' }).some((x) => x.state === 'batal'));
     const tugas = t.mt2.deps.antrean.daftar({ project_id: PROYEK, jenis: 'gerak' });
     expect(tugas.filter((x) => x.state === 'batal').map((x) => x.sasaran)).toEqual(['v1/a1']);
     lepaskan();

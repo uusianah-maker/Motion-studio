@@ -18,7 +18,7 @@ export function lamaMenunggu(mulai: number, kini: number): string {
 export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const { mt2, readOnly, busy, proyek, jalankan } = ctx;
   const pid = ctx.projectId;
-  const mesinGerak: Mt2MesinGerak = proyek.inti.mesin_gerak ?? 'omni';
+  const mesinGerak: Mt2MesinGerak = proyek.inti?.mesin_gerak ?? 'omni';
   const mc = mesinGerak === 'motion_control';
   const mcSiap = ctx.mesin?.motion_control === true;
   const gantiMesin = (m: Mt2MesinGerak) => void jalankan(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, mesin_gerak: m })).then((p) => p && ctx.setProyek(p));
