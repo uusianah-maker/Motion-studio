@@ -52,7 +52,7 @@ export function PenutupPreview({ api, versionId }: { api: Api; versionId: string
  * R28 "Video penutup": choose the end card — the brand default, one from the library (Brand →
  * Aset, kategori Penutup), a new upload (kept in that library), or none.
  */
-export function PenutupPicker({ api, kit, value, onChange, onKitSaved, allowDefault = true, allowNone = true }: { api: Api; kit: BrandKit | null; value: PenutupValue; onChange: (v: PenutupValue, opt: PenutupOption | null) => void; onKitSaved?: (k: BrandKit) => void; allowDefault?: boolean; allowNone?: boolean }) {
+export function PenutupPicker({ api, kit, value, onChange, onKitSaved, allowDefault = true, allowNone = true, allowUpload = true, labelNone = 'Tanpa penutup' }: { api: Api; kit: BrandKit | null; value: PenutupValue; onChange: (v: PenutupValue, opt: PenutupOption | null) => void; onKitSaved?: (k: BrandKit) => void; allowDefault?: boolean; allowNone?: boolean; /** Unggah baru disimpan di Brand → Aset (hanya Owner): Batch Remix menyembunyikannya untuk peran lain. */ allowUpload?: boolean; labelNone?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -103,15 +103,19 @@ export function PenutupPicker({ api, kit, value, onChange, onKitSaved, allowDefa
                 {o.label}
               </option>
             ))}
-          {allowNone && <option value="none">Tanpa penutup</option>}
+          {allowNone && <option value="none">{labelNone}</option>}
         </select>
-        <button className="btn small" disabled={busy} onClick={() => fileRef.current?.click()}>
-          {busy ? 'Mengunggah…' : '⇪ Unggah penutup baru'}
-        </button>
-        <input ref={fileRef} type="file" hidden accept="video/mp4,video/quicktime,video/webm" aria-label="File penutup baru" onChange={(e) => void upload(e.target.files?.[0])} />
+        {allowUpload && (
+          <>
+            <button className="btn small" disabled={busy} onClick={() => fileRef.current?.click()}>
+              {busy ? 'Mengunggah…' : '⇪ Unggah penutup baru'}
+            </button>
+            <input ref={fileRef} type="file" hidden accept="video/mp4,video/quicktime,video/webm" aria-label="File penutup baru" onChange={(e) => void upload(e.target.files?.[0])} />
+          </>
+        )}
         <PenutupPreview api={api} versionId={shownId} />
       </div>
-      {kit?.brand_id && <span className="muted small">Unggahan baru disimpan di Brand → Aset (kategori Penutup).</span>}
+      {allowUpload && kit?.brand_id && <span className="muted small">Unggahan baru disimpan di Brand → Aset (kategori Penutup).</span>}
       {error && <div className="notice err small">{error}</div>}
     </div>
   );

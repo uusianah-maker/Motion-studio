@@ -6,7 +6,15 @@ import type { PolaView } from '../../../packages/core/dist/storage/polaApp.js';
 import type { ButirBanding } from '../../../packages/core/dist/storage/polaBanding.js';
 import type { Pola, PolaUbah } from '../../../packages/core/dist/storage/pola.js';
 import type { PolaDaftarItem } from '../../../packages/core/dist/storage/polaSimpan.js';
-export type { ButirBanding, Pola, PolaDaftarItem, PolaUbah, PolaView };
+import type { TemplateItem } from '../../../packages/core/dist/storage/batchTemplate.js';
+export type { ButirBanding, Pola, PolaDaftarItem, PolaUbah, PolaView, TemplateItem };
+/** Template Batch Remix: kapan logo merek tampil di video varian. */
+export type TemplateLogo = 'tidak' | 'sepanjang' | 'akhir' | 'sepanjang_akhir';
+export interface TemplateDaftar {
+  daftar: TemplateItem[];
+  terakhir: string | null;
+  revision: number;
+}
 import { createMt2Api } from './mt2Api';
 /**
  * Typed client for the server API (apps/server). Local mode: URL token (memory/sessionStorage only).
@@ -879,6 +887,8 @@ export interface EngineStart {
   penutup?: { ref: { media_id: string; version_id: string } } | null;
   /** R37: VO dari Library (§22). */
   vo?: JobVo;
+  /** Template Batch Remix (hanya mode batch): logo merek + video penutup untuk semua varian. Tidak dikirim = seperti sebelumnya. */
+  template?: { nama?: string; logo: TemplateLogo; penutup: { ref: { media_id: string; version_id: string } } | null };
 }
 /** R26: one overlay of a "Buat video" job. */
 export interface JobOverlay {
@@ -1352,6 +1362,11 @@ export function createApi(token: string | null, base = '') {
       if (!res.ok) throw new ApiError(res.status, 'NOT_FOUND', 'Gambar tidak bisa dimuat');
       return res.blob();
     },
+    templateDaftar: (brandId: string) => call<TemplateDaftar>('GET', `/api/batch-template/${encodeURIComponent(brandId)}`),
+    templateSimpan: (brandId: string, body: { nama: string; logo: TemplateLogo; penutup: { media_id: string; version_id: string } | null }) =>
+      call<TemplateDaftar & { id: string }>('POST', `/api/batch-template/${encodeURIComponent(brandId)}`, { json: body }),
+    templateTerakhir: (brandId: string, id: string) => call<TemplateDaftar>('POST', `/api/batch-template/${encodeURIComponent(brandId)}/terakhir`, { json: { id } }),
+    templateHapus: (brandId: string, id: string) => call<TemplateDaftar>('DELETE', `/api/batch-template/${encodeURIComponent(brandId)}/${encodeURIComponent(id)}`),
     polaDaftar: (brandId: string) => call<{ daftar: PolaDaftarItem[]; revision: number }>('GET', `/api/beatspot-pola/${encodeURIComponent(brandId)}`),
     polaSimpan: (brandId: string, body: { dari_job: { project_id: string; job_id: string }; nama: string; catatan?: string; pakai_pilihan?: boolean; expected_revision: number }) =>
       call<{ id: string; peringatan: string[]; daftar: PolaDaftarItem[]; revision: number }>('POST', `/api/beatspot-pola/${encodeURIComponent(brandId)}`, { json: body }),

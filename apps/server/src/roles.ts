@@ -45,6 +45,8 @@ const RULES: { method: RegExp; path: RegExp; roles: readonly Role[] }[] = [
   // merendernya boleh semua peran (Editor, Reviewer, Owner); aturan "render hanya varian disetujui" tetap.
   { method: /./, path: /^\/api\/projects\/:project_id\/variant-approval$/, roles: ALL },
   { method: /./, path: /^\/api\/projects\/:project_id\/engine\/jobs\/:job_id\/batch\/decide$/, roles: ALL },
+  // Template Batch Remix (17 Des): membuat, menghapus, dan mengingat template terakhir boleh semua peran (tanpa tingkatan).
+  { method: /./, path: /^\/api\/batch-template\/:brand_id(\/|$)/, roles: ALL },
   // Render: terbuka untuk semua peran; handler menolak Reviewer bila proyeknya bukan varian Batch Remix (fitur batch). Varian tetap wajib disetujui dulu.
   { method: /./, path: /^\/api\/projects\/:project_id\/(variants\/)?render$/, roles: ALL },
   // Batalkan render: semua peran (handler menolak Reviewer bila proyeknya bukan varian Batch Remix).

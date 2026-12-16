@@ -1,10 +1,13 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { fiturOf } from '../fitur';
 import { prefetchProject } from '../api';
-import type { Api, BatchDecision, BatchRowStatus, BatchTable, BrandKit, EngineJob, JobVo, ProjectSummary, RenderJob, Role, ShotLibrary } from '../api';
+import type { Api, BatchDecision, BatchRowStatus, BatchTable, BrandKit, EngineJob, JobVo, ProjectSummary, RenderJob, Role, ShotLibrary, TemplateItem } from '../api';
 import { readyJobShown } from '../lib';
 import { useBrandRev, useSessionState } from '../ui';
 import { SuaraPilihan } from './SuaraPilihan';
+import { BatchTemplate, type PilihanTemplate } from './BatchTemplate';
+import { penutupOptions } from './PenutupPicker';
+import { TEMPLATE_LOGO_LABEL } from '../../../../packages/core/dist/storage/templateTeks.js';
 import { LineBreakdown, PisahPanel, batchLabel, useEngineBatches } from './BatchLibrary';
 import { Galat, PanelPeringatan, ProsesSusun, RincianPenolakan, ketRender, tandaiMulaiDisini, unduhVideo, useBatchJob, useRenderPantau } from './BatchBagian';
 import {
@@ -95,6 +98,9 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
   /** R37: suara narasi dari Pustaka (null = suara dari video bahan seperti biasa). */
   const [voRaw, setVo] = useSessionState<unknown>('batch.voLib', null);
   const vo = voRaw && typeof voRaw === 'object' ? (voRaw as JobVo) : null;
+  /** Template Batch Remix (logo merek + video penutup) untuk semua varian Susun berikutnya; null = belum dimuat (Susun jalan seperti dulu). */
+  const [tpl, setTpl] = useState<PilihanTemplate | null>(null);
+  const [tplAktif, setTplAktif] = useState<TemplateItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [menyusun, setMenyusun] = useState(false);
   /** 'simpan' | 'buat' selagi menyimpan / membuat video (teks tombol berubah). */
@@ -330,6 +336,7 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
         ai: false,
         mode_ops: 'u3',
         ...(vo ? { vo } : {}),
+        ...(tpl ? { template: { ...(tplAktif ? { nama: tplAktif.nama } : {}), logo: tpl.logo, penutup: tpl.penutup ? { ref: tpl.penutup } : null } } : {}),
         // Batch Remix selalu narasi saja: tidak ada pilihan suara/musik, tidak ada "musik tanpa lisensi".
         batch: {
           batch: batchName.trim(),
@@ -342,6 +349,8 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
         },
       });
       unstarted.current = null;
+      // Template yang dipakai diingat untuk merek ini (tidak menggagalkan Susun bila gagal).
+      if (tpl && tplAktif) void api.templateTerakhir(brand.brand_id, tplAktif.id).catch(() => undefined);
       setSent({
         job_id: j.job_id,
         text: [
@@ -352,6 +361,7 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
           `bahan jelas milik merek: ${hak ? 'ya (logo dan teks bawaan boleh ditutup blur)' : 'tidak'}`,
           `kalimat dibuang otomatis: ${buang.length ? buang.map((b) => BUANG.find((x) => x.id === b)?.label ?? b).join(', ') : 'tidak ada'}`,
           akunList.length ? `akun sendiri: ${akunList.join(', ')}` : null,
+          tpl ? `template: ${tplAktif ? tplAktif.nama : 'pilihan sendiri'} (logo ${TEMPLATE_LOGO_LABEL[tpl.logo].toLowerCase()}; ${tpl.penutup ? `video penutup: ${penutupOptions(brand).find((o) => o.value === tpl.penutup!.version_id)?.label ?? 'ada'}` : 'tanpa video penutup'})` : 'template: tidak dipakai (logo dan penutup ikut pengaturan merek)',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -390,6 +400,7 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
     setVoBatch('');
     setBuang([]);
     setVo(null);
+    setTpl(null);
     unstarted.current = null;
   };
   const bukaRiwayat = (j: EngineJob) => {
@@ -571,6 +582,15 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
             onProjectsChanged();
             void reloadBatches().then(() => setBatchName(b));
           }}
+        />
+        <BatchTemplate
+          api={api}
+          brand={brand}
+          jumlah={jumlahSah}
+          value={tpl}
+          onChange={setTpl}
+          onAktif={setTplAktif}
+          disabled={busy || !!jobHidup}
         />
         <section className="card" aria-label="Susun batch">
           <div className="row" style={{ alignItems: 'center', gap: 8 }}>
