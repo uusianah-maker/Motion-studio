@@ -7,7 +7,7 @@ import { kirimBerkas } from './simpan.js';
 
 /**
  * Public links for Motion Control (owner 15 Des): the provider downloads the scene picture and the
- * reference clip from this server, without signing in. A link is a random 32-letter code (not guessable)
+ * reference clip from this server, without signing in. A link is a random 48-character code (not guessable)
  * that names one file and expires after a few hours. The list is kept in the state folder so links
  * survive a server restart (a resumed Motion Control job may still need them). Only files inside the
  * allowed folders (workspace, temp) are ever served; the file's location never appears in the link.
@@ -15,7 +15,8 @@ import { kirimBerkas } from './simpan.js';
 export const TAUTAN_TTL_MS = 6 * 60 * 60_000;
 const NAMA: Record<string, string> = { 'image/png': 'gambar.png', 'image/jpeg': 'gambar.jpg', 'image/webp': 'gambar.webp', 'video/mp4': 'video.mp4' };
 const MIME_BOLEH = new Set(Object.keys(NAMA));
-const KODE_RE = /^[A-Za-z0-9_-]{32}$/;
+// Hex only: a route segment must start with a letter or digit (app.ts PARAM_RE), base64 could start with - or _.
+const KODE_RE = /^[0-9a-f]{48}$/;
 const MAKS_ENTRI = 2000;
 
 export interface TautanPublik {
@@ -68,7 +69,7 @@ export async function createTautanPublik(o: { stateDir: string; publicOrigin: st
       if (!MIME_BOLEH.has(mime) || !l) return null;
       for (const [k, e] of daftar) if (e.exp <= now()) daftar.delete(k);
       while (daftar.size >= MAKS_ENTRI) daftar.delete(daftar.keys().next().value!);
-      const kode = randomBytes(24).toString('base64url');
+      const kode = randomBytes(24).toString('hex');
       daftar.set(kode, { ...l, mime, exp: now() + TAUTAN_TTL_MS });
       await tulis();
       return `${o.publicOrigin.replace(/\/$/, '')}/api/mt2/publik/${kode}/${NAMA[mime]}`;

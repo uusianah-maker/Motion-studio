@@ -141,8 +141,9 @@ describe('Tautan publik sementara', () => {
     expect(await tp.buat(path.join(dir, 'luar.mp4'), 'video/mp4')).toBeNull();
     expect(await tp.buat(file, 'text/html')).toBeNull();
     const url = (await tp.buat(file, 'video/mp4'))!;
-    expect(url).toMatch(/^https:\/\/situs\.contoh\/api\/mt2\/publik\/[\w-]{32}\/video\.mp4$/);
-    expect(url).not.toContain('ws');
+    expect(url).toMatch(/^https:\/\/situs\.contoh\/api\/mt2\/publik\/[0-9a-f]{48}\/video\.mp4$/);
+    expect(url).not.toContain(boleh.replace(/\\/g, '/'));
+    expect(url).not.toContain('a.mp4');
     const route = tp.routes.find((r) => r.path.endsWith('/video.mp4'))!;
     expect(route.public).toBe(true);
     const token = url.split('/')[6]!;
@@ -174,6 +175,12 @@ describe('Tautan publik sementara', () => {
     // expired → 404
     kini += 7 * 60 * 60_000;
     await expect(jalan(token)).rejects.toMatchObject({ status: 404 });
+    // every code is a valid route segment (300 links, all matched by the real router)
+    const { matchPath } = await import('../src/app.js');
+    for (let i = 0; i < 300; i++) {
+      const u = new URL((await tp.buat(file, 'video/mp4'))!);
+      expect(tp.routes.some((r) => matchPath(r.path, u.pathname))).toBe(true);
+    }
     // no public https address → no link at all
     const lokal = await createTautanPublik({ stateDir: path.join(dir, 'state'), publicOrigin: 'http://127.0.0.1:4317', akar: [boleh] });
     expect(await lokal.buat(file, 'video/mp4')).toBeNull();
