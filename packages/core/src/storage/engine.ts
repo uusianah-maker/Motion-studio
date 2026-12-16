@@ -1094,6 +1094,8 @@ export async function runEngineJob(
   let writing: Promise<void> = Promise.resolve(); // progress writes in order, finished before the final one
   let terlalu_lama = false;
   let kena_mutlak = false; // batas mutlak Pisah (6 jam) tercapai walau kemajuan masih ada
+  // Latihan suara dan pembaca ekspresif sering lebih lama dari batas biasa: batasnya juga dari kemajuan.
+  const suaraLama = mode === 'suara_profil' || (mode === 'tts' && ['chatterbox', 'zonos'].includes((await readJson<{ tts?: { model?: string } }>(path.join(jdir, 'job.json')).catch(() => null))?.tts?.model ?? ''));
   let code = await new Promise<number>((resolve) => {
     if (opts.signal?.aborted) {
       log += '[Motion Studio] dibatalkan sebelum mesin mulai';
@@ -1112,7 +1114,7 @@ export async function runEngineJob(
     // A10: Pisah Audio / pustaka potongan berjalan per video dan bisa jauh lebih lama dari batas biasa.
     // Batasnya dihitung dari KEMAJUAN terakhir (tiap video selesai menggeser persen/pesan), bukan dari
     // awal job, dengan batas mutlak supaya tidak menggantung selamanya.
-    const berdasarkanKemajuan = mode === 'pisah';
+    const berdasarkanKemajuan = mode === 'pisah' || suaraLama;
     const batasMutlak = Date.now() + Math.max(cfg.timeout_ms, PISAH_BATAS_MUTLAK_MS);
     let kemajuan = '';
     const batasan = () => {
@@ -1205,6 +1207,7 @@ export async function runEngineJob(
   } else if (code === 2) s = { ...s, state: 'ditolak', alasan: scrubPaths(typeof rencana?.alasan === 'string' ? rencana.alasan : 'Input ditolak mesin').slice(0, 300) };
   // Contract v0.3.2a: on a technical failure the result file may say why (`status: "gagal"`).
   else if (opts.signal?.aborted && opts.signal.reason === DIBATALKAN_PEMAKAI) s = { ...s, state: 'gagal', alasan: kalimatBiasa ? 'Dibatalkan oleh pemakai.' : (tail || 'Dibatalkan oleh pemakai.'), dibatalkan: true };
+  else if (terlalu_lama && suaraLama) s = { ...s, state: 'gagal', alasan: `Dihentikan karena ${kena_mutlak ? 'sudah berjalan 6 jam' : `tidak ada kemajuan lebih dari ${Math.round(cfg.timeout_ms / 60000)} menit`}. ${mode === 'tts' ? 'Coba lagi dengan teks yang lebih pendek.' : 'Suara lama tidak diubah kalau latihan belum selesai. Tekan Latih suara lagi untuk melanjutkan.'}` };
   else if (terlalu_lama && kalimatBiasa) s = { ...s, state: 'gagal', alasan: kena_mutlak ? 'Pemisahan dihentikan setelah 6 jam. Unggah videonya dalam beberapa kali.' : `Mesin dihentikan karena terlalu lama (lebih dari ${Math.round(cfg.timeout_ms / 60000)} menit${mode === 'pisah' ? ' tanpa kemajuan' : ''}). Coba lagi; untuk video yang banyak, unggah dalam beberapa kali.` };
   // Alasan dari mesin sudah kalimat biasa. Catatan teknis (ekor log) TIDAK ikut ke layar; ada di log job.
   else s = { ...s, ...(MESIN_BELUM.test(ekorLog(log)) ? { mesin_belum_mendukung: true as const } : {}), state: 'gagal', alasan: (rencana?.status === 'gagal' && typeof rencana.alasan === 'string' && rencana.alasan.trim() ? scrubPaths(rencana.alasan) : kalimatBiasa ? 'Mesin berhenti sebelum selesai. Coba jalankan lagi; kalau tetap begitu, kabari admin.' : tail || `Mesin gagal (kode ${code})`).slice(0, 300) };

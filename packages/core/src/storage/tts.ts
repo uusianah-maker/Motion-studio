@@ -20,7 +20,7 @@ import { writeJsonAtomic } from './jsonStore.js';
 import { lowerPriority } from './priority.js';
 import type { MediaRef } from './project.js';
 import { importMedia } from './registry.js';
-import { type VoIndex, type VoWord, splitKalimat } from './voText.js';
+import { type VoIndex, type VoWord, namaKarakter, splitKalimat } from './voText.js';
 export { type VoIndex, type VoWord, splitKalimat, voSubtitleOps } from './voText.js';
 import { LAYOUT, type Workspace, readProject } from './workspace.js';
 
@@ -38,6 +38,12 @@ export interface TtsSettings {
   perkuat_warna?: boolean;
   /** §28 "Ubah suara": the team's own VO recording (job source `$sumber`) turned into the profile voice. */
   audio?: '$sumber';
+  /** §36 with `audio`: only write down what the recording says (no voice). */
+  hanya_tulis?: boolean;
+  /** §36 random number of the neural reader: a redone sentence sounds different. */
+  seed?: number;
+  /** §36 one part of a long story (or a redone sentence): not added to the brand library by itself. */
+  bagian?: boolean;
 }
 export const TTS_MODELS = ['andika', 'chatterbox', 'zonos'] as const;
 export type TtsModel = (typeof TTS_MODELS)[number];
@@ -56,37 +62,40 @@ export function validateTtsJob(o: Record<string, unknown>): EngineJobInput {
   if (extra.length) bad(`field tidak dikenal: ${extra.join(', ')}`);
   if (!isSafeId(o.project_id)) bad('project_id tidak valid');
   const t = (o.tts ?? {}) as Record<string, unknown>;
-  const te = Object.keys(t).filter((k) => !['teks', 'kalimat', 'suara', 'kecepatan', 'jeda_ms', 'model', 'gaya', 'perkuat_warna', 'audio'].includes(k));
+  const te = Object.keys(t).filter((k) => !['teks', 'kalimat', 'suara', 'kecepatan', 'jeda_ms', 'model', 'gaya', 'perkuat_warna', 'audio', 'hanya_tulis', 'seed', 'bagian'].includes(k));
   if (te.length) bad(`tts: field tidak dikenal ${te.join(', ')}`);
   const suara0 = t.suara === undefined || t.suara === '' ? DEFAULT_VOICE : typeof t.suara === 'string' && /^[a-z0-9_-]{1,20}:[\p{L}\p{N} ._()-]{1,60}$/u.test(t.suara) ? t.suara : bad('suara tidak valid');
   const profil = !suara0.startsWith('windows:');
   const num0 = (v: unknown, what: string, [lo, hi]: readonly [number, number], dflt: number) => (v === undefined ? dflt : typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : bad(`${what} harus ${lo}–${hi}`));
   const kec = Math.round(num0(t.kecepatan, 'kecepatan', TTS_LIMITS.kecepatan, 1) * 100) / 100;
   const base = { project_id: o.project_id as string, mode: 'tts' as const, preset: 'tts', brief: { produk: '', varian: '', harga: '', placement: 'tiktok' as const, catatan: '' }, ai: false };
+  for (const k of ['hanya_tulis', 'bagian'] as const) if (t[k] !== undefined && typeof t[k] !== 'boolean') bad(`${k} harus true/false`);
+  if (t.hanya_tulis === true && t.audio === undefined) bad('Menulis isi rekaman butuh satu rekaman');
   // §28 Ubah suara: one recording (any voice) → a trained profile; no text, reader or style.
   if (t.audio !== undefined) {
     if (t.audio !== '$sumber') bad('tts.audio harus $sumber');
-    if (!profil) bad('Ubah suara butuh suara profil (Ayu/Grace/Julia/Niar)');
+    if (!profil && t.hanya_tulis !== true) bad('Ubah suara butuh suara profil (Ayu/Grace/Julia)');
     const src = Array.isArray(o.sources) && o.sources.length === 1 ? ((o.sources[0] ?? {}) as Record<string, unknown>) : bad('Ubah suara butuh tepat satu rekaman');
     const r = (src.ref ?? {}) as Record<string, unknown>;
     if (src.kunci !== '$sumber' || !isSafeId(r.media_id) || !isSafeId(r.version_id)) bad('rekaman VO tidak valid');
-    return { ...base, sources: [{ kunci: '$sumber', ref: { media_id: r.media_id as string, version_id: r.version_id as string } }], tts: { kalimat: [], suara: suara0, kecepatan: kec, jeda_ms: 0, audio: '$sumber' } };
+    return { ...base, sources: [{ kunci: '$sumber', ref: { media_id: r.media_id as string, version_id: r.version_id as string } }], tts: { kalimat: [], suara: suara0, kecepatan: kec, jeda_ms: 0, audio: '$sumber', ...(t.hanya_tulis === true ? { hanya_tulis: true } : {}) } };
   }
   if (o.sources !== undefined && !(Array.isArray(o.sources) && o.sources.length === 0)) bad('sources hanya untuk Ubah suara');
   const model = t.model === undefined ? 'andika' : (TTS_MODELS as readonly unknown[]).includes(t.model) ? (t.model as TtsModel) : bad('model pembaca tidak dikenal');
   const gaya = t.gaya === undefined ? 'natural' : (TTS_GAYA as readonly unknown[]).includes(t.gaya) ? (t.gaya as TtsGaya) : bad('gaya bicara tidak dikenal');
   if (t.perkuat_warna !== undefined && typeof t.perkuat_warna !== 'boolean') bad('perkuat_warna harus true/false');
-  if (model !== 'andika' && !profil) bad(`Model ${model} meniru rekaman asli: pilih suara profil (Ayu/Grace/Julia/Niar)`);
+  if (model !== 'andika' && !profil) bad(`Model ${model} meniru rekaman asli: pilih suara profil (Ayu/Grace/Julia)`);
   const kalimat = Array.isArray(t.kalimat) ? (t.kalimat as unknown[]).map((k) => (typeof k === 'string' ? k.replace(/\s+/g, ' ').trim() : bad('kalimat harus teks'))).filter(Boolean) : typeof t.teks === 'string' ? splitKalimat(t.teks) : bad('Isi teks yang mau diucapkan');
   if (!kalimat.length) bad('Isi teks yang mau diucapkan');
   if (kalimat.length > TTS_LIMITS.kalimat) bad(`Maksimal ${TTS_LIMITS.kalimat} kalimat per job (sekarang ${kalimat.length})`);
   const long = kalimat.findIndex((k) => k.length > TTS_LIMITS.huruf);
   if (long >= 0) bad(`Kalimat ${long + 1} terlalu panjang (maks ${TTS_LIMITS.huruf} huruf)`);
   if (model !== 'andika' && kalimat.length > TTS_LIMITS.kalimat_neural) bad(`Model ${model} maksimal ${TTS_LIMITS.kalimat_neural} kalimat per job (±4 menit proses per 30 detik suara)`);
+  if (t.seed !== undefined && !(Number.isInteger(t.seed) && (t.seed as number) >= 0 && (t.seed as number) <= 1_000_000_000)) bad('angka acak harus 0–1000000000');
   return {
     ...base,
     sources: [],
-    tts: { kalimat, suara: suara0, kecepatan: kec, jeda_ms: Math.round(num0(t.jeda_ms, 'jeda antar kalimat (ms)', TTS_LIMITS.jeda_ms, 300)), ...(model !== 'andika' ? { model, gaya, perkuat_warna: t.perkuat_warna !== false } : {}) },
+    tts: { kalimat, suara: suara0, kecepatan: kec, jeda_ms: Math.round(num0(t.jeda_ms, 'jeda antar kalimat (ms)', TTS_LIMITS.jeda_ms, 300)), ...(model !== 'andika' ? { model, gaya, perkuat_warna: t.perkuat_warna !== false } : {}), ...(t.seed !== undefined ? { seed: t.seed as number } : {}), ...(t.bagian === true ? { bagian: true } : {}) },
   };
 }
 
@@ -117,6 +126,12 @@ export interface TtsView {
   /** Brand Kit asset id of the whole take (`$vo:<id>` for the engine). */
   aset_id: string | null;
   kalimat: VoSentence[];
+  /** §36 neural readers: the take was re-coloured with the profile model. */
+  perkuat_warna: boolean;
+  /** §36 "only write down" job: the recording's words, one sentence per line. */
+  tulisan: string | null;
+  /** §36 plain-language warning from the engine (e.g. the recording's words could not be read). */
+  peringatan: string | null;
 }
 const voIndexPath = (ws: Workspace, versionId: string) => {
   if (!isSafeId(versionId)) throw new StorageError('NOT_FOUND', 'Versi media tidak ditemukan');
@@ -179,11 +194,15 @@ async function readTtsResultOnce(ws: Workspace, projectId: string, jobId: string
   }));
   const fullText = sentences.map((k) => k.teks).join(' ');
   const model = typeof raw.model === 'string' && /^[a-z_]{1,20}$/.test(raw.model) ? raw.model : 'andika';
-  const label = fullText.trim() ? fullText : `Ubah suara ke ${typeof raw.suara === 'string' ? raw.suara.split(':').slice(1).join(':').slice(0, 40) : 'profil'}`;
+  const tambahan = {
+    perkuat_warna: raw.perkuat_warna !== false,
+    tulisan: typeof raw.tulisan === 'string' ? raw.tulisan.slice(0, 20_000) : null,
+    peringatan: typeof raw.peringatan === 'string' ? raw.peringatan.slice(0, 300) : null,
+  };
+  // §36 "only write down": there is no voice to import.
+  if (model === 'tulis') return { job_id: jobId, suara: '', kecepatan: 1, jeda_ms: 0, total_durasi: sec(raw.total_durasi), model, gaya: null, kata_perkiraan: false, gabungan: null, aset_id: null, kalimat: [], ...tambahan };
+  const label = fullText.trim() ? fullText : `Ubah suara ke ${typeof raw.suara === 'string' ? namaKarakter({ nama: raw.suara.split(':').slice(1).join(':').slice(0, 40), backend: raw.suara.split(':')[0]! }) : 'profil'}`;
   if (!imp) {
-    const project = await readProject(ws, projectId);
-    const kit = await readBrandFor(ws, project.brand_id);
-    const tag = jobId.toLowerCase();
     // The job folder is inside the workspace and an import must come from outside it: via a temp copy.
     const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-vo-'));
     await fsp.mkdir(path.join(ws.root, LAYOUT.meta, 'vo'), { recursive: true });
@@ -197,7 +216,9 @@ async function readTtsResultOnce(ws: Workspace, projectId: string, jobId: string
         await fsp.rm(copy, { force: true }).catch(() => undefined);
       }
     };
-    const g = await one(await local((raw.gabungan as Record<string, unknown> | undefined)?.file), `VO ${jobId}.wav`);
+    // §36: a part of a long story (or a redone sentence) gets no joined take of its own in Media —
+    // the story's parts are joined from the files on disk, and one sentence is already one file.
+    const g = raw.bagian === true ? null : await one(await local((raw.gabungan as Record<string, unknown> | undefined)?.file), `VO ${jobId}.wav`);
     const per: (MediaRef | null)[] = [];
     for (const [i, f] of files.entries()) {
       const r = await one(await local(f.file), `VO ${jobId} kalimat ${String(i + 1).padStart(2, '0')}.wav`);
@@ -205,20 +226,14 @@ async function readTtsResultOnce(ws: Workspace, projectId: string, jobId: string
       // Each sentence file carries its own text + word times (subtitle without Whisper).
       if (r) await writeJsonAtomic(voIndexPath(ws, r.version.version_id), { schema: 'vo-index/1', job_id: jobId, teks: sentences[i]!.teks, kalimat: [{ teks: sentences[i]!.teks, mulai: 0, akhir: sentences[i]!.durasi, kata: sentences[i]!.kata }] } satisfies VoIndex);
     }
-    const gref = g ? { media_id: g.media.media_id, version_id: g.version.version_id } : null;
+    const gref = g ? { media_id: g.media.media_id, version_id: g.version.version_id } : raw.bagian === true && per.length === 1 ? per[0]! : null;
     let asetId: string | null = null;
-    if (gref) {
-      await writeJsonAtomic(voIndexPath(ws, gref.version_id), { schema: 'vo-index/1', job_id: jobId, teks: fullText, kalimat: sentences.map((k) => ({ teks: k.teks, mulai: k.mulai, akhir: k.akhir, kata: k.kata })) } satisfies VoIndex);
-      // The whole take joins the brand's library as kind "vo" (own voice → usable in ads).
-      asetId = `vo-${tag}`.slice(0, 40);
-      if (!kit.aset.some((a) => a.id === asetId)) {
-        const asset: BrandAsset = { id: asetId, ref: gref, jenis: 'vo', nama: `VO: ${label.slice(0, 70)}`, tag: ['vo', model === 'ubah_suara' ? 'ubah-suara' : 'tts'], lisensi: { status: 'milik_sendiri', bukti: '', iklan: true }, mood: '', bpm: null, instrumental: null, produk: '', varian: '', ada_teks_bawaan: false, catatan: label.slice(0, 200) };
-        const { schema_version: _s, brand_id: _b, revision: _r, updated_at: _u, ...input } = kit;
-        void _s;
-        void _b;
-        void _r;
-        void _u;
-        await setBrandKit(ws, { brand_id: kit.brand_id, expected_revision: kit.revision, kit: { ...input, aset: [...kit.aset, asset] }, actor: 'user' }).catch(() => (asetId = null)); // full library: the media stays usable
+    if (gref && g) {
+      // §36: without any words (speech not read) the take stays out of the library — videos would refuse it.
+      if (fullText.trim()) {
+        await writeJsonAtomic(voIndexPath(ws, gref.version_id), { schema: 'vo-index/1', job_id: jobId, teks: fullText, kalimat: sentences.map((k) => ({ teks: k.teks, mulai: k.mulai, akhir: k.akhir, kata: k.kata })) } satisfies VoIndex);
+        // The whole take joins the brand's library as kind "vo" (own voice → usable in ads). Not for one part of a long story.
+        if (raw.bagian !== true) asetId = await tambahAsetVo(ws, projectId, jobId.toLowerCase(), gref, label, model === 'ubah_suara' ? 'ubah-suara' : 'tts');
       }
     }
     await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
@@ -237,7 +252,114 @@ async function readTtsResultOnce(ws: Workspace, projectId: string, jobId: string
     gabungan: imp.gabungan,
     aset_id: imp.aset_id,
     kalimat: sentences.map((k, i) => ({ ...k, ref: imp!.kalimat[i] ?? null })),
+    ...tambahan,
   };
+}
+
+/** A whole take → Brand Kit asset of kind `vo`. null = the library is full (the media stays usable). */
+async function tambahAsetVo(ws: Workspace, projectId: string, tag: string, ref: MediaRef, label: string, jalur: 'tts' | 'ubah-suara'): Promise<string | null> {
+  const kit = await readBrandFor(ws, (await readProject(ws, projectId)).brand_id);
+  const id = `vo-${tag}`.slice(0, 40);
+  if (kit.aset.some((a) => a.id === id)) return id;
+  const asset: BrandAsset = { id, ref, jenis: 'vo', nama: `VO: ${label.slice(0, 70)}`, tag: ['vo', jalur], lisensi: { status: 'milik_sendiri', bukti: '', iklan: true }, mood: '', bpm: null, instrumental: null, produk: '', varian: '', ada_teks_bawaan: false, catatan: label.slice(0, 200) };
+  const { schema_version: _s, brand_id: _b, revision: _r, updated_at: _u, ...input } = kit;
+  void _s;
+  void _b;
+  void _r;
+  void _u;
+  return setBrandKit(ws, { brand_id: kit.brand_id, expected_revision: kit.revision, kit: { ...input, aset: [...kit.aset, asset] }, actor: 'user' }).then(
+    () => id,
+    () => null,
+  );
+}
+
+// ------------------------------------------------------------------ §36 long story: parts → one take
+
+/** 16-bit PCM WAV as the engine writes it. */
+function bacaWav(buf: Buffer): { format: Buffer; data: Buffer; perDetik: number; blok: number } {
+  let format: Buffer | null = null;
+  let data: Buffer | null = null;
+  if (buf.length > 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WAVE') {
+    for (let o = 12; o + 8 <= buf.length; ) {
+      const nama = buf.toString('latin1', o, o + 4);
+      const n = buf.readUInt32LE(o + 4);
+      if (nama === 'fmt ') format = buf.subarray(o + 8, o + 8 + Math.min(n, 16));
+      else if (nama === 'data') data = buf.subarray(o + 8, o + 8 + n);
+      o += 8 + n + (n % 2);
+    }
+  }
+  if (!format || format.length < 16 || !data) return bad('file suara bagian tidak terbaca');
+  return { format, data, perDetik: format.readUInt32LE(8), blok: format.readUInt16LE(12) };
+}
+
+function tulisWav(format: Buffer, data: Buffer): Buffer {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + data.length, 4);
+  h.write('WAVEfmt ', 8);
+  h.writeUInt32LE(16, 16);
+  format.copy(h, 20, 0, 16);
+  h.write('data', 36);
+  h.writeUInt32LE(data.length, 40);
+  return Buffer.concat([h, data]);
+}
+
+const ttsMenggabung = new Map<string, Promise<TtsView>>();
+/**
+ * §36: the finished parts of a long story (in order) → one take in Media + the brand library, with
+ * the text and timings of every sentence. Asking again for the same parts gives the same result.
+ */
+export function joinTtsParts(ws: Workspace, projectId: string, jobIds: unknown): Promise<TtsView> {
+  const ids = Array.isArray(jobIds) && jobIds.length >= 2 && jobIds.length <= 100 && jobIds.every((j) => isSafeId(j)) && new Set(jobIds).size === jobIds.length ? (jobIds as string[]) : bad('daftar bagian suara tidak valid (2–100 bagian)');
+  const key = `${ws.root}|${projectId}|${ids.join()}`;
+  const had = ttsMenggabung.get(key);
+  if (had) return had;
+  const p = joinTtsPartsOnce(ws, projectId, ids).finally(() => ttsMenggabung.delete(key));
+  ttsMenggabung.set(key, p);
+  return p;
+}
+async function joinTtsPartsOnce(ws: Workspace, projectId: string, ids: string[]): Promise<TtsView> {
+  const views: TtsView[] = [];
+  for (const id of ids) views.push(await readTtsResult(ws, projectId, id));
+  const wavs: ReturnType<typeof bacaWav>[] = [];
+  for (const id of ids) wavs.push(bacaWav(await fsp.readFile(path.join(engineJobDir(ws, projectId, id), 'out', 'vo', 'gabungan.wav')).catch(() => bad('file suara salah satu bagian sudah tidak ada'))));
+  const { format, perDetik, blok } = wavs[0]!;
+  if (wavs.some((w) => !w.format.equals(format))) bad('format suara antar bagian berbeda; buat ulang ceritanya');
+  const potongan: Buffer[] = [];
+  const kalimat: VoSentence[] = [];
+  let byte = 0;
+  for (const [i, v] of views.entries()) {
+    const geser = byte / perDetik;
+    for (const k of v.kalimat) kalimat.push({ ...k, no: kalimat.length + 1, mulai: sec(k.mulai + geser), akhir: sec(k.akhir + geser) });
+    potongan.push(wavs[i]!.data);
+    byte += wavs[i]!.data.length;
+    if (i + 1 < views.length) {
+      const jeda = Buffer.alloc(Math.round((perDetik / blok) * (v.jeda_ms / 1000)) * blok);
+      potongan.push(jeda);
+      byte += jeda.length;
+    }
+  }
+  const total = sec(byte / perDetik);
+  const teks = kalimat.map((k) => k.teks).join(' ');
+  const catatan = path.join(engineJobDir(ws, projectId, ids[0]!), 'out', 'gabung.json');
+  let imp = JSON.parse(await fsp.readFile(catatan, 'utf8').catch(() => 'null')) as { jobs: string; ref: MediaRef; aset_id: string | null } | null;
+  if (!imp || imp.jobs !== ids.join()) {
+    const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-vo-'));
+    try {
+      const file = path.join(tmp, 'gabungan.wav');
+      await fsp.writeFile(file, tulisWav(format, Buffer.concat(potongan)));
+      const r = await importMedia(ws, { sourcePath: file, scope: { kind: 'shared' }, display_name: `VO lengkap ${ids[0]}.wav`, actor: 'user' });
+      const ref = { media_id: r.media.media_id, version_id: r.version.version_id };
+      await fsp.mkdir(path.join(ws.root, LAYOUT.meta, 'vo'), { recursive: true });
+      await writeJsonAtomic(voIndexPath(ws, ref.version_id), { schema: 'vo-index/1', job_id: ids[0]!, teks, kalimat: kalimat.map((k) => ({ teks: k.teks, mulai: k.mulai, akhir: k.akhir, kata: k.kata })) } satisfies VoIndex);
+      const aset_id = await tambahAsetVo(ws, projectId, `${ids[0]!.toLowerCase()}-g${ids.length}`, ref, teks, 'tts');
+      imp = { jobs: ids.join(), ref, aset_id };
+      await writeJsonAtomic(catatan, imp);
+    } finally {
+      await fsp.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+  return { ...views[0]!, total_durasi: total, gabungan: imp.ref, aset_id: imp.aset_id, kalimat };
 }
 
 // ------------------------------------------------------------------ voices

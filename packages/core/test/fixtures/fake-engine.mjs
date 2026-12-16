@@ -101,6 +101,29 @@ if (mode === 'tts') {
     fs.writeFileSync(path.join(outDir, 'tts.json'), JSON.stringify({ schema: 'tts/1', status: 'selesai', suara: [{ id: 'windows:Andika', nama: 'Microsoft Andika', bahasa: 'id-ID', gender: 'Male', backend: 'windows' }, { id: 'windows:Zira', nama: 'Microsoft Zira', bahasa: 'en-US', gender: 'Female', backend: 'windows' }] }));
     process.exit(0);
   }
+  // §36: a recording: write it down only, or "ubah suara" (one take with its words).
+  if (tj.tts.audio) {
+    const out = { schema: 'tts/1', status: 'selesai', suara: tj.tts.suara, kecepatan: tj.tts.kecepatan, jeda_ms: 0, total_durasi: 1, file: [] };
+    if (tj.tts.hanya_tulis) Object.assign(out, { model: 'tulis', tulisan: 'Halo kak.\nCuma 99rb aja.' });
+    else {
+      const h = Buffer.alloc(44 + 96000);
+      h.write('RIFF', 0); h.writeUInt32LE(36 + 96000, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(48000, 24); h.writeUInt32LE(96000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(96000, 40);
+      h.writeInt16LE((Date.now() % 1000) + 1, 44);
+      fs.writeFileSync(path.join(outDir, 'vo', '01.wav'), h);
+      fs.writeFileSync(path.join(outDir, 'vo', 'gabungan.wav'), h);
+      Object.assign(out, { model: 'ubah_suara', total_durasi: 1, gabungan: { file: 'out/vo/gabungan.wav', durasi: 1 }, file: [{ no: 1, teks: 'Halo kak.', file: 'out/vo/01.wav', durasi: 1, mulai: 0, akhir: 1, kata: [{ teks: 'Halo', mulai: 0, akhir: 0.5 }, { teks: 'kak.', mulai: 0.5, akhir: 1 }] }] });
+    }
+    fs.writeFileSync(path.join(outDir, 'tts.json'), JSON.stringify(out));
+    process.exit(0);
+  }
+  // §36: "GAGALSEKALI" fails the first time it is asked for (retry of one part).
+  if (tj.tts.kalimat.some((k) => k.includes('GAGALSEKALI'))) {
+    const tanda = path.join(process.cwd(), 'gagal-sekali');
+    if (!fs.existsSync(tanda)) {
+      fs.writeFileSync(tanda, '1');
+      process.exit(1);
+    }
+  }
   const kit = tj.brand_kit ? JSON.parse(fs.readFileSync(path.join(jobDir, tj.brand_kit), 'utf8')) : {};
   const ucap = kit.teks?.pelafalan ?? {};
   const rate = 48000;
@@ -135,7 +158,7 @@ if (mode === 'tts') {
     }
   });
   fs.writeFileSync(path.join(outDir, 'vo', 'gabungan.wav'), wav(all));
-  fs.writeFileSync(path.join(outDir, 'tts.json'), JSON.stringify({ schema: 'tts/1', status: 'selesai', suara: tj.tts.suara, backend: 'windows', kecepatan: tj.tts.kecepatan, jeda_ms: tj.tts.jeda_ms, lufs: -16, usulan: true, gabungan: { file: 'out/vo/gabungan.wav', durasi: t }, file, total_durasi: t }));
+  fs.writeFileSync(path.join(outDir, 'tts.json'), JSON.stringify({ schema: 'tts/1', status: 'selesai', ...(tj.tts.bagian ? { bagian: true } : {}), suara: tj.tts.suara, backend: 'windows', kecepatan: tj.tts.kecepatan, jeda_ms: tj.tts.jeda_ms, lufs: -16, usulan: true, gabungan: { file: 'out/vo/gabungan.wav', durasi: t }, file, total_durasi: t }));
   process.exit(0);
 }
 

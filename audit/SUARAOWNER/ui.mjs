@@ -71,7 +71,8 @@ try {
   await nav.getByRole('button', { name: /Buat video/ }).click();
   await page.getByRole('button', { name: /^Buka Suara dari Teks/ }).click();
   await page.getByRole('tab', { name: 'Suara saya' }).click();
-  const card = page.getByRole('region', { name: 'Contoh suara owner' });
+  await page.getByRole('radio', { name: 'Ayu' }).check();
+  const card = page.getByRole('region', { name: 'Contoh suara', exact: true });
   await card.waitFor();
   check('SO-01 Tab "Suara saya" di Suara dari Teks: belum ada contoh, Latih nonaktif', (await card.getByText('Belum ada contoh suara.').count()) === 1 && (await card.getByRole('button', { name: 'Latih suara' }).isDisabled()));
 
@@ -92,8 +93,8 @@ try {
   await card.getByRole('button', { name: 'Berhenti merekam' }).waitFor();
   await page.waitForTimeout(2200);
   await card.getByRole('button', { name: 'Berhenti merekam' }).click();
-  check('SO-04 🎙 Rekam (mikrofon) → rekaman masuk sebagai contoh ke-5', await until(async () => (await rows.count()) === 5 && (await card.getByText(/Rekaman suara owner/).count()) > 0), (await page.locator('.notice').allInnerTexts()).join(' / ').slice(0, 300));
-  await card.getByRole('button', { name: /^Hapus contoh Rekaman suara owner/ }).click();
+  check('SO-04 🎙 Rekam (mikrofon) → rekaman masuk sebagai contoh ke-5', await until(async () => (await rows.count()) === 5 && (await card.getByText(/Rekaman suara Ayu/).count()) > 0), (await page.locator('.notice').allInnerTexts()).join(' / ').slice(0, 300));
+  await card.getByRole('button', { name: /^Hapus contoh Rekaman suara Ayu/ }).click();
   check('SO-05 Hapus contoh → 4 baris (media tetap di Media)', await until(async () => (await rows.count()) === 4));
 
   await card.getByRole('button', { name: 'Dengar Owner live 3.wav' }).click();
@@ -106,12 +107,13 @@ try {
   const job1 = await lastJob();
   check('SO-09 job.json: profil owner, 4 contoh $media:…, hapus_contoh (rekaman yang dihapus), latih false', job1?.suara_profil?.profil === 'owner' && job1.suara_profil.tambah_contoh.length === 4 && job1.suara_profil.latih === false && job1.suara_profil.hapus_contoh?.length === 1, JSON.stringify(job1?.suara_profil));
 
+  await card.getByLabel(/Semua rekaman di daftar ini suara Ayu/).check();
   await card.getByRole('button', { name: 'Latih suara' }).click();
-  check('SO-10 Latih suara → "Suara owner siap" + ▶ contoh hasil', await until(async () => (await stat.getByText(/Suara owner siap/).count()) === 1 && (await stat.getByRole('button', { name: 'Dengar hasil 1' }).count()) === 1));
+  check('SO-10 Latih suara → "Suara owner siap" + ▶ contoh hasil', await until(async () => (await stat.getByText(/Suara Ayu siap/).count()) === 1 && (await stat.getByRole('button', { name: 'Dengar hasil 1' }).count()) === 1));
   await card.getByRole('button', { name: 'Hapus contoh Owner live 4.wav' }).click();
   await until(async () => (await rows.count()) === 3);
   await card.getByRole('button', { name: 'Periksa mutu' }).click();
-  check('SO-11 Hapus contoh setelah dilatih → Periksa mutu → "perlu latih ulang" tampil', await until(async () => (await stat.getByText(/Tekan Latih suara lagi/).count()) === 1));
+  check('SO-11 Hapus contoh setelah dilatih → Periksa mutu → "perlu latih ulang" tampil', await until(async () => (await stat.getByText(/Tekan Latih suara kalau/).count()) === 1));
   check('SO-99 0 error JS', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('SO-XX run selesai tanpa exception', false, String(e).split('\n').slice(0, 3).join(' '));

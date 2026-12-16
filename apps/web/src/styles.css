@@ -988,3 +988,16 @@ details.rincian[open] { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 600px) { .iklanForm { padding: 14px; } .dropZone { min-height: 120px; } .btn.besar { width: 100%; } }
 .iklanBrand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .iklanBrand select { min-height: 34px; min-width: 180px; }
+
+/* Layar Suara (§36): dua tab besar, pilihan besar, satu tombol utama. */
+.svTabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px 0; }
+.svTab { flex: 1 1 200px; max-width: 320px; min-height: 48px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); color: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.svTab.aktif { background: var(--panel2); border-color: #8b7cff; box-shadow: inset 0 -3px 0 #8b7cff; }
+.svSaya { margin-left: auto; }
+.svKartu { display: flex; flex-direction: column; gap: 12px; }
+.svBaris { display: flex; flex-direction: column; gap: 6px; }
+.svPilihan { display: flex; flex-wrap: wrap; gap: 8px; }
+.svChip { min-height: 38px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: inherit; font-size: 13px; cursor: pointer; }
+.svChip.aktif { border-color: #8b7cff; background: rgba(139, 124, 255, 0.25); }
+.svChip:disabled { opacity: 0.45; cursor: default; }
+.btn.svUtama { min-height: 46px; font-size: 15px; align-self: center; min-width: min(280px, 100%); }

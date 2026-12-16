@@ -9,8 +9,19 @@ const PHASE: Record<SttJob['phase'], string> = {
 };
 
 type Draft = { cue_id?: string; start: string; end: string; text: string };
-const toDraft = (c: Cue): Draft => ({ cue_id: c.cue_id, start: (c.start_ms / 1000).toFixed(2), end: (c.end_ms / 1000).toFixed(2), text: c.text });
-const secToMs = (s: string) => Math.round(Number(s.replace(',', '.')) * 1000);
+export const toDraft = (c: Cue): Draft => ({ cue_id: c.cue_id, start: (c.start_ms / 1000).toFixed(3), end: (c.end_ms / 1000).toFixed(3), text: c.text });
+export const secToMs = (s: string) => Math.round(Number(s.replace(',', '.')) * 1000);
+
+/** Audit suara 17 Des (#14): a failed re-run must be said even when the old transcript is still shown. */
+export function GagalTranskrip({ job, adaLama }: { job: SttJob | null; adaLama: boolean }) {
+  if (job?.status !== 'failed' || !job.error) return null;
+  return (
+    <div className="notice err" role="alert">
+      Transkripsi gagal: {job.error.message}
+      {adaLama && ' Tulisan di bawah ini masih transkrip yang lama, bukan hasil baru.'}
+    </div>
+  );
+}
 
 /**
  * Captions (W14): transcribe one media (paid → cost shown and confirmed first), edit the cues,
@@ -174,11 +185,7 @@ export function TranscriptDialog({ api, project, media, onClose, onApplied }: { 
           </div>
         </div>
       )}
-      {job?.status === 'failed' && !tr && job.error && (
-        <div className="notice err" role="alert">
-          Transkripsi gagal: {job.error.message}
-        </div>
-      )}
+      <GagalTranskrip job={job} adaLama={!!tr} />
 
       {tr && (
         <div className="sttEdit">
@@ -224,7 +231,7 @@ export function TranscriptDialog({ api, project, media, onClose, onApplied }: { 
               onClick={() => {
                 const last = drafts[drafts.length - 1];
                 const s = last ? secToMs(last.end) : 0;
-                setDrafts((ds) => [...ds, { start: (s / 1000).toFixed(2), end: ((s + 1500) / 1000).toFixed(2), text: '' }]);
+                setDrafts((ds) => [...ds, { start: (s / 1000).toFixed(3), end: ((s + 1500) / 1000).toFixed(3), text: '' }]);
                 setDirty(true);
               }}
             >
