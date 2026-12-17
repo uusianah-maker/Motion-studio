@@ -96,7 +96,7 @@ class SuaraProfil(unittest.TestCase):
         # rekaman Grace tidak boleh masuk profil lain, dan profil Niar tidak terbentuk isinya
         kode, lap = self.jalan({"profil": "niar", "tambah_contoh": ["$media:a"]}, {"$media:a": a})
         self.assertEqual(kode, 2)
-        self.assertIn("grace", lap["alasan"])
+        self.assertIn("Grace", lap["alasan"])
         self.assertFalse((suara / "niar" / "profil.json").exists())
 
     def test_daftar_suara_per_profil(self):

@@ -45,7 +45,8 @@ def kandidat(batch_dir: Path, lib: dict, brand: dict, produk_kata: list[str], de
             tolak.append({"id": fid, "alasan": "tidak menyebut produk (" + ", ".join(produk_kata) + ")"})
             continue
         words = merge_split_words(tr["words"])
-        apply_kamus(words, brand.get("kamus_kata", {}))
+        # Kosakata brand = kata yang sudah benar: kamus toleran (beda 1 huruf) tidak boleh mengubahnya.
+        apply_kamus(words, brand.get("kamus_kata", {}), brand.get("kosakata_whisper", []))
         ks = kalimat(words)
         for i, k in enumerate(ks):
             k["id"] = i
