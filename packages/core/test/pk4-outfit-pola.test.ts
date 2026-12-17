@@ -3,7 +3,7 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { engineJobDir, OUTFIT_MAKS_FOOTAGE, OUTFIT_MAKS_FOOTAGE_POLA, validateEngineJob, validateOutfitSettings } from '../src/storage/engine.js';
+import { engineJobDir, LAMBAT_BAWAAN, LAMBAT_PILIHAN, OUTFIT_MAKS_FOOTAGE, OUTFIT_MAKS_FOOTAGE_POLA, validateEngineJob, validateOutfitSettings } from '../src/storage/engine.js';
 import { isStorageError } from '../src/storage/errors.js';
 import { labelDrafMesin } from '../src/storage/outfit.js';
 import { validatePolaDari } from '../src/storage/outfitPola.js';
@@ -100,6 +100,32 @@ describe('PK-4 validateOutfitSettings mode pola', () => {
   it('field pola ditolak di mode lama (tanpa adegan)', () => {
     for (const k of [{ kunci: [] }, { logo_pola: 'mati' }, { penutup: 'brand' }, { mulai_gambar: false }]) expect(code(() => validateOutfitSettings({ sound: '$sumber:snd', model_sendiri: true, ...k }, keys(2))), JSON.stringify(k)).toMatch(/^EDIT_INVALID.*hanya untuk Ganti Outfit ikut pola/);
     expect(code(() => validateOutfitSettings({ sound: '$sumber:snd', model_sendiri: true, look: { f1: { atasan: 'kemeja/biru' } } }, keys(2)))).toBe('OK');
+  });
+});
+
+describe('§33.10 melambat sebelum berhenti (lambat_ketukan)', () => {
+  it('menerima 0 sampai 3, ikut ditulis ke pengaturan; job lama tanpa isian tidak mendapat field itu (= mati)', () => {
+    expect(LAMBAT_PILIHAN).toEqual([0, 1, 2, 3]);
+    expect(LAMBAT_BAWAAN).toBe(2);
+    for (const n of [0, 1, 2, 3]) expect(validateOutfitSettings({ ...dasar, lambat_ketukan: n }, keys(2)).lambat_ketukan, String(n)).toBe(n);
+    const lama = validateOutfitSettings({ ...dasar }, keys(2));
+    expect('lambat_ketukan' in lama).toBe(false); // job lama: mesin membaca "tidak ada" = mati
+    const dibaca = validateOutfitSettings({ sound: '$sumber:snd', model_sendiri: true, pola: 'pola.json', adegan: adegan3 }, keys(2));
+    expect(dibaca.lambat_ketukan).toBeUndefined();
+  });
+
+  it('menolak nilai yang bukan 0 sampai 3 dengan kalimat sehari-hari, dan menolaknya di mode lama (tanpa adegan)', () => {
+    for (const v of [-1, 4, 1.5, '2', true, null, NaN]) {
+      const m = code(() => validateOutfitSettings({ ...dasar, lambat_ketukan: v }, keys(2)));
+      expect(m, String(v)).toMatch(/^EDIT_INVALID:Pilihan melambat sebelum berhenti harus 0 sampai 3 ketukan/);
+      expect(m).not.toMatch(/lambat_ketukan|outfit\./);
+    }
+    expect(code(() => validateOutfitSettings({ sound: '$sumber:snd', model_sendiri: true, lambat_ketukan: 2 }, keys(2)))).toMatch(/^EDIT_INVALID.*hanya untuk Ganti Outfit ikut pola/);
+  });
+
+  it('validateEngineJob meneruskan pilihan ke job mesin (outfit.lambat_ketukan)', () => {
+    const job = validateEngineJob({ project_id: 'b', mode: 'outfit', sources: sumber(2), outfit: { ...dasar, lambat_ketukan: 3 } });
+    expect(job.outfit?.lambat_ketukan).toBe(3);
   });
 });
 

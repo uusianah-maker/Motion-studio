@@ -97,6 +97,8 @@ export {
   OUTFIT_MAKS_FOOTAGE_POLA,
   LOGO_POLA,
   PENUTUP_POLA,
+  LAMBAT_PILIHAN,
+  LAMBAT_BAWAAN,
   type LogoPola,
   type PenutupPola,
   engineJobDir,

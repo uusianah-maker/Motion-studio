@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Api, BrandKit, ButirBanding, DiffItem, EditPlan, EngineQc, EngineRencana, Katalog, LogoPola, OutfitItem, OutfitView, PolaDaftarItem, PolaView, ProjectSummary, Role } from '../api';
 import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
-import { DRIVE, butuhDetik, cukupPanjang, dtk, ketCek, sourceIds, tempoTeks } from './beatspotLib';
+import { DRIVE, LAMBAT_BAWAAN, LAMBAT_PILIHAN, butuhDetik, cukupPanjang, dtk, ketCek, lambatEfektif, sourceIds, tempoTeks } from './beatspotLib';
 import { OutfitRun } from './OutfitView';
 import { type KartuAdegan, type LookPilihan, PilihProduk, usulkanLook } from './PilihProduk';
 import { type AdeganBaris, PolaTabel, PolaTimeline, type Warna, butirTeks } from './PolaTimeline';
@@ -249,6 +249,8 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
   const [kunci, setKunci] = useState<ReadonlySet<string>>(new Set());
   const [logoPola, setLogoPola] = useState<LogoPola>('kiri_tengah_kanan');
   const [penutup, setPenutup] = useState<PenutupJenis>('brand');
+  const [lambat, setLambat] = useState<number>(LAMBAT_BAWAAN);
+  const lambatSentuh = useRef(false);
   const [teksAtas, setTeksAtas] = useState('');
   const [namaProyek, setNamaProyek] = useState('');
   const [fokusLook, setFokusLook] = useState<string | null>(null);
@@ -470,14 +472,14 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
       for (const [k, v] of Object.entries(n)) if (v.dari === id) delete n[k];
       return n;
     });
-  const perlu = (a: AdeganBaris) => butuhDetik(a.jalan_ketukan, spb);
+  const perlu = (a: AdeganBaris) => butuhDetik(a.jalan_ketukan, spb, lama ? 0 : lambat);
   /** Panjang footage yang benar-benar dipakai kotak ini (kotak pinjaman memakai footage kotak asalnya). */
   const detikPakai = (s: Slot): number | undefined => (s.dari ? slot[s.dari]?.detik : s.detik);
   const slotOk = (a: AdeganBaris): boolean => {
     const s = slot[a.id];
     if (!s) return false;
     if (s.dari && (!slot[s.dari] || slot[s.dari]!.dari)) return false;
-    return cukupPanjang(detikPakai(s), a.jalan_ketukan, spb);
+    return cukupPanjang(detikPakai(s), a.jalan_ketukan, spb, lama ? 0 : lambat);
   };
   const isiBanyak = async (files: File[]) => {
     const kosong = adegan.filter((a) => !slot[a.id]);
@@ -568,6 +570,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
         model_sendiri: true,
         ...(pilihanSumber ? { pola_dari: { tersimpan: pilihanSumber } } : { pola_dari: { job_id: bacaCur!.job_id } }),
         adegan: adegan.map((a) => ({ id: a.id, footage: adegId(a) })),
+        lambat_ketukan: lambat, // pilihan tim di langkah 2-3 (bawaan 2 ketukan); job lama tanpa isian ini tetap tidak melambat
         mulai_gambar: false,
       });
       mulaiSig.current = sig;
@@ -597,6 +600,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
       if (terkunci.every((x) => cur.has(x))) return cur;
       return new Set([...cur, ...terkunci]);
     });
+    if (!lambatSentuh.current && typeof ovView.pengaturan?.lambat_ketukan === 'number') setLambat(ovView.pengaturan.lambat_ketukan);
     if (ovView.pengaturan?.logo_pola) setLogoPola((cur) => (cur === 'kiri_tengah_kanan' ? (ovView.pengaturan!.logo_pola as LogoPola) : cur));
   }, [ovView]);
   const kartu: KartuAdegan[] = lama
@@ -632,7 +636,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
         if (p.name !== namaProyek.trim()) await api.updateProject(projectId, p.revision, { name: namaProyek.trim() });
         onProjectsChanged?.();
       }
-      const r = await api.outfitBuatGambar(projectId, outfitCur.job_id, { look, kunci: [...kunci].filter((k) => look[k]), logo_pola: logoPola, penutup, ...(teksAtas.trim() ? { teks_atas: teksAtas.trim() } : {}) });
+      const r = await api.outfitBuatGambar(projectId, outfitCur.job_id, { look, kunci: [...kunci].filter((k) => look[k]), logo_pola: logoPola, penutup, lambat_ketukan: lambat, ...(teksAtas.trim() ? { teks_atas: teksAtas.trim() } : {}) });
       if (r.job.job_id !== outfitCur.job_id) setOutfitCur({ project_id: projectId, job_id: r.job.job_id });
       else ov.reload();
       setPlan(null);
@@ -1054,7 +1058,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                     <div className="bpNeed">
                       {!s ? (
                         <span style={{ color: 'var(--gold)' }}>Belum diisi</span>
-                      ) : !cukupPanjang(detikPakai(s), a.jalan_ketukan, spb) ? (
+                      ) : !cukupPanjang(detikPakai(s), a.jalan_ketukan, spb, lama ? 0 : lambat) ? (
                         <span style={{ color: 'var(--red)' }}>Terlalu pendek: butuh {dtk(perlu(a))}, footage {s.dari ? 'yang dipinjam' : 'ini'} {dtk(detikPakai(s)!)}</span>
                       ) : s.dari ? (
                         <span className="muted">✓ memakai footage yang sama</span>
@@ -1251,6 +1255,42 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                   </div>
                   {!brand?.logo && <div className="small" style={{ color: 'var(--gold)', marginTop: 6 }}>Brand Kit belum punya logo; tidak ada logo yang dipasang.</div>}
                   <div className="small muted" style={{ marginTop: 6 }}>Logo dari Brand Kit, posisi atas. Pindah tepat di ketukan saat adegan berganti. Lihat hasilnya di langkah 4.</div>
+                </div>
+                <div className="bpSlot bpWide" aria-label="Melambat sebelum berhenti">
+                  <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <b>Melambat sebelum berhenti</b>
+                    <select
+                      aria-label="Melambat sebelum berhenti"
+                      value={lambat}
+                      disabled={readOnly}
+                      onChange={(e) => {
+                        lambatSentuh.current = true;
+                        setLambat(Number(e.target.value));
+                      }}
+                      style={{ width: 'auto' }}
+                    >
+                      {LAMBAT_PILIHAN.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="small muted" style={{ marginTop: 6 }}>
+                    {lambat === 0
+                      ? 'Mati: orangnya berjalan dengan kecepatan biasa sampai berhenti.'
+                      : `${lambat} ketukan terakhir sebelum berhenti diputar pelan, setengah kecepatan, seperti gerakan lambat di film. Panjang tiap adegan tetap pas di ketukan, dan bajunya tetap yang asli karena ini footage sungguhan (tanpa biaya tambahan). Gambar baju baru dibuat dari gambar terakhir yang sudah melambat, jadi gayanya pas dengan gerakan.`}
+                  </div>
+                  {lambat > 0 && adegan.some((a) => a.jalan_ketukan < 3 && lambatEfektif(a.jalan_ketukan, lambat) < lambat) && (
+                    <div className="small muted" style={{ marginTop: 4 }}>
+                      Jalan yang pendek tidak diperlambat penuh:{' '}
+                      {adegan
+                        .filter((a) => lambatEfektif(a.jalan_ketukan, lambat) < lambat)
+                        .map((a) => `adegan ${a.no} (${a.jalan_ketukan} ketukan) ${lambatEfektif(a.jalan_ketukan, lambat) ? `melambat ${lambatEfektif(a.jalan_ketukan, lambat)} ketukan` : 'tidak melambat'}`)
+                        .join(', ')}
+                      .
+                    </div>
+                  )}
                 </div>
               </>
             )}

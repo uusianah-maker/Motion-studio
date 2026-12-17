@@ -118,6 +118,8 @@ interface OutJob {
   kunci: string[];
   logo_pola: string;
   penutup: 'brand' | 'katalog' | 'tanpa';
+  /** §33.10: ketukan jalan yang diputar pelan sebelum berhenti; tidak ada di job lama = 0 (mati). */
+  lambat_ketukan: number;
   mulaiGambar: boolean;
   gambarMulai: number;
   ulang: Record<string, number>;
@@ -275,7 +277,7 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
       peringatan: [],
       items: siapMenyiapkan ? items : [],
       tahap,
-      pengaturan: null,
+      pengaturan: o.lama ? null : { model_sendiri: true, look: o.look, target: {}, lambat_ketukan: o.lambat_ketukan },
       pola: { asal: o.lama ? null : 'video_contoh', adegan: o.adegan.length, bpm: o.bpm },
       penutup: { jenis: o.penutup, ketukan: brandKetukan, detik: o.penutup === 'brand' ? PENUTUP_BRAND_DTK : brandKetukan ? Math.round(brandKetukan * SPB * 100) / 100 : null, peringatan: [] },
       logo: { pola: o.logo_pola as LogoPola, posisi: items.map((x) => x.logo_posisi) },
@@ -364,7 +366,7 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
           : hitung((bacaJobs.get(key(id, (outfit.pola_dari as { job_id: string }).job_id)) ?? fail(404, 'NOT_FOUND', 'Job pola tidak ditemukan')).app);
         adegan = (outfit.adegan ?? []).map((a, i) => ({ id: a.id, jalan: dasar[i]?.jalan ?? 4, diam: dasar[i]?.diam ?? 4, footage: a.footage }));
       }
-      const o: OutJob = { project_id: id, job_id: j, mulai: now(), adegan, bpm: BPM, look: {}, kunci: outfit.kunci ?? [], logo_pola: outfit.logo_pola ?? 'kiri_tengah_kanan', penutup: outfit.penutup ?? 'brand', mulaiGambar: outfit.mulai_gambar !== false, gambarMulai: now(), ulang: {}, lama, teks_atas: outfit.teks_atas ?? null };
+      const o: OutJob = { project_id: id, job_id: j, mulai: now(), adegan, bpm: BPM, look: {}, kunci: outfit.kunci ?? [], logo_pola: outfit.logo_pola ?? 'kiri_tengah_kanan', penutup: outfit.penutup ?? 'brand', lambat_ketukan: lama ? 0 : outfit.lambat_ketukan ?? 0, mulaiGambar: outfit.mulai_gambar !== false, gambarMulai: now(), ulang: {}, lama, teks_atas: outfit.teks_atas ?? null };
       o.look = { ...proposal(adegan), ...(outfit.look as OutJob['look'] | undefined) };
       outJobs.set(key(id, j), o);
       return { job_id: j, project_id: id, mode: 'outfit', state: 'berjalan', tahap: 'siapkan', persen: 0, pesan: '', created_at: now(), started_at: now(), finished_at: null, exit_code: null, alasan: null };
@@ -376,6 +378,7 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
       if (change.kunci) o.kunci = change.kunci;
       if (change.logo_pola) o.logo_pola = change.logo_pola;
       if (change.penutup) o.penutup = change.penutup;
+      if (typeof change.lambat_ketukan === 'number' && !o.lama) o.lambat_ketukan = change.lambat_ketukan;
       if (change.teks_atas !== undefined) o.teks_atas = change.teks_atas ?? null;
       const dulu = o.mulaiGambar;
       o.mulaiGambar = true;
@@ -389,8 +392,9 @@ export function createPolaDemo(d: Deps): Pick<Api, PolaDemoKeys> {
       return tampilOut(o);
     },
     outfitBerhenti: async (id, j) => tampilOut(outJobs.get(key(id, j)) ?? fail(404, 'NOT_FOUND', 'Job tidak ditemukan')),
-    outfitUbah: async (id, j) => {
+    outfitUbah: async (id, j, change = {}) => {
       const o = outJobs.get(key(id, j)) ?? fail(404, 'NOT_FOUND', 'Job tidak ditemukan');
+      if (typeof change.lambat_ketukan === 'number' && !o.lama) o.lambat_ketukan = change.lambat_ketukan;
       return { job_id: o.job_id, project_id: id, mode: 'outfit', state: 'siap', tahap: 'siapkan', persen: 100, pesan: '', created_at: o.mulai, started_at: o.mulai, finished_at: now(), exit_code: 0, alasan: null };
     },
     outfitKlipUrl: () => '',
