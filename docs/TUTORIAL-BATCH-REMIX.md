@@ -10,7 +10,7 @@ Untuk semua anggota tim Motion Studio. Aplikasi: **https://motionproject.online*
 
 **Tidak ada tingkatan peran.** Siapa pun di tim boleh menyusun, memilih, menyimpan pilihan, membuat video, dan mengunduh. Tidak perlu menunggu orang lain untuk menyetujui.
 
-Alurnya: **Unggah video bahan → (cek potongan) → Susun varian → Tunggu proses → Pilih varian → Buat video → Ambil video**
+Alurnya: **Unggah video bahan → (cek potongan) → (pilih template) → Susun varian → Tunggu proses → Pilih varian → Buat video → Ambil video**
 
 ---
 
@@ -37,6 +37,28 @@ Buka menu **Potongan**.
 3. Kalau ada potongan yang **tidak boleh dipakai**, klik **✕ Kecualikan**. Contohnya: ada logo atau nama toko lain, ada wajah orang lain, atau gambarnya buram.
 4. Klik **Simpan pengecualian**. Kalau berubah pikiran, klik **↺ Pakai lagi**.
 
+## Template: logo dan video penutup untuk semua varian
+Di menu **Batch**, kartu **"Template"** ada tepat di atas kartu "1 · Susun varian". Pilih sekali, **semua varian yang kamu susun berikutnya ikut**. Catatan hijau di bawah kartu menulis "Template ini dipakai untuk N varian berikutnya."
+
+**Kartu template.** Klik satu kartu, isian di bawahnya ikut berubah. Tiga kartu **bawaan** selalu ada:
+- **Logo di akhir**: video narasi seperti biasa, lalu video penutup merek dengan logo besar di bagian atas layar penutup.
+- **Logo sepanjang video**: logo kecil di pojok sepanjang video, tanpa video penutup.
+- **Polos**: tanpa logo, tanpa video penutup.
+
+Di sebelahnya ada **template buatan tim** (kalau ada). Template yang kamu pakai terakhir diingat untuk merek itu: buka halaman lagi, pilihannya sudah terpilih.
+
+**Logo merek.** Pilih salah satu: **Tidak ada**, **Sepanjang video** (logo kecil di pojok), **Di akhir video** (logo besar di bagian atas layar (di atas tulisan ajakan beli atau tagline, supaya tidak menutupinya), hanya selama penutup), atau **Sepanjang + di akhir**. File logonya diambil dari pengaturan merek (menu Brand). Kalau merek belum punya file logo, layar memberi tahu dan logo tidak akan tampil.
+
+**Video penutup (diputar di akhir).** Pilih dari pustaka merek (menu Brand → Aset, kategori Penutup), atau **Tanpa video penutup**. Penutup baru ditambahkan di menu **Brand → Aset** (kategori Penutup), lalu muncul di daftar ini. Kalau "Di akhir video" dipilih tapi tanpa video penutup, logo besar tampil di 2 detik terakhir. Video penutup diputar selama **lama penutup** yang diatur di menu Brand (bawaan 2 detik), jadi videonya terpotong kalau lebih panjang; kalau mau lebih lama, ubah lama penutup di Brand.
+
+**Contoh hasil.** Gambar kecil layar video, panah, lalu layar penutup, ditambah satu kalimat penjelasan. Ikut berubah setiap kamu mengganti pilihan.
+
+**Menyimpan jadi template.** Ubah logo dan video penutup sesukamu, klik **+ Simpan jadi template**, tulis nama (paling banyak 40 huruf), klik **Simpan**. Template ini milik merek itu dan **bisa dipakai semua anggota tim**; siapa pun boleh membuat dan menghapusnya. Kartu buatan tim punya tanda **✕**: klik untuk menghapus. Kalau salah hapus, klik **Batalkan** di bawah kartu. Kartu bawaan tidak bisa dihapus.
+
+**Yang terjadi pada video.** Logo dan video penutup dipasang di **setiap varian** sesuai pilihan, jadi kamu tidak perlu memasangnya satu-satu di Edit. Pilihan yang kamu kirim tertulis di baris **"Dikirim ke mesin"** di kartu "2 · Proses penyusunan". Kalau video penutup yang dipakai sebuah template sudah dihapus dari pustaka, layar memberi tahu dan memilih "Tanpa video penutup" sampai kamu memilih yang lain.
+
+**Catatan:** kalau video penutup merek sudah memuat logonya sendiri, pilih **Tidak ada** atau **Sepanjang video** supaya logonya tidak dobel.
+
 ## Langkah 1: Susun varian
 Kembali ke menu **Batch**, lalu kartu **"1 · Susun varian"**.
 
@@ -46,7 +68,7 @@ Kembali ke menu **Batch**, lalu kartu **"1 · Susun varian"**.
 | **Video bahan (batch)** | Pilih batch dari daftar. Kalau tertulis "Belum ada batch siap", kerjakan Langkah 0 dulu. Peringatan tentang batch itu (misalnya daftar potongannya rusak atau gambar diamnya belum diperiksa) tampil di bawah isian. |
 | **Narasi dari batch lain** | "Sama dengan video bahan" kalau suaranya dari video itu sendiri. Pilih batch lain kalau narasinya rekaman terpisah. |
 | **Jumlah varian** | Berapa varian yang dibuat, boleh diketik bebas (1 sampai 50). Layar menulis perkiraan paling banyak: satu narasi paling banyak jadi 3 varian, jadi 2 narasi paling banyak 6 varian. Untuk awal 5 sampai 10 cukup. |
-| **Gaya edit** | Gaya edit milik merek. |
+| **Gaya edit** | Gaya edit milik merek. Logo dan video penutup tidak diatur di sini, tetapi di kartu **Template** di atasnya. |
 | **Suara** | Bawaannya suara dari video bahan. Boleh memakai suara buatan dari Pustaka merek kalau ada. |
 | **Akun TikTok milik merek ini** | Terisi otomatis dari pengaturan merek. Video bahan yang berlogo akun lain diberi tanda ⚠. |
 | **Video bahan ini jelas milik merek ini** | Centang kalau videonya memang milik merek sendiri. Kalau dicentang, logo dan teks bawaan boleh ditutup blur. |

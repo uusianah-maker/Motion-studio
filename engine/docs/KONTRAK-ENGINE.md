@@ -962,6 +962,16 @@ SHA256 yang sama tertulis di `SHA` dalam `pipeline/suara_mesin.py`.
   - Watermark OpenVoice (`wavmark`, mengunduh model) dan `openvoice.api` tidak dipakai; konverternya dipanggil langsung.
   - UI Gradio Applio, `pypresence`, pemeriksa versi, dan pengunduh prasyarat Applio tidak dipanggil.
 
+### 23.7 Pengaman suara jadi (17 Des 2026; audit suara temuan 1 dan 4) — DRAF
+- **Contoh baru tidak menyembunyikan suara.** Menambah atau menghapus contoh pada profil yang sudah jadi mencatat `contoh_baru: true`, bukan `perlu_latih_ulang`, jadi suara lama tetap ada di `daftar_suara`. Status laporan tetap `perlu_latih_ulang` sebagai keterangan untuk layar.
+- **Cadangan.** Sebelum apa pun diubah, suara jadi disalin ke `<profil>/cadangan/m<waktu latih>/` (model, rekaman pembentuknya, `suara.json`), diperiksa SHA-256. Bila salinan gagal, job gagal dan tidak ada yang diubah. Disimpan: yang paling lama dan 4 terbaru.
+- **Kembalikan.** `suara_profil.pulihkan: "<id>"` (tidak boleh bersama `latih`, `tambah_contoh`, `hapus_contoh`). Suara yang sedang terpasang dicadangkan dulu.
+- `profil.json.contoh_model` = contoh pembentuk suara yang sekarang; filenya tidak dihapus oleh `hapus_contoh`.
+- Profil Applio dengan rekaman lolos < 5 menit tidak dilatih ulang (suara lama tidak diturunkan ke uji cepat).
+- Model baru disalin ke `.tmp` dulu, baru ditukar.
+- **Laporan** tambahan: `suara_terpasang`, `contoh_baru`, `cadangan: [{id, dilatih_pada, backend}]` (tanpa suara yang sedang terpasang).
+- **Batas waktu di app**: latihan suara dan `tts` model `chatterbox`/`zonos` dihitung dari kemajuan terakhir (seperti Pisah Audio), batas mutlak 6 jam.
+
 ## 24. Profil suara per orang: `grace`, `julia`, `niar` (v0.4.7, 23 Nov 2026, Hanagaki; keputusan owner lewat venus) — DRAF
 Owner menyatakan ketiganya adik owner dan sudah setuju suaranya dikloning. Semua aturan §23 tetap berlaku, per profil.
 
@@ -1042,6 +1052,8 @@ Semua aditif. Job tanpa `brief.catatan` dan ops lama tetap valid.
 
 **27.2 Potongan**
 - Kata < 0,3 tanpa kata yakin (≥ 0,5, durasi > 0) dalam 0,6 dtk, atau kata ragu yang "panjangnya" ≥ 1,5 dtk, dibuang dari potongan (`dibuang[].jenis`: "karangan Whisper (ragu, terisolasi)"). Angka, kosakata brand, dan kata hasil kamus tidak terkena.
+- Aba-aba ambil ulang (`ulang`/`ulangi`, audit suara 17 Des): kalimat yang gagal hanya dibuang kalau ada bukti, yaitu didahului "eh/bentar/sorry/…", "ulang" berdiri sendiri di antara jeda ≥ 0,5 dtk atau akhir kalimat, atau kalimat sesudahnya mengulang dua kata pertama kalimat itu. "order/beli/pesan/… ulang" dan "ulang tahun" tidak pernah dipotong. Selain itu kata "ulang" hanya masuk `ragu`.
+- Deret angka/titik > 3 kata (penyaring karangan Whisper) dibuang hanya kalau angkanya (hampir) sama semua, ada ≥ 4 angka kembar beruntun, atau keyakinan tengahnya < 0,5. Daftar ukuran ("28, 30, 32, 34, 36") tetap.
 - Sisa potongan tanpa satu kata pun dan < 0,5 dtk dibuang. §26.5 (footage tanpa ucapan dipakai utuh) tidak berubah.
 
 **27.3 Instruksi tim dari `brief.catatan`** (aturan, tanpa AI/jaringan; `pipeline/instruksi.py`)
@@ -1060,7 +1072,7 @@ Alur di app: ketik teks **atau** upload rekaman VO → suara → kecepatan → g
 - `perkuat_warna` (bawaan `true`): hasil neural diubah lagi oleh model Applio profil.
 - `audio: "$sumber"` + `job.sumber[{kunci:"$sumber"}]`: **ubah suara** rekaman siapa pun ke profil (Applio). Intonasi & jeda ikut rekaman; model/gaya diabaikan; kecepatan berlaku; maks 10 menit; laporan `model: "ubah_suara"`, satu file tanpa kata.
 - Laporan `tts.json` tambahan: `model`, `gaya`, `perkuat_warna`, `kata_perkiraan: true` (cap waktu kata neural = perkiraan menurut panjang huruf di bagian bersuara). Daftar suara (`daftar_suara`) tambahan: `model[{id,nama,siap,gaya}]`, `gaya[{id,label,jeda_ms}]`.
-- Mesin: `pipeline/tts_neural.py` jalan di `<TOOLS>/chatterbox-venv` atau `<TOOLS>/zonos-venv`, bobot `<TOOLS>/models/tts-uji` (offline, SHA256 di folder bobot), di bawah kunci AI global, prioritas Idle, maks 4 thread. Chatterbox GPU, jatuh ke CPU bila memori GPU penuh; ZONOS CPU.
+- Mesin: `pipeline/tts_neural.py` jalan di `<TOOLS>/chatterbox-venv` atau `<TOOLS>/zonos-venv`, bobot `<TOOLS>/models/tts-uji` (offline, SHA256 di folder bobot), di bawah kunci AI global, prioritas Idle, maks 2 thread (§36). Chatterbox GPU, jatuh ke CPU bila memori GPU penuh; ZONOS CPU.
 
 ## 29. Beat Spot tahap 2 "Ganti Outfit" (v0.5.2, 25 Nov 2026, jenius; owner 24–25 Nov: format v2 disetujui, Tahap B untuk semua tim, maks 5 footage, look otomatis, sound dari template) — DRAF
 Mode baru `outfit`. Aditif: mode lain tidak berubah. Owner menyetujui tahap 2 Beat Spot untuk **footage model/kreator sendiri** (`model_sendiri: true` wajib, ditolak kode 2 kalau tidak).
@@ -1464,3 +1476,33 @@ Aplikasi mengirim `merek_ruang_kerja`, menampilkan `status_cek`/`peringatan[].pe
 - `shotlib.py <batch> --lanjut --jsonl`: hanya video yang belum punya potongan dianalisa; stdout baris JSON `{tahap, persen, pesan}` atau `{tahap: "video_gagal", file, alasan}`. Bahan lama yang belum dicek gambar diam diperiksa dengan anggaran per jalan: maksimal 5 footage atau 5 menit; sisanya dilanjutkan di Pisah berikutnya (pesan kemajuan menyebut sisanya). Footage di `beku_gagal` dan footage yang baru diperiksa di jalan itu dilewati; coba lagi lewat `beku.py <batch>`.
 - `out/batch.json` `peringatan` (opsional): bila pustaka batch masih versi lama atau sebagian potongan belum dicek gambar diam, ada satu entri `{ level, jenis: "pustaka_lama", pesan }`.
 - Daftar potongan batch rusak saat Susun: ditolak berkalimat biasa ("Daftar potongan gambar batch ini rusak. Unggah ulang videonya supaya dibaca ulang."), bukan gagal teknis.
+
+## 35. Template Batch Remix: logo merek + video penutup per penyusunan (v0.5.8, 17 Des 2026; keputusan owner 17 Des; contoh tampilan `docs/foto-batch-remix-2026-12-16/contoh-template.html` di repo Motion Studio) — DRAF
+
+**Mesin tidak berubah.** Pilihan template dikerjakan di sisi aplikasi dengan menimpa salinan `brand_kit.json` milik job (kontrak §4 tetap) dan, untuk logo, rencana tiap varian setelah mesin selesai. Bagian ini hanya mencatat apa yang sekarang ditulis aplikasi ke salinan itu supaya tim mesin tidak kaget.
+
+### 35.1 Yang ditulis aplikasi ke `brand_kit.json` job Batch yang memakai template
+| Bagian | Isi | Dibaca mesin lewat |
+|---|---|---|
+| `preset.<job.preset>.penutup.end_card` | `true` bila template punya video penutup, `false` bila "Tanpa video penutup". Bila preset itu tidak ada di Brand Kit, aplikasi membuat preset kosong dengan id itu. | `gaya.siapkan` → `g["end_card"]` → `gaya.end_card` (§17.1) |
+| `visual.penutup` + aset `$penutup` | `{aset: "$penutup", detik}` + aset `{kunci: "$penutup", jenis: "penutup", lisensi_iklan: true, durasi_ms, path}`; `aset: null` bila tanpa video penutup. `durasi_ms` (baru, dari data berkas) membuat klip penutup tidak melebihi berkasnya. | `g["penutup_aset"]`, `g["penutup_dtk"]` |
+| `visual.logo` | `tampil` = `sepanjang` / `penutup` / `sepanjang+penutup` sesuai template; `null` bila "Tidak ada" (mesin lalu menulis `set_brand_logo` `on: false`). | `op set_brand_logo` di `perencana.buat_ops` |
+
+### 35.2 Yang dikerjakan aplikasi setelah mesin selesai (bukan mesin)
+Mesin menulis `set_brand_logo` hanya menyala/mati untuk seluruh video dan tidak membaca `logo.tampil`. Karena itu aplikasi sendiri yang memasang logo sesuai template saat varian dijadikan proyek: "Sepanjang" = saklar logo menyala; "Di akhir" = logo besar di bagian atas layar (pos `c`, dy −0,3, lebar 40 %, supaya tidak menutupi teks ajakan y 0,45 dan tagline penutup y 0,5) hanya selama klip b-roll `$penutup` (atau 2 detik terakhir bila tanpa video penutup); "Sepanjang + di akhir" = keduanya; "Tidak ada" = tanpa logo dan tanpa "pasang logo otomatis". Job tanpa template berjalan seperti sebelumnya.
+
+### 35.3 Tes
+`pipeline/batch/test_batch.py::test_template_aplikasi_end_card_dari_salinan_brand_kit` (end card menyala/mati dari salinan, durasi dibatasi `durasi_ms`). Sisi aplikasi: `packages/core/test/batch-template.test.ts`.
+
+### 35.4 Belum
+Logo "Di akhir" belum bisa dibedakan dari video penutup yang sudah memuat logonya sendiri (dua logo bisa tumpang tindih bila video penutup merek sudah berlogo); tim memilih "Tidak ada" di kasus itu.
+
+## 36. Suara: angka jadi kata, tulisan untuk ubah suara, cerita panjang (v0.5.9, 17 Des 2026; laporan audit suara temuan 2, 3, 5-9) — DRAF
+Tambahan aditif pada `job.tts` (§21, §28) dan `tts.json`:
+- **Angka → kata** (`pipeline/angka_kata.py`, semua pembaca): "Rp", ribu/rb/k, juta/jt, "%", pecahan koma, rentang, ukuran S/M/L/XL (huruf besar), satuan terpisah sesudah angka ("120 cm"), "3M" miliar / "3m" meter, tanggal kembar "12.12", pecahan & tanggal bergaris miring, "no.", nomor telepon, beberapa singkatan. Hanya ucapan yang berubah; `teks` dan `kata[].teks` tetap tulisan asli. Kamus pelafalan brand menang.
+- **Kalimat panjang** untuk model neural dibacakan per potongan ≤250 huruf lalu disambung (tetap satu file per kalimat).
+- **Ubah suara** (`audio`): isi ucapan ditulis dari rekaman asli (`transcribe.py --gaya vo`, di bawah kunci AI, maks 2 thread). `file[]` = satu file **per kalimat** (dipotong di tengah jeda, `jeda_ms: 0`, maks 60), dengan `teks` dan `kata[]`; `gabungan.wav` = seluruh hasil. Bila ucapan tidak terbaca: satu file tanpa teks + `peringatan`.
+- `audio` + `hanya_tulis: true` (tanpa `suara`): hanya menulis isi rekaman → `{"model":"tulis","tulisan":"kalimat\nkalimat","total_durasi"}` tanpa file suara. Ucapan tidak terbaca = ditolak (kode 2).
+- `seed` (0..1e9, bawaan 0): angka acak model neural, dipakai "Buat ulang" supaya hasilnya berbeda. Andika selalu sama.
+- `bagian: true`: potongan cerita panjang; dikembalikan di laporan. App memecah teks jadi beberapa job lalu menggabung hasilnya sendiri.
+- VO dari Library (§22): index boleh sampai 600 kalimat (dulu 60).

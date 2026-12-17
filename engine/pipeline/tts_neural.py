@@ -87,6 +87,6 @@ def zonos(cfg: dict) -> None:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    torch.set_num_threads(min(4, os.cpu_count() or 4))  # PC kantor = server live: maks 4 thread
+    torch.set_num_threads(min(2, os.cpu_count() or 2))  # PC kantor = server live: maks 2 thread
     c = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     {"chatterbox": chatterbox, "zonos": zonos}[c["model"]](c)

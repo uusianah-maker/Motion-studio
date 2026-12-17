@@ -1,4 +1,9 @@
 # CHANGELOG
+## 2026-12-17 — Template di Batch Remix (cabang fitur/batch-template)
+- Kartu "Template" di atas "1 · Susun varian": tiga template bawaan (Logo di akhir, Logo sepanjang video, Polos) + template buatan tim per merek (simpan dengan nama maks 40 huruf, hapus dengan Batalkan), logo merek (tidak ada / sepanjang / di akhir / sepanjang + di akhir), video penutup dari pustaka merek atau tanpa, contoh hasil, template terakhir diingat per merek.
+- Server: `/api/batch-template/:brand_id` (daftar, simpan, terakhir, hapus; semua peran boleh). Susun Batch menerima `template` (hanya Batch; Generate tanpa template persis seperti dulu). Diterapkan ke salinan brand_kit.json job (penutup, end_card, logo) dan ke rencana tiap varian (`template.json`); mesin tidak berubah (KONTRAK-ENGINE §35).
+- Tes: `packages/core/test/batch-template.test.ts`, `apps/server/test/batch-template.test.ts`, `apps/web/test/batch-template.test.tsx`.
+
 ## 2026-12-15 — Motion Transfer v2 (cabang fitur/motion-transfer-v2)
 - Alur 8 langkah (Bahan 1-4: video contoh, karakter, lokasi, produk; Proses 5-8: gambar adegan, gerak, penilaian, gabung & unduh) plus layar Kunci API (4 slot: GPT Image, Nano Banana, Omni, penilai).
 - Server: rute di `/api/mt2/*` dan `/api/ai/mt2-slot/*`; semua langkah berbiaya wajib perkiraan lalu persetujuan (token sekali pakai, 428 bila tanpa), batas harian, maks 12 variasi, maks 2 tugas AI bersamaan.

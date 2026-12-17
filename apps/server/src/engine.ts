@@ -15,6 +15,7 @@ import {
   listEngineBatches,
   listProjectIds,
   listEngineJobs,
+  joinTtsParts,
   listTtsOptions,
   pendingPlan,
   readTtsResult,
@@ -226,16 +227,22 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
       },
     },
     {
-      // R34: a finished "Suara dari Teks" job → its voice over (imported into Media + Brand Kit on first read).
+      // R34: a finished "VO Gen" job → its voice over (imported into Media + Brand Kit on first read).
       method: 'GET',
       path: '/api/projects/:project_id/engine/jobs/:job_id/tts',
       handle: async ({ params }) => ({ tts: await readTtsResult(ws, params.project_id!, jobParam(params.job_id)) }),
     },
     {
+      // §36: the finished parts of a long "VO Gen" story → one take.
+      method: 'POST',
+      path: '/api/projects/:project_id/engine/tts-gabung',
+      handle: async ({ params, req }) => ({ tts: await joinTtsParts(ws, params.project_id!, ((await readJsonBody(req)) as { job_ids?: unknown } | null)?.job_ids) }),
+    },
+    {
       // Suara owner (§23): the samples the owner picked (ordinary shared Media).
       method: 'GET',
       path: '/api/suara-owner',
-      handle: async () => ({ suara_owner: await readSuaraOwner(ws) }),
+      handle: async ({ url }) => ({ suara_owner: await readSuaraOwner(ws, url.searchParams.get('profil')) }),
     },
     {
       method: 'POST',
@@ -243,16 +250,16 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
       handle: async ({ req, actor }) => {
         if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh mengubah contoh suara');
         const body = (await readJsonBody(req)) as Record<string, unknown>;
-        onlyKeys(body, ['contoh']);
-        return { suara_owner: await addSuaraOwner(ws, body.contoh) };
+        onlyKeys(body, ['contoh', 'profil']);
+        return { suara_owner: await addSuaraOwner(ws, body.contoh, body.profil) };
       },
     },
     {
       method: 'DELETE',
       path: '/api/suara-owner/contoh/:media_id',
-      handle: async ({ params, actor }) => {
+      handle: async ({ params, url, actor }) => {
         if (actor !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Hanya pengguna yang boleh mengubah contoh suara');
-        return { suara_owner: await removeSuaraOwner(ws, params.media_id!) };
+        return { suara_owner: await removeSuaraOwner(ws, params.media_id!, url.searchParams.get('profil')) };
       },
     },
     {
@@ -378,7 +385,7 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
         }
         const job = await enqueue(input.project_id, () => prepareEngineJob(ws, input), input.batch ? { batch: input.batch.batch } : {});
         // Suara owner: the removals this job carries are delivered (the engine forgets them).
-        if (input.suara_profil?.hapus_contoh?.length) await clearSuaraOwnerRemovals(ws, input.suara_profil.hapus_contoh);
+        if (input.suara_profil?.hapus_contoh?.length) await clearSuaraOwnerRemovals(ws, input.suara_profil.hapus_contoh, input.suara_profil.profil);
         return { job };
       },
     },

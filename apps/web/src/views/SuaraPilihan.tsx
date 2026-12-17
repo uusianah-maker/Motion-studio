@@ -4,7 +4,7 @@ import { useSoundPreview } from '../audioPreview';
 
 /**
  * R37 "Suara: dari footage | VO dari Library" (KONTRAK-ENGINE §22) for Video iklan, Batch Remix and
- * Beat Spot. A brand VO (Brand → Aset jenis VO, made with "Suara dari Teks") becomes the main
+ * Beat Spot. A brand VO (Brand → Aset jenis VO, made with "VO Gen") becomes the main
  * voice; its subtitles come from the known text (no Whisper); the footage is the picture. The
  * engine refuses "musik saja" together with a VO, so that choice is cleared here.
  */
@@ -28,10 +28,10 @@ export function SuaraPilihan({ api, kit, value, onChange, audio, setAudio, sehar
         <label className="inline">
           <input type="radio" name={group} aria-label={sehari ? 'Suara dari video bahan' : 'Suara dari footage'} checked={!value} onChange={() => onChange(null)} /> {sehari ? 'dari video bahan' : 'dari footage'}
         </label>
-        <label className="inline" title={vos.length ? undefined : sehari ? 'Belum ada suara buatan di Pustaka merek. Buat lewat "Suara dari Teks".' : 'Belum ada VO di Aset brand. Buat lewat "Suara dari Teks".'}>
+        <label className="inline" title={vos.length ? undefined : sehari ? 'Belum ada suara buatan di Pustaka merek. Buat lewat "VO Gen".' : 'Belum ada VO di Aset brand. Buat lewat "VO Gen".'}>
           <input type="radio" name={group} aria-label={sehari ? 'Suara buatan dari Pustaka merek' : 'VO dari Library'} checked={!!value} disabled={!vos.length} onChange={() => vos[0] && onChange({ aset: vos[0].id, suara_footage: 'mati', subtitle: true })} /> {sehari ? 'suara buatan dari Pustaka merek' : 'suara dari Pustaka (VO)'}
         </label>
-        {!vos.length && <span className="muted small">{sehari ? 'Belum ada suara buatan di Pustaka merek (buat lewat "Suara dari Teks").' : 'Belum ada VO di Aset brand (buat lewat "Suara dari Teks").'}</span>}
+        {!vos.length && <span className="muted small">{sehari ? 'Belum ada suara buatan di Pustaka merek (buat lewat "VO Gen").' : 'Belum ada VO di Aset brand (buat lewat "VO Gen").'}</span>}
       </div>
       {value && (
         <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>

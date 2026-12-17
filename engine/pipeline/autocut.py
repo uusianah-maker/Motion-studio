@@ -34,6 +34,16 @@ MIN_SEG_TANPA_KATA_MS = 500  # sisa potongan tanpa satu kata pun yang lebih pend
 # "m" tunggal TIDAK termasuk: itu ukuran baju ("size M"). "mm"/"hmm" tetap pengisi.
 FILLER_RE = re.compile(r"^(e+|e+m+|e+h+m+|hm+|mm+|u+m+|u+h+|a+h+m+)$")
 RETAKE_CUES = {"ulang", "ulangi"}
+# Audit suara 17 Des: "ulang" juga kata biasa ("order ulang", "ulang tahun"). Dianggap aba-aba ambil ulang
+# hanya kalau ada bukti: didahului "eh/bentar/...", berdiri sendiri di antara jeda, atau kalimat sesudahnya
+# mengulang awal kalimat yang gagal.
+ABA_ABA = {"eh", "bentar", "sebentar", "cut", "stop", "sorry", "maaf", "aduh", "waduh", "ups"}
+SELIPAN_ABA = {"ya", "deh", "dulu", "kita", "aku", "gue", "saya", "salah", "ulang", "ulangi"}  # "eh salah, kita ulang"
+EKOR_ABA = {"ya", "deh", "dulu", "lagi"}  # "ulang ya"
+AWALAN_ULANG = EKOR_ABA | {"dari", "awal", "oke", "ok", "nah"}
+KATA_MAJEMUK = {"order", "beli", "pesan", "pakai", "dipakai", "cuci", "isi", "daftar", "tukar", "cetak", "putar",
+                "kirim", "hitung", "cek", "co", "checkout", "bisa", "mau", "jangan"}  # "<kata> ulang"
+JEDA_ABA_MS = 500
 
 
 SAMBUNG_TITIK = re.compile(r"^\.\w")  # ".000", ".L", ".N." (lanjutan angka/singkatan)
@@ -85,6 +95,55 @@ def terisolasi(words, i, jarak_ms=HALU_JARAK_MS) -> bool:
     return True
 
 
+def _isi(words) -> list:
+    """Dua kata isi pertama (tanpa pengisi, aba-aba, dan awalan "dari awal ya")."""
+    out = []
+    for w in words:
+        t = norm(w["text"])
+        if not t or FILLER_RE.match(t) or t in ABA_ABA or t in RETAKE_CUES or (not out and t in AWALAN_ULANG):
+            continue
+        out.append(t)
+        if len(out) == 2:
+            break
+    return out
+
+
+def _majemuk(words, k) -> bool:
+    """"order ulang" / "ulang tahun": bagian dari frasa biasa, bukan aba-aba."""
+    if k + 1 < len(words) and norm(words[k + 1]["text"]) == "tahun":
+        return True
+    if k == 0:
+        return False
+    prev = words[k - 1]
+    return (norm(prev["text"]) in KATA_MAJEMUK and not re.search(r"[.?!,;:…]$", prev["text"].strip())
+            and words[k]["startMs"] - prev["endMs"] < JEDA_ABA_MS)
+
+
+def aba_aba_ulang(words, k, start) -> bool:
+    """True kalau words[k] ("ulang") benar-benar aba-aba ambil ulang. `start` = awal kalimat yang akan dibuang."""
+    if _majemuk(words, k):
+        return False
+    j = k - 1
+    while j >= 0 and k - j <= 3:  # "eh bentar, ulang"
+        t = norm(words[j]["text"])
+        if t in ABA_ABA:
+            return True
+        if t not in SELIPAN_ABA:
+            break
+        j -= 1
+    e = k
+    while e + 1 < len(words) and norm(words[e + 1]["text"]) in EKOR_ABA:
+        e += 1
+    sebelum = (k == 0 or bool(re.search(r"[.?!…]$", words[k - 1]["text"].strip()))
+               or words[k]["startMs"] - words[k - 1]["endMs"] >= JEDA_ABA_MS)
+    sesudah = (e + 1 == len(words) or bool(re.search(r"[.?!…]$", words[e]["text"].strip()))
+               or words[e + 1]["startMs"] - words[e]["endMs"] >= JEDA_ABA_MS)
+    if sebelum and sesudah:
+        return True
+    gagal = _isi(words[start:k])
+    return len(gagal) == 2 and gagal == _isi(words[e + 1:e + 12])
+
+
 def mark_removals(words):
     """Isi words[i]['cut'] = alasan (atau None kalau dipakai)."""
     for w in words:
@@ -118,6 +177,10 @@ def mark_removals(words):
             if ends_sentence(prev["text"]) or words[start]["startMs"] - prev["endMs"] > 700:
                 break
             start -= 1
+        if not aba_aba_ulang(words, k, start):
+            if w["cut"] is None and not w["doubt"] and not _majemuk(words, k):
+                w["doubt"] = "ada kata 'ulang' yang tidak dipotong; cek kalau itu aba-aba ambil ulang"
+            continue
         for j in range(start, k + 1):
             words[j]["cut"] = "take ulang (isyarat)"
         words[k]["doubt"] = "take ulang: cek awal kalimat yang dibuang sudah pas"

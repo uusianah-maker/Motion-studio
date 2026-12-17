@@ -32,6 +32,9 @@ import {
   type Project,
   type ProjectSummary,
   type PurgePlan,
+  type TemplateDaftar,
+  type TemplateItem,
+  type TemplateLogo,
   type RenderJob,
   type SttJob,
   type TrashItem,
@@ -311,6 +314,24 @@ function runRender(job: RenderJob, short: number) {
 // ------------------------------------------------------------------ the fake API
 const reviews = new Map<string, { comments: ReviewComment[]; decision: ReviewInfo['decision'] }>();
 
+/** Template Batch Remix di demo: tiga bawaan + buatan sendiri, disimpan di memori per merek (hilang saat muat ulang). */
+const templateDemo = new Map<string, { terakhir: string | null; buatan: TemplateItem[] }>();
+const ringkasDemo = (logo: TemplateLogo, adaPenutup: boolean): string => {
+  const penutup = adaPenutup ? 'lalu video penutup di akhir' : 'tanpa video penutup';
+  if (logo === 'tidak') return adaPenutup ? 'Video narasi tanpa logo, lalu video penutup di akhir.' : 'Video narasi saja, tanpa logo dan tanpa video penutup.';
+  if (logo === 'sepanjang') return `Logo kecil di pojok sepanjang video, ${penutup}.`;
+  if (logo === 'akhir') return adaPenutup ? 'Video narasi seperti biasa, lalu video penutup dengan logo besar di bagian atas.' : 'Video narasi seperti biasa, logo besar di bagian atas pada 2 detik terakhir (tanpa video penutup).';
+  return adaPenutup ? 'Logo kecil di pojok sepanjang video, lalu video penutup dengan logo besar di bagian atas.' : 'Logo kecil di pojok sepanjang video, logo besar di bagian atas pada 2 detik terakhir (tanpa video penutup).';
+};
+const templateDaftarDemo = (brandId: string, kit: BrandKit): TemplateDaftar => {
+  const st = templateDemo.get(brandId) ?? { terakhir: null, buatan: [] };
+  const merek = kit.outro.ref ?? kit.aset.find((a) => a.jenis === 'penutup')?.ref ?? null;
+  const namaMerek = (r: { version_id: string } | null) => (r ? (kit.aset.find((a) => a.ref.version_id === r.version_id)?.nama ?? 'Penutup default merek') : null);
+  const bawaan = (id: string, nama: string, logo: TemplateLogo, penutup: TemplateItem['penutup']): TemplateItem => ({ id, nama, bawaan: true, logo, penutup, nama_penutup: namaMerek(penutup), penutup_hilang: false, ringkas: ringkasDemo(logo, !!penutup), dibuat_at: null });
+  const daftar = [bawaan('bawaan-logo-akhir', 'Logo di akhir', 'akhir', merek), bawaan('bawaan-logo-sepanjang', 'Logo sepanjang video', 'sepanjang', null), bawaan('bawaan-polos', 'Polos', 'tidak', null), ...st.buatan];
+  return { daftar, terakhir: st.terakhir && daftar.some((d) => d.id === st.terakhir) ? st.terakhir : null, revision: st.buatan.length };
+};
+
 export function createDemoApi(): Api {
   const base: Omit<Api, PolaDemoKeys> & Partial<Pick<Api, PolaDemoKeys>> = {
     session: async () => ({ actor: 'user', workspace_id: 'ws_demo', storage_backend: 'local-fs', auth: 'google', user: { email: 'owner@contoh.com', name: 'Owner' } }),
@@ -373,6 +394,35 @@ export function createDemoApi(): Api {
         jobs.push(clone(job));
       }
       return { jobs, skipped };
+    },
+    templateDaftar: async (brandId) => clone(templateDaftarDemo(brandId, brandStore.get(brandId) ?? fail(404, 'NOT_FOUND', 'Brand tidak ditemukan'))),
+    templateSimpan: async (brandId, body) => {
+      const kit = brandStore.get(brandId) ?? fail(404, 'NOT_FOUND', 'Brand tidak ditemukan');
+      const nama = body.nama.replace(/\s+/g, ' ').trim();
+      if (!nama) fail(422, 'EDIT_INVALID', 'Nama template wajib diisi');
+      if ([...nama].length > 40) fail(422, 'EDIT_INVALID', 'Nama template maksimal 40 huruf');
+      const st = templateDemo.get(brandId) ?? { terakhir: null, buatan: [] };
+      if (templateDaftarDemo(brandId, kit).daftar.some((d) => d.nama.toLowerCase() === nama.toLowerCase())) fail(422, 'EDIT_INVALID', `Nama template "${nama}" sudah dipakai di merek ini`);
+      const id = `t-${nama.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'template'}-${st.buatan.length + 1}`;
+      const namaPenutup = body.penutup ? (kit.aset.find((a) => a.ref.version_id === body.penutup!.version_id)?.nama ?? 'Penutup default merek') : null;
+      st.buatan.unshift({ id, nama, bawaan: false, logo: body.logo, penutup: body.penutup, nama_penutup: namaPenutup, penutup_hilang: false, ringkas: ringkasDemo(body.logo, !!body.penutup), dibuat_at: now() });
+      templateDemo.set(brandId, st);
+      return { id, ...clone(templateDaftarDemo(brandId, kit)) };
+    },
+    templateTerakhir: async (brandId, id) => {
+      const kit = brandStore.get(brandId) ?? fail(404, 'NOT_FOUND', 'Brand tidak ditemukan');
+      const st = templateDemo.get(brandId) ?? { terakhir: null, buatan: [] };
+      st.terakhir = id;
+      templateDemo.set(brandId, st);
+      return clone(templateDaftarDemo(brandId, kit));
+    },
+    templateHapus: async (brandId, id) => {
+      const kit = brandStore.get(brandId) ?? fail(404, 'NOT_FOUND', 'Brand tidak ditemukan');
+      const st = templateDemo.get(brandId) ?? { terakhir: null, buatan: [] };
+      if (!st.buatan.some((t) => t.id === id)) fail(404, 'NOT_FOUND', 'Template tidak ditemukan');
+      st.buatan = st.buatan.filter((t) => t.id !== id);
+      templateDemo.set(brandId, st);
+      return clone(templateDaftarDemo(brandId, kit));
     },
     brand: async () => clone(brandOf(null)),
     saveBrand: async (rev, kit) => api.saveBrandById(defaultBrand, rev, kit),
@@ -808,6 +858,8 @@ export function createDemoApi(): Api {
     engineSuara: async () => ({ tersedia: false, suara: [] }),
     engineTts: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     engineUbahSuara: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
+    engineTulisRekaman: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
+    ttsGabung: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     ttsResult: async () => fail(404, 'NOT_FOUND', 'Job mesin tidak ditemukan'),
     suaraOwner: async () => ({ contoh: [], dihapus: [] }),
     suaraOwnerAdd: async () => fail(409, 'ENGINE_MISSING', 'Suara owner tidak tersedia di demo browser'),

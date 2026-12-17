@@ -55,6 +55,11 @@ export {
   listEngineJobs,
   readKamusBelajar,
   loadEnginePlan,
+  terapkanLogoTemplate,
+  validateJobTemplate,
+  TEMPLATE_LOGO,
+  type TemplateLogo,
+  type JobTemplate,
   prepareEngineJob,
   readBatchDecisions,
   decideBatch,
@@ -198,6 +203,8 @@ export { type Workspace, type WorkspaceOptions, createProject, initWorkspace, li
 export { MAX_TRANSFER_SCENES, type TransferScene, type TransferView, editTransfer, readTransferImage, readTransferView } from './storage/transfer.js';
 export { KATALOG_JENIS, KATALOG_LIMITS, type Katalog, type KatalogJenis, type KatalogProduk, type KatalogWarna, katalogId, readKatalog, saveKatalog, validateKatalogInput } from './storage/katalog.js';
 export { type AdeganTampil, POLA_ASAL, POLA_LAMA_444, POLA_LIMITS, type Pola, type PolaAdegan, type PolaAsal, type PolaSemu, type PolaUbah, type Tanda, adaUbah, polaDariBaca, polaDetik, polaKetukan, polaKeTanda, polaTampil, terapkanUbah, validatePola, validateUbah } from './storage/pola.js';
+export { BATCH_TEMPLATE_LIMITS, TEMPLATE_AWAL, TEMPLATE_BAWAAN, type SimpanTemplateInput, type TemplateFile, type TemplateItem, type TemplateTersimpan, daftarTemplate, hapusTemplate, ingatTemplateTerakhir, penutupMerek, readTemplateFile, simpanTemplate } from './storage/batchTemplate.js';
+export { TEMPLATE_LOGO_LABEL, TEMPLATE_NAMA_MAKS, ringkasTemplate } from './storage/templateTeks.js';
 export { POLA_SIMPAN_LIMITS, type PolaDaftarItem, type PolaSimpanFile, type PolaTersimpan, type SimpanInput, bacaPolaTersimpan, cekSimpanPola, daftarPola, hapusPolaTersimpan, jadikanMediaBersama, readPolaSimpan, simpanPola, ubahPolaTersimpan } from './storage/polaSimpan.js';
 export { type PolaDariJob, polaDariJob, samaBrand, sampulDariJob } from './storage/polaJob.js';
 export { type PolaDari, type PolaUntukOutfit, polaUntukOutfit, validatePolaDari } from './storage/outfitPola.js';
@@ -206,7 +213,7 @@ export { type BeatspotCandidate, type BeatspotCut, type BeatspotView, readBeatsp
 export { type BackupLocation, listBackupLocations, registerBackupLocation, verifyBackupLocation } from './storage/backup.js';
 export { PRESET_JENIS, examplePresets } from './storage/brand.js';
 export { SUARA_OWNER, type SuaraContohView, type SuaraOwnerList, type SuaraProfilSettings, type SuaraProfilView, addSuaraOwner, clearSuaraOwnerRemovals, readSuaraOwner, readSuaraProfilResult, removeSuaraOwner, sampleKey, validateSuaraProfilJob } from './storage/suaraOwner.js';
-export { DEFAULT_VOICE, TTS_GAYA, TTS_LIMITS, TTS_MODELS, type TtsGaya, type TtsGayaInfo, type TtsModel, type TtsModelInfo, type TtsOptions, type TtsSettings, type TtsView, type TtsVoice, type VoIndex, listTtsOptions, listTtsVoices, readTtsResult, readVoIndex, splitKalimat, voSubtitleOps } from './storage/tts.js';
+export { DEFAULT_VOICE, TTS_GAYA, TTS_LIMITS, TTS_MODELS, type TtsGaya, type TtsGayaInfo, type TtsModel, type TtsModelInfo, type TtsOptions, type TtsSettings, type TtsView, type TtsVoice, type VoIndex, joinTtsParts, listTtsOptions, listTtsVoices, readTtsResult, readVoIndex, splitKalimat, voSubtitleOps } from './storage/tts.js';
 export { BG_MODELS, VISUAL_MAX_VIDEO_S, VISUAL_TOOLS, type VisualTool, type VisualView, readVisualResult, visualEstimate } from './storage/visual.js';
 export { CETAKAN, CETAKAN_LABEL, type CetakanId, type Kalimat, type Usulan, kataPenting, opsCetakan, pilihCetakan } from './storage/cetakan.js';
 export { DEPAN_FPS, DEPAN_MAX_MS, type DepanSource, depanSource } from './storage/depan.js';

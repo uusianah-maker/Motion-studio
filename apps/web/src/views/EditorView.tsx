@@ -402,7 +402,7 @@ export function EditorView({
     }
     void edit([{ op: 'set_keyframes', clip_id: clipId, keyframes: kfs.sort((a, b) => a.at_ms - b.at_ms) }]);
   };
-  // R34: a selected VO (from "Suara dari Teks") knows its text → subtitles without Whisper.
+  // R34: a selected VO (from "VO Gen") knows its text → subtitles without Whisper.
   const [vo, setVo] = useState<{ version_id: string; index: VoIndex } | null>(null);
   const selVersion = sel?.media?.version_id ?? null;
   useEffect(() => {
@@ -931,7 +931,7 @@ export function EditorView({
         <div className="panelBody">
           {selVo && sel && group.length < 2 && (
             <div className="notice info small" role="status" aria-label="VO dari teks">
-              Klip ini VO dari &quot;Suara dari Teks&quot; ({selVo.kalimat.length} kalimat).{' '}
+              Klip ini VO dari &quot;VO Gen&quot; ({selVo.kalimat.length} kalimat).{' '}
               <button
                 className="btn small"
                 disabled={locked || (sel.speed ?? 1) !== 1}

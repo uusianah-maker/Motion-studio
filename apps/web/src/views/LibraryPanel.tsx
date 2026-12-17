@@ -130,7 +130,7 @@ export function LibraryPanel({ api, project, media, kit, library = null, playhea
     const len = Math.max(100, Math.min(durOf(ref.version_id) ?? 1000, 30_000));
     edit([{ op: 'add_clip', track_kind: 'sfx', media: ref, start_ms: freeOn(project, 'sfx', playhead, len), duration_ms: len }]);
   };
-  // R37: VO from the library (Brand → Aset jenis VO, made with "Suara dari Teks").
+  // R37: VO from the library (Brand → Aset jenis VO, made with "VO Gen").
   const vos = of('vo');
   const musik = of('musik').filter(match(n2));
   const efekVideo = of('video_efek').filter(match(n2));
@@ -272,7 +272,7 @@ export function LibraryPanel({ api, project, media, kit, library = null, playhea
 
       {tab === 'vo' && (
         <div role="tabpanel" aria-label="VO" className="libList">
-          {!vos.length && <div className="muted small">Belum ada VO di Aset brand{kit ? ` ${kit.name}` : ''}. Buat lewat menu "Suara dari Teks" (hasilnya otomatis masuk Aset jenis VO).</div>}
+          {!vos.length && <div className="muted small">Belum ada VO di Aset brand{kit ? ` ${kit.name}` : ''}. Buat lewat menu "VO Gen" (hasilnya otomatis masuk Aset jenis VO).</div>}
           {voErr && <div className="notice err small">{voErr}</div>}
           {vos.map((a) => (
             <div key={a.id} className="libRow" role="group" aria-label={`VO ${a.id}`}>

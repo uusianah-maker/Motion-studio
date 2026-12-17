@@ -15,13 +15,46 @@ def _n(t: str) -> str:
     return "".join(c for c in t.lower() if c.isalnum())
 
 
+def _deret_angka(run: list[dict]) -> list[bool]:
+    """Untuk deret angka/titik > 3 kata: tandai mana yang karangan. Audit suara 17 Des: daftar ukuran
+    ("28, 30, 32, 34, 36") adalah ucapan asli; yang karangan = angkanya (hampir) sama semua atau Whisper ragu."""
+    nilai = []  # [angka, [indeks kata]] ; "89" ".000" = satu angka
+    for i, w in enumerate(run):
+        t = _n(w["text"])
+        if nilai and w["text"].startswith(".") and len(t) == 3:
+            nilai[-1][0] += t
+            nilai[-1][1].append(i)
+        elif t:
+            nilai.append([t, [i]])
+    if not nilai:
+        return [True] * len(run)  # titik-titik saja
+    angka = [v for v, _ in nilai]
+    terbanyak = max(angka.count(v) for v in set(angka))
+    yakin = sorted(w.get("prob", 1) for w in run)[len(run) // 2]
+    if yakin < 0.5 or (terbanyak >= 4 and terbanyak >= 0.75 * len(angka)):
+        return [True] * len(run)
+    buang = [False] * len(run)
+    a = 0
+    while a < len(angka):  # di dalam deret wajar, >= 4 angka kembar beruntun tetap karangan
+        b = a
+        while b < len(angka) and angka[b] == angka[a]:
+            b += 1
+        if b - a >= 4:
+            for _, idx in nilai[a:b]:
+                for i in idx:
+                    buang[i] = True
+        a = b
+    return buang
+
+
 def bersihkan(words: list[dict], maks_ulang: int) -> dict:
     """Buang karangan Whisper dari daftar kata (di tempat). Kembalikan ringkasan yang dibuang.
 
     - frasa KARANGAN utuh;
     - pengulangan beruntun frasa yang sama (1-6 kata) lebih dari `maks_ulang` kali: sisanya dibuang
       ("aku baru aja, aku baru aja, ..." x10 -> maks_ulang kali). Ulang ucap asli jarang > 2-3 kali;
-    - "kata" yang hanya angka/titik berderet ("5. 5. 5. 4") lebih dari 3 berturut-turut."""
+    - "kata" yang hanya angka/titik berderet ("5. 5. 5. 4") lebih dari 3 berturut-turut, kalau angkanya
+      (hampir) sama semua atau keyakinannya rendah (lihat _deret_angka)."""
     dibuang = {"karangan": 0, "ulang": 0, "angka": 0}
     # 1. frasa karangan
     for fr in KARANGAN:
@@ -40,9 +73,12 @@ def bersihkan(words: list[dict], maks_ulang: int) -> dict:
         j = i
         while j < len(words) and _n(words[j]["text"]).isdigit() or (j < len(words) and _n(words[j]["text"]) == ""):
             j += 1
-        if j - i > 3:
-            dibuang["angka"] += j - i
-            del words[i:j]
+        buang = _deret_angka(words[i:j]) if j - i > 3 else []
+        if any(buang):
+            sisa = [w for w, b in zip(words[i:j], buang) if not b]
+            dibuang["angka"] += j - i - len(sisa)
+            words[i:j] = sisa
+            i += max(len(sisa), 1)
         else:
             i = max(j, i + 1)
     # 3. pengulangan beruntun

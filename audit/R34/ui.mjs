@@ -1,4 +1,4 @@
-// R34 "Suara dari Teks" (owner 16 Nov; KONTRAK-ENGINE §21) — Chrome asli + server BUILD + mesin palsu:
+// R34 "VO Gen" (owner 16 Nov; KONTRAK-ENGINE §21) — Chrome asli + server BUILD + mesin palsu:
 // kartu di Buat video, daftar suara, pelafalan Brand Kit terkirim, VO per kalimat + lengkap masuk
 // Media & Brand → Aset (VO), ulang satu kalimat, tambah ke linimasa + subtitle dari teks (tanpa
 // Whisper), di Edit klip VO bisa membuat subtitle dari teksnya.
@@ -61,14 +61,17 @@ try {
 
   // 1. Buat video → card → page.
   await nav.getByRole('button', { name: /Buat video/ }).click();
-  check('R34-02 Kartu "Suara dari Teks" ada di 1. Buat video', await page.getByRole('region', { name: 'Suara dari Teks' }).isVisible());
-  await page.getByRole('button', { name: /^Buka Suara dari Teks/ }).click();
-  await page.getByRole('heading', { name: 'Suara dari Teks', level: 1 }).waitFor();
+  check('R34-02 Kartu "VO Gen" ada di 1. Buat video', await page.getByRole('region', { name: 'VO Gen' }).isVisible());
+  await page.getByRole('button', { name: /^Buka VO Gen/ }).click();
+  await page.getByRole('heading', { name: 'VO Gen', level: 1 }).waitFor();
   check('R34-03 Alamat #/buat/suara-dari-teks', (await page.evaluate(() => location.hash)) === '#/buat/suara-dari-teks');
   const sec = page.getByRole('region', { name: 'Teks dan suara' });
-  check('R34-04 Daftar suara dari mesin (Andika id-ID terpilih)', await until(async () => (await sec.getByLabel('Suara', { exact: true }).locator('option').allInnerTexts()).join('|').includes('Microsoft Andika (id-ID)')) && (await sec.getByLabel('Suara', { exact: true }).inputValue()) === 'windows:Andika');
+  const andika = sec.getByRole('radio', { name: 'Suara komputer (Andika)' });
+  check('R34-04 Pilihan suara dari mesin (Andika id-ID terpilih; dua tab besar)', (await until(async () => (await andika.getAttribute('aria-checked')) === 'true')) && (await page.getByRole('tab', { name: /Ketik jadi suara/ }).isVisible()) && (await page.getByRole('tab', { name: /Ubah rekaman saya/ }).isVisible()));
   await sec.getByLabel('Teks yang diucapkan').fill('Halo kak, ini Aysilla. Bahannya adem banget! Cek keranjang kuning sekarang.');
-  check('R34-05 Teks dipecah jadi 3 kalimat; pelafalan brand terlihat', (await sec.getByText('3 kalimat').isVisible()) && (await sec.getByText(/Aysilla → Ay-si-la/).isVisible()));
+  await sec.getByText('Pengaturan lanjutan').click();
+  check('R34-05 Teks dipecah jadi 3 kalimat + perkiraan waktu; pelafalan brand di Pengaturan lanjutan', (await sec.getByText(/3 kalimat · ±/).isVisible()) && (await sec.getByText(/Aysilla → Ay-si-la/).isVisible()));
+  await page.screenshot({ path: path.join(EVID, 'suara-ketik.png') });
   await sec.getByRole('button', { name: /Buat suara/ }).click();
   const hasil = page.getByRole('region', { name: 'Hasil suara' });
   check('R34-06 Mesin selesai → hasil: suara lengkap + 3 kalimat dengan ▶', await until(() => hasil.isVisible(), 30000) && (await hasil.getByRole('table', { name: 'Kalimat suara' }).locator('tr').count()) === 3 && (await hasil.locator('audio').count()) >= 4);
@@ -106,7 +109,7 @@ try {
   await page.getByRole('heading', { name: p.name }).waitFor();
   await page.locator('.track[data-kind="audio"] .clip').first().click();
   const voNote = page.getByRole('status', { name: 'VO dari teks' });
-  check('R34-11 Edit: klip VO dikenali ("VO dari Suara dari Teks")', await until(() => voNote.isVisible()) && (await voNote.innerText()).includes('kalimat'));
+  check('R34-11 Edit: klip VO dikenali ("VO dari VO Gen")', await until(() => voNote.isVisible()) && (await voNote.innerText()).includes('kalimat'));
   await page.locator('.track[data-kind="subtitle"] .clip').first().click();
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
@@ -118,6 +121,61 @@ try {
   // 5. Brand → Aset lists the VO.
   await nav.getByRole('button', { name: /Brand/ }).first().click();
   check('R34-13 Brand → Aset: jenis "VO (suara)" tersedia', (await page.getByText('VO (suara)').count()) > 0);
+  // 6. A long story: made in parts, joined into one take.
+  await nav.getByRole('button', { name: /Buat video/ }).click();
+  await page.getByRole('button', { name: /^Buka VO Gen/ }).click().catch(() => undefined);
+  await page.getByRole('tab', { name: /Ketik jadi suara/ }).waitFor();
+  await sec.getByLabel('Teks yang diucapkan').fill(Array.from({ length: 70 }, (_, i) => `Kalimat ke ${i + 1} ya.`).join(' '));
+  check('R34-14 70 kalimat: tertulis dibuat dalam 2 bagian, tombol tetap aktif', (await sec.getByText(/70 kalimat .*2 bagian/).isVisible()) && (await sec.getByRole('button', { name: /Buat suara/ }).isEnabled()));
+  check('R34-14b Lebih dari 60 kalimat: diperingatkan tidak bisa dipakai di video', await sec.getByText(/lebih dari 60 kalimat: hasilnya tidak bisa dipakai/).isVisible());
+  const vosebelum = Object.values((await core.loadRegistry(await core.openWorkspace(wsRoot))).media).map((m) => m.display_name);
+  await sec.getByRole('button', { name: /Buat suara/ }).click();
+  check('R34-15 Dua bagian jadi lalu disambung: satu hasil berisi 70 kalimat', await until(async () => (await hasil.getByRole('table', { name: 'Kalimat suara' }).locator('tr').count()) === 70, 60000));
+  const namaVo = Object.values((await core.loadRegistry(await core.openWorkspace(wsRoot))).media).map((m) => m.display_name).filter((n) => n.startsWith('VO ') && !n.includes(' kalimat ') && !vosebelum.includes(n));
+  check('R34-15b Media: hanya satu suara lengkap untuk cerita panjang (tidak ada file gabungan per bagian)', namaVo.length === 1 && namaVo[0].startsWith('VO lengkap '), namaVo.join(', '));
+  await page.getByRole('tab', { name: /Ubah rekaman saya/ }).click();
+  check('R34-16 Tab "Ubah rekaman saya": dua pilihan cara bicara', (await sec.getByRole('radio', { name: 'Ikuti rekaman saya' }).isVisible()) && (await sec.getByRole('radio', { name: 'Pakai gaya baru' }).isVisible()));
+  await page.screenshot({ path: path.join(EVID, 'suara-rekaman.png'), fullPage: true });
+  // 7. With trained characters and an expressive reader (answer of /api/engine/suara replaced).
+  await page.route('**/api/engine/suara', (r) => r.fulfill({ json: { tersedia: true, suara: [{ id: 'grace:Suara Grace', nama: 'Suara Grace', bahasa: 'id-ID', gender: '', backend: 'grace' }, { id: 'owner:Suara owner', nama: 'Suara owner', bahasa: 'id-ID', gender: '', backend: 'owner' }, { id: 'windows:Andika', nama: 'Microsoft Andika', bahasa: 'id-ID', gender: 'Male', backend: 'windows' }], model: [{ id: 'andika', nama: 'Andika', siap: true, gaya: false }, { id: 'chatterbox', nama: 'Chatterbox', siap: true, gaya: true }], gaya: [{ id: 'natural', label: 'Natural', jeda_ms: 300 }, { id: 'jualan', label: 'Semangat jualan', jeda_ms: 200 }] } }));
+  await page.reload();
+  await page.getByRole('tab', { name: /Ubah rekaman saya/ }).click();
+  const rekaman = path.join(work, 'rekaman.wav');
+  const h = Buffer.alloc(44 + 96000);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + 96000, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(48000, 24); h.writeUInt32LE(96000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(96000, 40);
+  await fsp.writeFile(rekaman, h);
+  await sec.getByLabel('Rekaman VO').setInputFiles(rekaman);
+  check('R34-16b Suara profil "owner" tampil sebagai Ayu', (await sec.getByRole('radio', { name: 'Ayu', exact: true }).isVisible()) && (await sec.getByRole('radio', { name: /owner/i }).count()) === 0);
+  await sec.getByRole('radio', { name: 'Pakai gaya baru' }).click();
+  await sec.getByRole('button', { name: /Tulis isi rekaman/ }).click();
+  const naskah = sec.getByLabel('Tulisan dari rekaman');
+  check('R34-17 Pakai gaya baru: isi rekaman ditulis dan bisa dibetulkan', await until(async () => (await naskah.inputValue()) === 'Halo kak.\nCuma 99rb aja.', 30000));
+  await naskah.fill('Halo kak. Cuma 99rb saja.');
+  await sec.getByRole('radio', { name: 'Semangat jualan' }).click();
+  await sec.getByRole('button', { name: /Buat suara/ }).click();
+  const jobTts = async () => {
+    const w = await core.openWorkspace(wsRoot);
+    const out = [];
+    for (const id of await core.listProjectIds(w)) for (const j of await core.listEngineJobs(w, id)) out.push(JSON.parse(await fsp.readFile(path.join(wsRoot, 'PROJECTS', id, '06_ENGINE', j.job_id, 'job.json'), 'utf8')).tts);
+    return out;
+  };
+  check('R34-18 Dibacakan ulang oleh karakter + gaya (pembaca bergaya otomatis)', await until(async () => (await jobTts()).some((t) => t?.model === 'chatterbox' && t.gaya === 'jualan' && t.suara === 'grace:Suara Grace' && t.kalimat.join(' ') === 'Halo kak. Cuma 99rb saja.'), 30000));
+  await sec.getByRole('radio', { name: 'Ikuti rekaman saya' }).click();
+  await sec.getByRole('button', { name: /Ubah suara/ }).click();
+  check('R34-19 Ikuti rekaman saya: hasil bertulisan, tanpa tombol Ulang', (await until(async () => (await hasil.getByRole('table', { name: 'Kalimat suara' }).innerText()).includes('Halo kak.') && (await hasil.locator('tr').count()) === 1, 30000)) && (await hasil.getByRole('button', { name: 'Ulang' }).count()) === 0);
+  await page.screenshot({ path: path.join(EVID, 'suara-hasil-ubah.png'), fullPage: true });
+  check('R34-19b "Dengar contoh Grace" aktif setelah suara itu dipakai; Ayu belum', (await until(() => sec.getByRole('button', { name: '▶ Dengar contoh Grace' }).isEnabled())) && (await sec.getByRole('radio', { name: 'Ayu', exact: true }).click().then(() => sec.getByRole('button', { name: '▶ Dengar contoh Ayu' }).isDisabled())));
+  // A failed part of a long story is retried alone.
+  await page.getByRole('tab', { name: /Ketik jadi suara/ }).click();
+  await sec.getByRole('radio', { name: 'Suara komputer (Andika)' }).click();
+  await sec.getByLabel('Teks yang diucapkan').fill(Array.from({ length: 70 }, (_, i) => (i === 65 ? 'GAGALSEKALI ya.' : `Baris ${i + 1} ya.`)).join(' '));
+  const sebelum = (await jobTts()).length;
+  await sec.getByRole('button', { name: /Buat suara/ }).click();
+  const coba = page.getByRole('button', { name: 'Coba lagi bagian 2' });
+  check('R34-20 Bagian 2 gagal: ada tombol coba lagi bagian itu saja', await until(() => coba.isVisible(), 40000));
+  await page.screenshot({ path: path.join(EVID, 'suara-gagal.png') });
+  await coba.click();
+  check('R34-21 Coba lagi: hasil utuh 70 kalimat, bagian 1 tidak diulang (3 job)', (await until(async () => (await hasil.locator('tr').count()) === 70, 60000)) && (await jobTts()).length === sebelum + 3, `${(await jobTts()).length - sebelum} job`);
   check('R34-99 0 error JS', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('R34-XX run selesai tanpa exception', false, String(e).split('\n').slice(0, 3).join(' '));

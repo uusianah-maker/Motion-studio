@@ -4,8 +4,14 @@ import { mediaKind } from '../lib';
 import { ErrorNotice } from '../ui';
 import { ENGINE_STATE, useEngineJob } from './GenerateView';
 
-/** The project that holds the owner's voice jobs (one profile per workspace, contract §23). */
-export const SUARA_OWNER_PROJECT = 'Suara owner (latihan)';
+/** The voices that can be trained here (§24). `proyek` holds that voice's jobs; the old name stays for Ayu. */
+const SUARA = [
+  { id: 'owner', nama: 'Ayu', proyek: 'Suara owner (latihan)', pilihan: 'Ayu' },
+  { id: 'grace', nama: 'Grace', proyek: 'Suara Grace (latihan)', pilihan: 'Grace' },
+  { id: 'julia', nama: 'Julia', proyek: 'Suara Julia (latihan)', pilihan: 'Julia' },
+] as const;
+type Suara = (typeof SUARA)[number];
+const tanggal = (s: string | null) => (s ? s.replace('T', ' ').slice(0, 16) : 'tanggal tidak tercatat');
 const TARGET: [number, number] = [600, 900];
 const MINIMAL = 300;
 const menit = (s: number) => `${(s / 60).toFixed(1).replace('.', ',')} mnt`;
@@ -57,13 +63,38 @@ function Dengar({ api, versionId, label }: { api: Api; versionId: string; label:
   );
 }
 
+type PanelProps = { api: Api; role?: Role; projects: ProjectSummary[]; onProjectsChanged?: () => void };
+
 /**
- * "Suara owner" (owner 16 Nov; KONTRAK-ENGINE §23, engine by yuki): the owner's voice samples
- * (upload, pick from Media, or record in the browser), a quality check, "Latih suara" (hours,
- * runs on the office PC) and example takes. Once trained, "Suara owner" appears in the voice list
- * of "Dari teks" by itself (the engine lists it as `owner:Suara owner`).
+ * Voice training (KONTRAK-ENGINE §23/§24). First question: whose voice is it? Nothing can be added
+ * or trained before that, so one person's recording does not land in another's voice by default.
  */
-export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChanged }: { api: Api; role?: Role; projects: ProjectSummary[]; onProjectsChanged?: () => void }) {
+export function SuaraOwnerPanel(props: PanelProps) {
+  const [siapa, setSiapa] = useState<Suara | null>(null);
+  return (
+    <div className="body enginePage">
+      <section className="card" aria-label="Pilih pemilik suara">
+        <h3 style={{ marginTop: 0 }}>Ini suara siapa?</h3>
+        <div role="radiogroup" aria-label="Ini suara siapa?" className="row" style={{ gap: 16, flexWrap: 'wrap' }}>
+          {SUARA.map((s) => (
+            <label key={s.id} className="row" style={{ gap: 6, alignItems: 'center' }}>
+              <input type="radio" name="suara-siapa" checked={siapa?.id === s.id} onChange={() => setSiapa(s)} /> {s.nama}
+            </label>
+          ))}
+        </div>
+        {!siapa && <p className="muted small" style={{ marginBottom: 0 }}>Pilih dulu orangnya. Rekaman satu orang jangan dimasukkan ke suara orang lain.</p>}
+      </section>
+      {siapa && <PanelSuara key={siapa.id} suara={siapa} {...props} />}
+    </div>
+  );
+}
+
+/**
+ * One voice: its samples (upload, pick from Media, or record in the browser), a quality check,
+ * "Latih suara" (hours, runs on the office PC), example takes, and older copies of the trained
+ * voice that can be put back. A trained voice stays usable while samples are added or checked.
+ */
+function PanelSuara({ suara, api, role = 'owner', projects, onProjectsChanged }: PanelProps & { suara: Suara }) {
   const [list, setList] = useState<SuaraOwnerList | null>(null);
   const [media, setMedia] = useState<Media[]>([]);
   const [error, setError] = useState<unknown>(null);
@@ -73,16 +104,18 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
   const [report, setReport] = useState<SuaraProfilView | null>(null);
   const [recording, setRecording] = useState<{ rec: MediaRecorder; started: number } | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [yakin, setYakin] = useState(false);
+  const [balik, setBalik] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const reviewer = role === 'reviewer';
-  const host = projects.find((p) => !p.error && p.status !== 'archived' && p.name === SUARA_OWNER_PROJECT) ?? null;
+  const host = projects.find((p) => !p.error && p.status !== 'archived' && p.name === suara.proyek) ?? null;
   const { job } = useEngineJob(api, current?.project_id ?? null, current?.job_id ?? null);
 
   const reload = useCallback(async () => {
-    const [l, m] = await Promise.all([api.suaraOwner(), api.media({ scope: 'all' })]);
+    const [l, m] = await Promise.all([api.suaraOwner(suara.id), api.media({ scope: 'all' })]);
     setList(l);
     setMedia(m);
-  }, [api]);
+  }, [api, suara.id]);
   useEffect(() => {
     reload().catch(setError);
   }, [reload]);
@@ -91,12 +124,16 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
     if (!host || current) return;
     void api.engineJobs(host.project_id).then((jobs) => {
       const last = jobs.filter((j: EngineJob) => j.mode === 'suara_profil').sort((a, b) => b.created_at - a.created_at)[0];
-      if (last) setCurrent({ project_id: last.project_id, job_id: last.job_id });
+      if (!last) return;
+      setCurrent({ project_id: last.project_id, job_id: last.job_id });
+      // A failed last job has no report: keep showing the newest finished one (older voice copies live there).
+      const jadi = jobs.filter((j: EngineJob) => j.mode === 'suara_profil' && j.state === 'siap').sort((a, b) => b.created_at - a.created_at)[0];
+      if (jadi && jadi.job_id !== last.job_id) void api.suaraProfilResult(jadi.project_id, jadi.job_id).then((r) => setReport((x) => x ?? r), () => undefined);
     }, setError);
   }, [api, host?.project_id, current]);
   useEffect(() => {
     if (!current || !job || job.job_id !== current.job_id || (job.state !== 'siap' && job.state !== 'ditolak') || report?.job_id === job.job_id) return;
-    void api.suaraProfilResult(current.project_id, current.job_id).then(setReport, () => setReport(null));
+    void api.suaraProfilResult(current.project_id, current.job_id).then(setReport, () => undefined);
     if (job.state === 'siap') void reload().catch(() => undefined); // example takes joined Media
   }, [api, current, job?.state, job?.job_id, report?.job_id, reload]);
   useEffect(() => {
@@ -134,8 +171,20 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
       setBusy(null);
     }
   };
+  // Switching to another person mid-recording: drop it (never file it under the wrong voice).
+  const recRef = useRef<MediaRecorder | null>(null);
+  useEffect(
+    () => () => {
+      const rec = recRef.current;
+      if (!rec || rec.state === 'inactive') return;
+      rec.onstop = () => rec.stream.getTracks().forEach((t) => t.stop());
+      rec.stop();
+    },
+    [],
+  );
   const addRefs = async (refs: { media_id: string; version_id: string }[]) => {
-    setList(await api.suaraOwnerAdd(refs));
+    setYakin(false);
+    setList(await api.suaraOwnerAdd(refs, suara.id));
     setMedia(await api.media({ scope: 'all' }));
   };
   const upload = (files: FileList | null) =>
@@ -159,40 +208,42 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
         stream.getTracks().forEach((t) => t.stop());
         const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
         void run('unggah', async () => {
-          const file = new File([await toWav(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))], `Rekaman suara owner ${stamp}.wav`, { type: 'audio/wav' });
+          const file = new File([await toWav(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))], `Rekaman suara ${suara.nama} ${stamp}.wav`, { type: 'audio/wav' });
           const r = await api.importFile(file, { kind: 'shared' });
           await addRefs([{ media_id: r.media_id, version_id: r.version.version_id }]);
         });
       };
       rec.start(1000);
+      recRef.current = rec;
       setRecording({ rec, started: Date.now() });
     });
   const stopRecording = () => {
     recording?.rec.stop();
     setRecording(null);
   };
-  const train = (latih: boolean) =>
-    run(latih ? 'latih' : 'periksa', async () => {
+  const train = (latih: boolean, pulihkan?: string) =>
+    run(pulihkan ? 'pulihkan' : latih ? 'latih' : 'periksa', async () => {
       let pid = host?.project_id;
       if (!pid) {
-        pid = (await api.createProject(SUARA_OWNER_PROJECT, 'editor')).project_id;
+        pid = (await api.createProject(suara.proyek, 'editor')).project_id;
         onProjectsChanged?.();
       }
-      const j = await api.suaraProfil(pid, list?.contoh ?? [], latih, list?.dihapus ?? []);
-      setReport(null);
+      const j = await api.suaraProfil(pid, pulihkan ? [] : (list?.contoh ?? []), latih, pulihkan ? [] : (list?.dihapus ?? []), suara.id, pulihkan);
+      setBalik(null);
+      setYakin(false);
       setCurrent({ project_id: pid, job_id: j.job_id });
-      setList(await api.suaraOwner());
+      setList(await api.suaraOwner(suara.id));
     });
 
   const pct = Math.min(100, Math.round((counted / TARGET[0]) * 100));
   return (
-    <div className="body enginePage">
+    <>
       {error ? <ErrorNotice error={error} /> : null}
       {reviewer && <div className="notice info">Peran Reviewer hanya melihat. Contoh suara dan latihan oleh Editor / Owner.</div>}
-      <section className="card" aria-label="Contoh suara owner">
-        <h3 style={{ marginTop: 0 }}>Suara owner</h3>
+      <section className="card" aria-label="Contoh suara">
+        <h3 style={{ marginTop: 0 }}>Suara {suara.nama}</h3>
         <p className="muted small" style={{ marginTop: 0 }}>
-          Unggah file suara (rekaman HP: m4a/mp3/wav) atau rekam langsung — audio saja, bukan video. Suara owner yang bersih (bicara biasa, tanpa musik, tanpa suara orang lain), total 10–15 menit. Lalu tekan Latih suara. Setelah jadi, &quot;Suara owner&quot; muncul di pilihan suara Dari teks.
+          Unggah file suara (rekaman HP: m4a/mp3/wav) atau rekam langsung — audio saja, bukan video. Pakai suara {suara.nama} saja, bersih (bicara biasa, tanpa musik, tanpa suara orang lain), total 10–15 menit. Lalu tekan Latih suara. Suara yang sudah jadi tetap bisa dipakai selama Anda menambah atau memeriksa rekaman, dan salinannya disimpan sebelum diubah. Di tab Ketik jadi suara dan Ubah rekaman saya namanya &quot;{suara.pilihan}&quot;.
         </p>
         <div aria-label="Terkumpul" style={{ margin: '8px 0 12px' }}>
           <div className="small">
@@ -268,7 +319,7 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
                     )}
                   </td>
                   <td>
-                    <button type="button" className="linkBtn small" disabled={reviewer || !!busy} aria-label={`Hapus contoh ${r.name}`} onClick={() => void run('hapus', async () => setList(await api.suaraOwnerRemove(r.ref.media_id)))}>
+                    <button type="button" className="linkBtn small" disabled={reviewer || !!busy} aria-label={`Hapus contoh ${r.name}`} onClick={() => void run('hapus', async () => setList(await api.suaraOwnerRemove(r.ref.media_id, suara.id)))}>
                       Hapus
                     </button>
                   </td>
@@ -281,9 +332,12 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
           <button type="button" className="btn" disabled={reviewer || !!busy || !!running || (!rows.length && !list?.dihapus.length)} onClick={() => void train(false)} title="Mesin memeriksa mutu tiap contoh (bersih, tanpa musik); belum melatih">
             Periksa mutu
           </button>
-          <button type="button" className="btn primary" disabled={reviewer || !!busy || !!running || counted < MINIMAL} onClick={() => void train(true)} title={counted < MINIMAL ? 'Butuh minimal 5 menit suara bersih' : 'Melatih makan waktu ±1–2 jam di PC kantor'}>
+          <button type="button" className="btn primary" disabled={reviewer || !!busy || !!running || counted < MINIMAL || !rows.length || !yakin} onClick={() => void train(true)} title={counted < MINIMAL ? 'Butuh minimal 5 menit suara bersih' : 'Melatih makan waktu ±1–2 jam di PC kantor'}>
             Latih suara
           </button>
+          <label className="row small" style={{ gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" checked={yakin} disabled={reviewer || !rows.length} onChange={(e) => setYakin(e.target.checked)} /> Semua rekaman di daftar ini suara {suara.nama}
+          </label>
           {counted < MINIMAL && <span className="muted small">Latih butuh minimal 5 mnt suara bersih.</span>}
         </div>
       </section>
@@ -291,7 +345,7 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
       {job && current && job.job_id === current.job_id && (
         <section className="card" aria-label="Status latihan suara" data-state={job.state}>
           {engineMissing ? (
-            <div className="notice warn">Mesin Suara owner belum tersedia di server (sedang dipasang). Contoh suara tetap tersimpan; coba lagi nanti.</div>
+            <div className="notice warn">Mesin latihan suara belum tersedia di server (sedang dipasang). Contoh suara tetap tersimpan; coba lagi nanti.</div>
           ) : (
             <div className="small">
               <b>{ENGINE_STATE[job.state]}</b>
@@ -302,12 +356,26 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
           )}
           {report && (
             <div className="small" style={{ marginTop: 8 }}>
-              {report.status === 'siap' && <div className="notice ok">Suara owner siap{report.dilatih_pada ? ` (dilatih ${report.dilatih_pada.replace('T', ' ').slice(0, 16)})` : ''}. Pilih &quot;Suara owner&quot; di tab Dari teks.</div>}
+              {report.status === 'siap' && <div className="notice ok">Suara {suara.nama} siap{report.dilatih_pada ? ` (dilatih ${tanggal(report.dilatih_pada)})` : ''}. Pilih &quot;{suara.pilihan}&quot; di tab Ketik jadi suara atau Ubah rekaman saya.</div>}
               {report.status === 'kurang_contoh' && <div className="notice info">Contoh tersimpan, belum dilatih: suara bersih {menit(report.durasi_bersih_total)} dari minimal {menit(report.minimal_dtk)}.</div>}
-              {report.status === 'perlu_latih_ulang' && <div className="notice warn">Ada contoh yang dihapus sejak latihan terakhir. Tekan Latih suara lagi supaya Suara owner memakai contoh terbaru.</div>}
+              {report.status === 'perlu_latih_ulang' && <div className="notice warn">Ada rekaman yang ditambah atau dihapus sejak latihan terakhir. Suara {suara.nama} yang lama tetap bisa dipakai. Tekan Latih suara kalau mau memperbaruinya.</div>}
+              {(report.status === 'siap' || report.status === 'perlu_latih_ulang' || report.status === 'lain') && report.alasan && <div className="notice info">{report.alasan}</div>}
               {report.status === 'ditolak' && <div className="notice warn">Ditolak mesin: {report.alasan}</div>}
+              {!!report.cadangan?.length && (
+                <div aria-label="Salinan suara lama" style={{ marginTop: 8 }}>
+                  <b>Salinan suara lama</b> <span className="muted">(kalau hasil latihan baru jelek, kembalikan yang lama)</span>
+                  {report.cadangan.map((c) => (
+                    <div key={c.id} className="row" style={{ gap: 8, alignItems: 'center', marginTop: 4 }}>
+                      <span>Dilatih {tanggal(c.dilatih_pada)}</span>
+                      <button type="button" className="btn" disabled={reviewer || !!busy || !!running} onClick={() => (balik === c.id ? void train(false, c.id) : setBalik(c.id))}>
+                        {balik === c.id ? `Tekan sekali lagi untuk mengganti suara ${suara.nama}` : 'Kembalikan suara ini'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               {report.contoh_hasil.some((h) => h.ref) && (
-                <div aria-label="Contoh hasil suara owner" style={{ marginTop: 6 }}>
+                <div aria-label="Contoh hasil suara" style={{ marginTop: 6 }}>
                   {report.contoh_hasil.map((h, i) =>
                     h.ref ? (
                       <div key={i} className="row" style={{ gap: 8, alignItems: 'center' }}>
@@ -321,6 +389,6 @@ export function SuaraOwnerPanel({ api, role = 'owner', projects, onProjectsChang
           )}
         </section>
       )}
-    </div>
+    </>
   );
 }
