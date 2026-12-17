@@ -84,7 +84,7 @@ function Pilihan({ label, items, value, onChange }: { label: string; items: { id
 }
 
 /**
- * R34 "Suara dari Teks" (owner 16 Nov; KONTRAK-ENGINE §21, §28, §36). Two ways: type the script, or
+ * R34 "VO Gen" (owner 16 Nov; KONTRAK-ENGINE §21, §28, §36). Two ways: type the script, or
  * upload a recording (keep its way of speaking, or write it down and have it read in a new style).
  * Character → style → one button. A long story is made in parts and joined into one take; the result
  * goes to Media + Brand → Aset (VO) with its text and timings (subtitles without Whisper).
@@ -462,9 +462,9 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
   return (
     <>
       <header className="top">
-        <h1>Suara dari Teks</h1>
+        <h1>VO Gen</h1>
         <div className="spacer" />
-        <span className="muted small hideNarrow">Tulis atau rekam → pilih suara → satu tombol. Hasilnya tersimpan di Aset (VO) dan bisa dipakai di video</span>
+        <span className="muted small hideNarrow">VO Gen = pembuat voice over. Tulis atau rekam → pilih suara → satu tombol. Hasilnya tersimpan di Aset (VO) dan bisa dipakai di video</span>
       </header>
       <div className="svTabs" role="tablist" aria-label="Bagian suara">
         <button type="button" role="tab" aria-selected={tab === 'ketik'} className={`svTab${tab === 'ketik' ? ' aktif' : ''}`} onClick={() => setTab('ketik')}>

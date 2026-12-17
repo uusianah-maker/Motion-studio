@@ -1,4 +1,4 @@
-// R34 "Suara dari Teks" (contract §21): voices, a tts job, the voice over imported into Media + the
+// R34 "VO Gen" (contract §21): voices, a tts job, the voice over imported into Media + the
 // Brand Kit (kind vo), sentence/word times for subtitles without Whisper, pronunciation from the kit.
 import { promises as fsp } from 'node:fs';
 import http from 'node:http';
@@ -51,7 +51,7 @@ async function setup() {
   return { ws, call, brand_id: brand.brand_id };
 }
 
-describe('R34 Suara dari Teks (API)', () => {
+describe('R34 VO Gen (API)', () => {
   it('voices; a job from a paragraph → VO in Media + Brand Kit (vo), times per sentence/word, pronunciation sent', async () => {
     const s = await setup();
     const v = await s.call('/api/engine/suara');

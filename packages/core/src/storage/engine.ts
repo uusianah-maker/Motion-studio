@@ -157,7 +157,7 @@ export interface EngineJobInput {
   pola?: { lembar_hz: 2 | 4 };
   /** §29 Beat Spot Ganti Outfit: written to job.json as `outfit` (+ `katalog.json` for tahap siapkan). */
   outfit?: OutfitSettings;
-  /** R34 Suara dari Teks (contract §21): written to job.json as the `tts` object. */
+  /** R34 VO Gen (contract §21): written to job.json as the `tts` object. */
   tts?: TtsSettings;
   /** R35 Visual Tools (contract §18.10): `{alat, …}`; job.json gets `masuk` = the source path. */
   visual?: { alat: VisualTool } & Record<string, unknown>;
@@ -181,7 +181,7 @@ export interface EngineJobInput {
    */
   template?: JobTemplate;
   /**
-   * R37 "VO dari Library" (contract §22): a brand VO asset (jenis `vo`, from "Suara dari Teks") is the
+   * R37 "VO dari Library" (contract §22): a brand VO asset (jenis `vo`, from "VO Gen") is the
    * main voice; footage becomes pictures. job.json gets `vo: {media: "$vo:<id>", index, suara_footage,
    * subtitle}` and the app copies the VO's `vo-index/1` file to `<job>/vo_index.json`.
    */
@@ -216,7 +216,7 @@ async function jobVoFiles(ws: Workspace, kit: BrandKit, vo: JobVo): Promise<{ re
   if (!a) bad(`VO "${vo.aset}" belum terdaftar sebagai aset brand ${kit.name}. Daftarkan dulu di Brand → Aset (jenis VO).`);
   if (a!.jenis !== 'vo') bad(`Aset "${vo.aset}" bukan VO (jenisnya ${a!.jenis}).`);
   const index = await readVoIndex(ws, a!.ref.version_id);
-  if (!index || index.schema !== 'vo-index/1' || !Array.isArray(index.kalimat) || !index.kalimat.length) bad(`VO "${vo.aset}" tidak punya teks & waktu kalimat (bukan hasil "Suara dari Teks"), jadi tidak bisa dipakai sebagai VO utama.`);
+  if (!index || index.schema !== 'vo-index/1' || !Array.isArray(index.kalimat) || !index.kalimat.length) bad(`VO "${vo.aset}" tidak punya teks & waktu kalimat (bukan hasil "VO Gen"), jadi tidak bisa dipakai sebagai VO utama.`);
   if (index!.kalimat.length > 60) bad(`VO "${vo.aset}" lebih dari 60 kalimat (batas mesin).`);
   return { ref: a!.ref, index: index! };
 }

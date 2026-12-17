@@ -305,7 +305,7 @@ describe('Batch: suara dan batas varian dalam kata sehari-hari', () => {
     const html = renderToStaticMarkup(
       createElement(SuaraPilihan, { api: {} as never, kit: null, value: { aset: 'a', suara_footage: 'mati', subtitle: true }, onChange: () => undefined, audio: 'vo', setAudio: () => undefined, sehari: true }),
     );
-    for (const kata of [/footage/i, /\bVO\b/, /Whisper/, /musik/i, /Subtitle/]) expect(html, String(kata)).not.toMatch(kata);
+    for (const kata of [/footage/i, /\bVO\b/, /Whisper/, /musik/i, /Subtitle/]) expect(html.replaceAll('VO Gen', ''), String(kata)).not.toMatch(kata);
     expect(html).toContain('dari video bahan');
   });
 });

@@ -5,7 +5,7 @@ import { validateTtsJob } from '../src/storage/tts.js';
 import { applyOps, validateOps } from '../src/storage/timeline.js';
 import { splitKalimat, voSubtitleOps } from '../src/storage/voText.js';
 
-/** R34 "Suara dari Teks": sentences, job validation, Brand Kit pronunciation, subtitles from a VO. */
+/** R34 "VO Gen": sentences, job validation, Brand Kit pronunciation, subtitles from a VO. */
 const code = (fn: () => unknown) => {
   try {
     fn();

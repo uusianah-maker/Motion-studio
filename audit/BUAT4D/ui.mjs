@@ -82,7 +82,7 @@ try {
   await page.getByRole('button', { name: 'Simpan Brand Kit' }).click();
   const saved = await until(async () => (await page.getByRole('button', { name: /Toko Uji/ }).count()) > 0);
   check('BUAT4D-03 Brand baru "Toko Uji" tersimpan di menu Brand', saved);
-  const halaman = { 'buat/video-iklan': 'Video iklan', 'buat/batch-remix': 'Batch Remix', 'buat/suara-dari-teks': 'Suara dari Teks', 'buat/beat-spot': 'Beat Spot' };
+  const halaman = { 'buat/video-iklan': 'Video iklan', 'buat/batch-remix': 'Batch Remix', 'buat/suara-dari-teks': 'VO Gen', 'buat/beat-spot': 'Beat Spot' };
   const tanpaRefresh = [];
   for (const [r, nama] of Object.entries(halaman)) {
     await page.evaluate((h) => (location.hash = h), `#/${r}`);
@@ -93,16 +93,16 @@ try {
     }, 8000);
     if (!ada) tanpaRefresh.push(nama);
   }
-  check('BUAT4D-04 Brand baru langsung ada di Video iklan, Batch Remix, Suara dari Teks, Beat Spot (tanpa refresh)', tanpaRefresh.length === 0, tanpaRefresh.length ? `belum muncul di: ${tanpaRefresh.join(', ')}` : '');
+  check('BUAT4D-04 Brand baru langsung ada di Video iklan, Batch Remix, VO Gen, Beat Spot (tanpa refresh)', tanpaRefresh.length === 0, tanpaRefresh.length ? `belum muncul di: ${tanpaRefresh.join(', ')}` : '');
 
-  // 3. Suara dari Teks: a project of brand A must not stay picked after switching to brand B.
+  // 3. VO Gen: a project of brand A must not stay picked after switching to brand B.
   await page.evaluate(() => (location.hash = '#/buat/suara-dari-teks'));
   const sec = page.getByRole('region', { name: 'Teks dan suara' });
   await sec.getByLabel('Brand').selectOption({ label: 'Aysilla Factory' });
   const adaPa = await until(async () => (await sec.getByLabel('Proyek tujuan').locator('option').allInnerTexts()).includes('Proyek Aysilla'), 5000);
   if (adaPa) await sec.getByLabel('Proyek tujuan').selectOption({ label: 'Proyek Aysilla' });
   await sec.getByLabel('Brand').selectOption({ label: 'Toko Uji' });
-  check('BUAT4D-05 Suara dari Teks: ganti brand → Proyek tujuan kembali "＋ Proyek baru"', adaPa && (await sec.getByLabel('Proyek tujuan').inputValue()) === 'new', adaPa ? '' : 'proyek brand A tidak tampil di daftar');
+  check('BUAT4D-05 VO Gen: ganti brand → Proyek tujuan kembali "＋ Proyek baru"', adaPa && (await sec.getByLabel('Proyek tujuan').inputValue()) === 'new', adaPa ? '' : 'proyek brand A tidak tampil di daftar');
   await page.screenshot({ path: path.join(EVID, 'suara-ganti-brand.png') });
   check('BUAT4D-99 0 error JS', errors.length === 0, errors.join(' | '));
 } catch (e) {
