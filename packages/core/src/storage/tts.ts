@@ -1,5 +1,5 @@
 /**
- * R34 "Suara dari Teks" (owner 16 Nov; KONTRAK-ENGINE §21, engine side by yuki). The app side:
+ * R34 "VO Gen" (owner 16 Nov; KONTRAK-ENGINE §21, engine side by yuki). The app side:
  *  - validates a `tts` engine job (sentences, voice, speed, pause; pronunciation from the Brand Kit);
  *  - on the first read of a finished job, imports the voice over into Media (shared, reusable by every
  *    feature) — the whole take (`gabungan.wav`) as a Brand Kit asset of kind `vo`, every sentence as
@@ -168,7 +168,7 @@ export function readTtsResult(ws: Workspace, projectId: string, jobId: string): 
 }
 async function readTtsResultOnce(ws: Workspace, projectId: string, jobId: string): Promise<TtsView> {
   const s = await readEngineStatus(ws, projectId, jobId);
-  if (s.mode !== 'tts') bad('Job ini bukan Suara dari Teks');
+  if (s.mode !== 'tts') bad('Job ini bukan VO Gen');
   if (s.state !== 'siap') throw new StorageError('PRECONDITION', 'Suara belum siap');
   const jdir = engineJobDir(ws, projectId, jobId);
   const out = path.join(jdir, 'out');

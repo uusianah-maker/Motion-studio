@@ -1,5 +1,5 @@
 // Suara owner (owner 16 Nov; KONTRAK-ENGINE §23) — Chrome asli + server BUILD + mesin palsu:
-// tab "Suara saya" di Suara dari Teks, tambah contoh (unggah, pilih dari Media, rekam mikrofon),
+// tab "Suara saya" di VO Gen, tambah contoh (unggah, pilih dari Media, rekam mikrofon),
 // dengar, hapus, indikator terkumpul, Periksa mutu, Latih suara, status + ▶ contoh hasil.
 import { execFileSync } from 'node:child_process';
 import { promises as fsp } from 'node:fs';
@@ -69,12 +69,12 @@ try {
   await page.goto(`http://127.0.0.1:${server.port}/#token=${server.app.token}`);
   const nav = page.getByRole('navigation', { name: 'Navigasi utama' });
   await nav.getByRole('button', { name: /Buat video/ }).click();
-  await page.getByRole('button', { name: /^Buka Suara dari Teks/ }).click();
+  await page.getByRole('button', { name: /^Buka VO Gen/ }).click();
   await page.getByRole('tab', { name: 'Suara saya' }).click();
   await page.getByRole('radio', { name: 'Ayu' }).check();
   const card = page.getByRole('region', { name: 'Contoh suara', exact: true });
   await card.waitFor();
-  check('SO-01 Tab "Suara saya" di Suara dari Teks: belum ada contoh, Latih nonaktif', (await card.getByText('Belum ada contoh suara.').count()) === 1 && (await card.getByRole('button', { name: 'Latih suara' }).isDisabled()));
+  check('SO-01 Tab "Suara saya" di VO Gen: belum ada contoh, Latih nonaktif', (await card.getByText('Belum ada contoh suara.').count()) === 1 && (await card.getByRole('button', { name: 'Latih suara' }).isDisabled()));
 
   const accept = await card.getByLabel('File contoh suara').getAttribute('accept');
   const opts = (await card.getByLabel('Pilih dari Media').locator('option').allInnerTexts()).join('|');

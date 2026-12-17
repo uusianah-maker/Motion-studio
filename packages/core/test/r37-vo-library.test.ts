@@ -10,7 +10,7 @@ import { LAYOUT, createProject } from '../src/storage/workspace.js';
 import { fixtureWorkspace } from './fixtures.js';
 
 /**
- * R37 (KONTRAK-ENGINE §22): "VO dari Library" — a brand VO (jenis `vo`, "Suara dari Teks") is the
+ * R37 (KONTRAK-ENGINE §22): "VO dari Library" — a brand VO (jenis `vo`, "VO Gen") is the
  * main voice of Generate / Batch / Beat Spot. job.json `vo`, `<job>/vo_index.json` copied from
  * `.motionstudio/vo/<version>.json`, VO must be a brand asset (it travels in brand_kit.json).
  */
