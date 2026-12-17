@@ -215,7 +215,7 @@ export { type BeatspotCandidate, type BeatspotCut, type BeatspotView, readBeatsp
 export { type BackupLocation, listBackupLocations, registerBackupLocation, verifyBackupLocation } from './storage/backup.js';
 export { PRESET_JENIS, examplePresets } from './storage/brand.js';
 export { SUARA_OWNER, type SuaraContohView, type SuaraOwnerList, type SuaraProfilSettings, type SuaraProfilView, addSuaraOwner, clearSuaraOwnerRemovals, readSuaraOwner, readSuaraProfilResult, removeSuaraOwner, sampleKey, validateSuaraProfilJob } from './storage/suaraOwner.js';
-export { DEFAULT_VOICE, TTS_GAYA, TTS_LIMITS, TTS_MODELS, type TtsGaya, type TtsGayaInfo, type TtsModel, type TtsModelInfo, type TtsOptions, type TtsSettings, type TtsView, type TtsVoice, type VoIndex, listTtsOptions, listTtsVoices, readTtsResult, readVoIndex, splitKalimat, voSubtitleOps } from './storage/tts.js';
+export { DEFAULT_VOICE, TTS_GAYA, TTS_LIMITS, TTS_MODELS, type TtsGaya, type TtsGayaInfo, type TtsModel, type TtsModelInfo, type TtsOptions, type TtsSettings, type TtsView, type TtsVoice, type VoIndex, joinTtsParts, listTtsOptions, listTtsVoices, readTtsResult, readVoIndex, splitKalimat, voSubtitleOps } from './storage/tts.js';
 export { BG_MODELS, VISUAL_MAX_VIDEO_S, VISUAL_TOOLS, type VisualTool, type VisualView, readVisualResult, visualEstimate } from './storage/visual.js';
 export { CETAKAN, CETAKAN_LABEL, type CetakanId, type Kalimat, type Usulan, kataPenting, opsCetakan, pilihCetakan } from './storage/cetakan.js';
 export { DEPAN_FPS, DEPAN_MAX_MS, type DepanSource, depanSource } from './storage/depan.js';

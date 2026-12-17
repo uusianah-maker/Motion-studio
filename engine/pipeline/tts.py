@@ -18,6 +18,10 @@ job.json (engine-job/1) bagian "tts":
            ikut rekaman aslinya, jadi model/gaya tidak dipakai; kecepatan tetap berlaku. Maks 10 menit.
   Cap waktu kata model neural = PERKIRAAN (dibagi menurut panjang huruf di bagian bersuara); laporan "kata_perkiraan".
 
+§36: angka/Rp/%/ukuran dibacakan sebagai kata (angka_kata.py); "seed" = angka acak model neural (buat ulang);
+  "bagian": true = potongan cerita panjang; ubah suara ikut menulis isi rekaman (teks + waktu kata per kalimat);
+  "audio" + "hanya_tulis": true = hanya menulis isi rekaman (laporan "tulisan", tanpa suara).
+
 Kamus pelafalan per brand: Brand Kit `teks.pelafalan` {tulisan: ucapan} (brand_kit.json job), digabung dengan
 job.tts.pelafalan. Hanya mengubah yang DIUCAPKAN; teks & cap waktu kata tetap memakai tulisan asli (untuk subtitle).
 
@@ -47,12 +51,17 @@ import tempfile
 import wave
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import angka_kata  # noqa: E402
+
 SKRIP = Path(__file__).resolve().parent / "tts_windows.ps1"  # folder KODE (rilis), bukan DATA
 MAKS_KALIMAT = 60
 MAKS_HURUF = 1000
 SR = 48000
 IDLE = 0x40  # IDLE_PRIORITY_CLASS: PC kantor = server live
 BAWAAN_SUARA = "windows:Andika"
+MAKS_HURUF_NEURAL = 250  # §36: Chatterbox memotong suara ±40 dtk per panggilan; kalimat panjang dibacakan per potongan
+THREAD_AI = 2  # §36: PC kantor = server live
 MODEL = ("andika", "chatterbox", "zonos")
 MAKS_UBAH_DTK = 600
 MAKS_KALIMAT_NEURAL = 25  # job mesin dibatasi 30 menit oleh server
@@ -132,11 +141,12 @@ def susun_ucapan(kalimat: str, pelafalan: dict[str, str]) -> tuple[str, list[dic
                 break
         if cocok:
             n, ucap = cocok
-            ekor = re.search(r"[^\w]*$", tok[i + n - 1]).group(0)  # titik/koma/tanda seru tetap -> intonasi
+            ekor = re.search(r"[^\w%+]*$", tok[i + n - 1]).group(0)  # titik/koma/tanda seru tetap -> intonasi
             # ucapan = tulisan yang sama (beda huruf besar saja) -> tulisan asli dipakai (intonasi awal kalimat)
-            seg = " ".join(tok[i:i + n]) if _n(ucap.replace(" ", "")) == "".join(kunci) else ucap + ekor
+            seg = " ".join(tok[i:i + n]) if _n(ucap.replace(" ", "")) == "".join(kunci) else angka_kata.bacakan(ucap) + ekor
         else:
-            n, seg = 1, tok[i]
+            baca = angka_kata.ucap(tok, i)  # §36: angka, Rp, %, ukuran, singkatan -> kata (kamus brand menang)
+            n, seg = baca if baca else (1, tok[i])
         if teks:
             pos += 1
         grup.append({"kata": tok[i:i + n], "awal": pos, "akhir": pos + len(seg) - 1})
@@ -294,7 +304,29 @@ def durasi_media(p: Path) -> float:
         return 0.0
 
 
-def ucapkan_neural(model: str, profil: str, gaya: str, item: list[tuple[str, Path]], perkuat: bool, tmp: Path) -> None:
+def potong_kalimat(teks: str, maks: int = MAKS_HURUF_NEURAL) -> list[str]:
+    """Kalimat panjang -> potongan <= maks huruf, dipecah di koma / titik koma, kalau tidak ada di spasi."""
+    out = []
+    while len(teks) > maks:
+        jendela = teks[:maks + 1]
+        pos = max((m.end() for m in re.finditer(r"[,;:.!?…]\s", jendela)), default=0)
+        if pos < maks // 3:
+            pos = jendela.rfind(" ") + 1
+        if pos <= 0:
+            pos = maks
+        out.append(teks[:pos].strip())
+        teks = teks[pos:].strip()
+    return [x for x in (*out, teks) if x]
+
+
+def sambung(potongan: list[Path], keluar: Path) -> None:
+    masuk = [a for p in potongan for a in ("-i", str(p))]
+    urut = "".join(f"[{i}:a]" for i in range(len(potongan)))
+    ffmpeg([*masuk, "-filter_complex", f"{urut}concat=n={len(potongan)}:v=0:a=1", str(keluar)])
+
+
+def ucapkan_neural(model: str, profil: str, gaya: str, item: list[tuple[str, Path]], perkuat: bool, tmp: Path,
+                   seed: int = 0) -> None:
     """Model neural meniru contoh profil -> (opsional) diperkuat Applio -> file di `item`. Di bawah kunci AI global."""
     import suara_profil as sp
     sys.path.insert(0, str(Path(__file__).resolve().parent / "visual"))
@@ -305,14 +337,16 @@ def ucapkan_neural(model: str, profil: str, gaya: str, item: list[tuple[str, Pat
     ref = tmp / "ref.wav"
     contoh_ref(profil, ref)
     mentah = [tmp / f"n{i:02d}.wav" for i in range(len(item))]
+    pecahan = [potong_kalimat(t) for t, _ in item]
+    bagian = [[mentah[i]] if len(x) == 1 else [tmp / f"n{i:02d}_{j:02d}.wav" for j in range(len(x))] for i, x in enumerate(pecahan)]
     perintah = tmp / "neural.json"
-    perintah.write_text(json.dumps({"model": model, "model_dir": str(mdir), "ref": str(ref), "seed": 0, "gaya": GAYA[gaya][model],
-                                    "item": [{"teks": t, "keluar": str(p)} for (t, _), p in zip(item, mentah)]}, ensure_ascii=False),
-                        encoding="utf-8")
+    perintah.write_text(json.dumps({"model": model, "model_dir": str(mdir), "ref": str(ref), "seed": seed, "gaya": GAYA[gaya][model],
+                                    "item": [{"teks": t, "keluar": str(p)} for x, ps in zip(pecahan, bagian) for t, p in zip(x, ps)]},
+                                   ensure_ascii=False), encoding="utf-8")
     akhir = 45 if perkuat else 58
     with beban.kunci_ai(f"tts_{model}"):
         beban.tunggu_ram()
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+        env = env_ai()
         # stderr ke file, bukan PIPE: progres tqdm model memenuhi pipa yang tidak dibaca dan prosesnya macet (uji 25 Nov)
         log_err = tmp / "neural_err.log"
         with open(log_err, "w", encoding="utf-8") as fe:
@@ -331,12 +365,21 @@ def ucapkan_neural(model: str, profil: str, gaya: str, item: list[tuple[str, Pat
         if kode != 0:
             err = [x for x in log_err.read_text(encoding="utf-8", errors="replace").splitlines() if "it/s]" not in x]
             raise RuntimeError(f"model {model} gagal: {chr(10).join(err)[-400:]}")
+    for ps, hasil in zip(bagian, mentah):
+        if len(ps) > 1:
+            sambung(ps, hasil)
     if perkuat:  # jalan_mesin mengambil kunci AI sendiri
         sp.jalan_mesin("ubah", {"model_dir": str(sp.folder_profil(profil) / "model"),
                                 "masuk": [str(x) for x in mentah], "keluar": [str(q) for _, q in item]}, (akhir, 58))
     else:
         for a, (_, b) in zip(mentah, item):
             shutil.copy2(a, b)
+
+
+def env_ai() -> dict:
+    """Lingkungan untuk proses AI anak: UTF-8 dan maks THREAD_AI thread."""
+    return {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1",
+            **{k: str(THREAD_AI) for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS")}}
 
 
 def rentang_bersuara(p: Path) -> tuple[float, float]:
@@ -437,6 +480,8 @@ def jalankan(job_dir: Path) -> int:
                                                      ensure_ascii=False, indent=2), encoding="utf-8")
             progres("selesai", 100, f"{len(semua)} suara")
             return 0
+        if cfg.get("hanya_tulis"):
+            return tulis_saja(job, cfg, job_dir, out, laporan)
         be, nama = urai_suara(cfg.get("suara"))
         kec = angka_dari(cfg, "kecepatan", 1.0, 0.5, 2.0, "kecepatan")
         if cfg.get("audio"):
@@ -449,7 +494,7 @@ def jalankan(job_dir: Path) -> int:
         if gaya not in GAYA:
             raise Ditolak(f"gaya '{gaya}' tidak dikenal (ada: {', '.join(GAYA)})")
         if model != "andika" and be == "windows":
-            raise Ditolak(f"model {model} meniru rekaman asli: pilih suara profil (Ayu/Grace/Julia/Niar), bukan suara Windows")
+            raise Ditolak(f"model {model} meniru rekaman asli: pilih suara profil (Ayu/Grace/Julia), bukan suara Windows")
         if model != "andika" and not BACKEND[be].daftar():
             raise Ditolak(f"Profil suara '{be}' belum siap: latih profil dulu")
         if model != "andika" and len(kal) > MAKS_KALIMAT_NEURAL:
@@ -457,6 +502,7 @@ def jalankan(job_dir: Path) -> int:
         perkuat = bool(cfg.get("perkuat_warna", True))
         jeda = int(angka_dari(cfg, "jeda_ms", 300, 0, 3000, "jeda antar kalimat"))
         lufs = angka_dari(cfg, "lufs", -16, -30, -8, "target loudness")
+        seed = int(angka_dari(cfg, "seed", 0, 0, 1_000_000_000, "angka acak"))
         bk_path = job_dir / str(job.get("brand_kit") or "brand_kit.json")
         pel = {}
         if bk_path.exists():
@@ -467,7 +513,9 @@ def jalankan(job_dir: Path) -> int:
         pel.update(cfg.get("pelafalan") or {})
         laporan.update(suara=f"{be}:{nama}", backend=be, kecepatan=kec, jeda_ms=jeda, lufs=lufs, model=model)
         if model != "andika":
-            laporan.update(gaya=gaya, perkuat_warna=perkuat, kata_perkiraan=True)
+            laporan.update(gaya=gaya, perkuat_warna=perkuat, kata_perkiraan=True, seed=seed)
+        if cfg.get("bagian"):  # §36: potongan cerita panjang; app yang menggabungnya
+            laporan["bagian"] = True
 
         vo = out / "vo"
         vo.mkdir(exist_ok=True)
@@ -482,7 +530,7 @@ def jalankan(job_dir: Path) -> int:
             else:
                 cues = None
                 asli = [Path(d) / f"a{i:02d}.wav" for i in range(1, len(kal) + 1)]
-                ucapkan_neural(model, be, gaya, [(u[0], p) for u, p in zip(ucap, asli)], perkuat, Path(d))
+                ucapkan_neural(model, be, gaya, [(u[0], p) for u, p in zip(ucap, asli)], perkuat, Path(d), seed)
                 for a, b in zip(asli, mentah):
                     atempo(a, b, kec) if abs(kec - 1) > 1e-3 else shutil.copy2(a, b)
             progres("tts", 60, "menyamakan format & loudness")
@@ -521,18 +569,124 @@ def atempo(a: Path, b: Path, kec: float) -> None:
     ffmpeg(["-i", str(a), "-af", f"atempo={kec:.3f}", str(b)])
 
 
-def ubah_suara(job: dict, cfg: dict, job_dir: Path, out: Path, laporan: dict, be: str, nama: str, kec: float) -> int:
-    """§28 UBAH SUARA: rekaman VO (suara siapa pun) -> suara profil lewat Applio. Intonasi & jeda ikut rekaman."""
-    if be == "windows" or not BACKEND[be].daftar():
-        raise Ditolak("ubah suara butuh profil suara yang sudah dilatih (Ayu/Grace/Julia/Niar)")
-    import suara_profil as sp
-    lufs = angka_dari(cfg, "lufs", -16, -30, -8, "target loudness")
+# ---------- §36 tulisan dari rekaman ----------
+def transkrip_rekaman(wav: Path, job: dict, job_dir: Path, tmp: Path) -> list[dict]:
+    """Kata + waktu (ms) dari rekaman asli lewat transcribe.py (gaya "vo"), di bawah kunci AI global, maks 2 thread."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "visual"))
+    import beban
+    hasil = tmp / "tulis.json"
+    dasar = [sys.executable, str(Path(__file__).resolve().parent / "transcribe.py"), str(wav), str(hasil), "--gaya", "vo"]
+    bk = job_dir / str(job.get("brand_kit") or "brand_kit.json")
+    galat = ""
+    with beban.kunci_ai("tts_tulis"):
+        beban.tunggu_ram()
+        for perintah in ([[*dasar, "--brandkit", str(bk)]] if bk.exists() else []) + [dasar]:
+            r = subprocess.run(perintah, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env_ai(),
+                               creationflags=IDLE if os.name == "nt" else 0)
+            if r.returncode == 0 and hasil.exists():
+                kata = json.loads(hasil.read_text(encoding="utf-8")).get("words") or []
+                return rapikan_angka([w for w in kata if str(w.get("text") or "").strip()])
+            galat = (r.stderr or r.stdout or "")[-300:]
+    raise RuntimeError(f"transkrip rekaman gagal: {galat}")
+
+
+def rapikan_angka(kata: list[dict]) -> list[dict]:
+    """Whisper memecah "99.000" jadi "99" ".000" dan "50%" jadi "50" "%": disatukan lagi supaya dibaca benar."""
+    out: list[dict] = []
+    for w in kata:
+        t = w["text"].strip()
+        if out and re.match(r"([.,]\d|%)", t) and re.search(r"\d$", out[-1]["text"].strip()):
+            out[-1] = {**out[-1], "text": out[-1]["text"].strip() + t, "endMs": w["endMs"]}
+        else:
+            out.append(w)
+    return out
+
+
+def kalimat_dari_kata(kata: list[dict], maks: int = MAKS_KALIMAT) -> list[list[dict]]:
+    """Kata transkrip -> kalimat: tanda baca akhir, jeda >= 0,7 dtk, atau sudah >= 200 huruf; digabung bila > maks."""
+    grup, isi = [], []
+    for i, w in enumerate(kata):
+        isi.append(w)
+        nxt = kata[i + 1] if i + 1 < len(kata) else None
+        t = w["text"].strip()
+        titik = re.search(r"[.!?…]$", t) and not re.fullmatch(r"(?i)(rp|no)\.", t)
+        if nxt is None or titik or nxt["startMs"] - w["endMs"] >= 700 or sum(len(x["text"]) + 1 for x in isi) >= 200:
+            grup.append(isi)
+            isi = []
+    while len(grup) > maks:  # gabungkan dua kalimat bersebelahan yang paling pendek
+        i = min(range(len(grup) - 1), key=lambda j: len(grup[j]) + len(grup[j + 1]))
+        grup[i:i + 2] = [grup[i] + grup[i + 1]]
+    return grup
+
+
+def potong_per_kalimat(utuh: Path, grup: list[list[dict]], kec: float, vo: Path) -> list[dict]:
+    """File hasil dipotong di tengah jeda antar kalimat (sambungan potongan = file utuh, jeda_ms 0).
+    Waktu transkrip = rekaman asli, dibagi `kec`."""
+    with wave.open(str(utuh), "rb") as w:
+        sr, n, lebar, data = w.getframerate(), w.getnframes(), w.getsampwidth() * w.getnchannels(), w.readframes(w.getnframes())
+    batas = [0]
+    for a, b in zip(grup, grup[1:]):
+        tengah = (a[-1]["endMs"] + b[0]["startMs"]) / 2000 / kec
+        batas.append(max(batas[-1] + 1, min(n - 1, int(tengah * sr))))
+    batas.append(n)
+    file = []
+    for i, g in enumerate(grup):
+        a, b = batas[i], batas[i + 1]
+        nama = f"{i + 1:02d}.wav"
+        with wave.open(str(vo / nama), "wb") as o:
+            o.setnchannels(1)
+            o.setsampwidth(lebar)
+            o.setframerate(sr)
+            o.writeframes(data[a * lebar:b * lebar])
+        mulai, dur = a / sr, (b - a) / sr
+        kata = []
+        for w in g:
+            x = min(dur, max(0.0, w["startMs"] / 1000 / kec - mulai))
+            y = min(dur, max(x, w["endMs"] / 1000 / kec - mulai))
+            kata.append({"teks": w["text"].strip(), "mulai": round(x, 3), "akhir": round(y, 3)})
+        teks = " ".join(k["teks"] for k in kata)
+        file.append({"no": i + 1, "teks": teks, "diucapkan": teks, "file": f"out/vo/{nama}", "durasi": round(dur, 3),
+                     "mulai": round(mulai, 3), "akhir": round(b / sr, 3), "kata": kata})
+    return file
+
+
+def rekaman_masuk(job: dict, cfg: dict, job_dir: Path) -> tuple[Path, float]:
     masuk = sumber_audio(job, str(cfg["audio"]), job_dir)
     dur = durasi_media(masuk)
     if dur <= 0:
         raise Ditolak("rekaman VO tidak berisi audio")
     if dur > MAKS_UBAH_DTK:
         raise Ditolak(f"rekaman VO maksimal {MAKS_UBAH_DTK // 60} menit (ini {dur / 60:.1f} menit)")
+    return masuk, dur
+
+
+def tulis_saja(job: dict, cfg: dict, job_dir: Path, out: Path, laporan: dict) -> int:
+    """§36 "pakai gaya baru", langkah 1: tulis isi rekaman supaya bisa dibetulkan lalu dibacakan ulang."""
+    if not cfg.get("audio"):
+        raise Ditolak("rekaman belum dipilih")
+    masuk, dur = rekaman_masuk(job, cfg, job_dir)
+    progres("tts", 10, f"menulis isi rekaman {dur:.0f} dtk")
+    with tempfile.TemporaryDirectory(dir=out) as d:
+        a = Path(d) / "a.wav"
+        ffmpeg(["-i", str(masuk), "-vn", "-ac", "1", "-ar", str(SR), "-sample_fmt", "s16", str(a)])
+        grup = kalimat_dari_kata(transkrip_rekaman(a, job, job_dir, Path(d)), 10_000)
+    if not grup:
+        raise Ditolak("ucapan di rekaman tidak terbaca; coba rekaman yang lebih jelas tanpa musik")
+    kalimat = [" ".join(w["text"].strip() for w in g) for g in grup]
+    laporan.update(model="tulis", tulisan="\n".join(kalimat), total_durasi=round(dur, 3), status="selesai")
+    (out / "tts.json").write_text(json.dumps(laporan, ensure_ascii=False, indent=2), encoding="utf-8")
+    progres("selesai", 100, f"{len(kalimat)} kalimat tertulis")
+    return 0
+
+
+def ubah_suara(job: dict, cfg: dict, job_dir: Path, out: Path, laporan: dict, be: str, nama: str, kec: float) -> int:
+    """§28 UBAH SUARA: rekaman VO (suara siapa pun) -> suara profil lewat Applio. Intonasi & jeda ikut rekaman.
+    §36: isi ucapannya ditulis (dari rekaman asli) supaya hasilnya punya teks & waktu kata dan bisa dipakai di video."""
+    if be == "windows" or not BACKEND[be].daftar():
+        raise Ditolak("ubah suara butuh profil suara yang sudah dilatih (Ayu/Grace/Julia)")
+    import suara_profil as sp
+    lufs = angka_dari(cfg, "lufs", -16, -30, -8, "target loudness")
+    masuk, dur = rekaman_masuk(job, cfg, job_dir)
     laporan.update(suara=f"{be}:{nama}", backend=be, kecepatan=kec, lufs=lufs, model="ubah_suara", jeda_ms=0)
     vo = out / "vo"
     vo.mkdir(exist_ok=True)
@@ -542,17 +696,30 @@ def ubah_suara(job: dict, cfg: dict, job_dir: Path, out: Path, laporan: dict, be
     with tempfile.TemporaryDirectory(dir=out) as d:
         a, b, c = Path(d) / "a.wav", Path(d) / "b.wav", Path(d) / "c.wav"
         ffmpeg(["-i", str(masuk), "-vn", "-ac", "1", "-ar", str(SR), "-sample_fmt", "s16", str(a)])
-        sp.jalan_mesin("ubah", {"model_dir": str(sp.folder_profil(be) / "model"), "masuk": [str(a)], "keluar": [str(b)]}, (10, 85))
+        sp.jalan_mesin("ubah", {"model_dir": str(sp.folder_profil(be) / "model"), "masuk": [str(a)], "keluar": [str(b)]}, (10, 70))
         atempo(b, c, kec) if abs(kec - 1) > 1e-3 else shutil.copy2(b, c)
+        progres("tts", 72, "menulis isi rekaman")
+        try:
+            kata = transkrip_rekaman(a, job, job_dir, Path(d))
+        except Exception as e:  # noqa: BLE001 - suaranya sudah jadi: tetap diserahkan, dengan peringatan
+            print(f"transkrip gagal: {e}", file=sys.stderr)
+            kata = []
         progres("tts", 90, "menyamakan format & loudness")
-        s = Path(d) / "s.wav"
+        s, utuh = Path(d) / "s.wav", Path(d) / "utuh.wav"
         ffmpeg(["-i", str(c), "-ac", "1", "-ar", str(SR), "-sample_fmt", "s16", str(s)])
         af = f"volume={lufs - loudness(s):.2f}dB,alimiter=limit=0.891:level=false"
-        ffmpeg(["-i", str(s), "-af", af, "-ar", str(SR), "-sample_fmt", "s16", str(vo / "01.wav")])
-    shutil.copy2(vo / "01.wav", vo / "gabungan.wav")
-    dur = durasi_wav(vo / "01.wav")
-    laporan["file"] = [{"no": 1, "teks": "", "diucapkan": "", "file": "out/vo/01.wav", "durasi": dur, "mulai": 0.0,
-                        "akhir": dur, "kata": []}]
+        ffmpeg(["-i", str(s), "-af", af, "-ar", str(SR), "-sample_fmt", "s16", str(utuh)])
+        grup = kalimat_dari_kata(kata)
+        if grup:
+            laporan["file"] = potong_per_kalimat(utuh, grup, kec, vo)
+        else:
+            shutil.copy2(utuh, vo / "01.wav")
+            laporan["file"] = [{"no": 1, "teks": "", "diucapkan": "", "file": "out/vo/01.wav", "durasi": durasi_wav(utuh),
+                                "mulai": 0.0, "akhir": durasi_wav(utuh), "kata": []}]
+            laporan["peringatan"] = ("Ucapan di rekaman tidak terbaca, jadi suara ini tidak punya tulisan dan tidak bisa "
+                                     "dipakai otomatis di video.")
+        shutil.copy2(utuh, vo / "gabungan.wav")
+    dur = durasi_wav(vo / "gabungan.wav")
     laporan.update(gabungan={"file": "out/vo/gabungan.wav", "durasi": dur}, total_durasi=dur, status="selesai")
     (out / "tts.json").write_text(json.dumps(laporan, ensure_ascii=False, indent=2), encoding="utf-8")
     progres("selesai", 100, f"suara diubah ke {nama}, {dur} dtk")

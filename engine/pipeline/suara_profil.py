@@ -3,13 +3,17 @@
 job.json:
   {"mode": "suara_profil", "sumber": [{"kunci": "$media:m_abc", "path": "..."}],
    "suara_profil": {"profil": "owner", "nama": "Suara owner", "tambah_contoh": ["$media:m_abc"],
-                    "hapus_contoh": ["$media:m_old"], "latih": false, "contoh_kalimat": ["..."]}}
+                    "hapus_contoh": ["$media:m_old"], "latih": false, "contoh_kalimat": ["..."],
+                    "pulihkan": "m20261124020928"}}
 Profil (satu per workspace): <DATA>/konten/suara/owner/{profil.json, contoh/*.wav, model/} — tidak pernah masuk git.
 Keluaran: out/suara_profil.json (suara-profil/1). Kode: 0 selesai (termasuk kurang_contoh), 2 ditolak, 1 gagal teknis.
 
 Langkah sekarang: ambil audio (video/audio) -> mono 40 kHz -> buang sunyi > 0,6 dtk -> periksa mutu (SNR, clipping,
 musik latar) -> simpan contoh bersih. `latih: true`: >= 5 menit bersih -> Applio (RVC), 30 dtk..5 menit -> uji cepat
 OpenVoice, < 30 dtk -> kurang_contoh. Mesinnya suara_mesin.py di suara-venv (kunci AI global, Idle); lalu 3 contoh hasil.
+
+Pengaman (§23.7): suara yang sudah jadi tidak pernah disembunyikan oleh contoh baru (`contoh_baru`, bukan
+`perlu_latih_ulang`), dan disalin ke <profil>/cadangan/<id>/ sebelum apa pun diubah. `pulihkan` memasangnya kembali.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,6 +46,9 @@ PAD = 0.15
 TARGET_DTK = (600, 900)
 MINIMAL_DTK = 300     # latih Applio
 MINIMAL_UJI_DTK = 30  # uji cepat OpenVoice
+NAMA_LAYAR = {"owner": "Ayu", "grace": "Grace", "julia": "Julia", "niar": "Niar"}  # nama di pesan untuk tim
+BERKAS_MODEL = ("openvoice_se.pth", "info.json", "applio/owner.pth", "applio/owner.index")
+CADANGAN_TERBARU = 4  # ditambah satu yang paling lama (suara asli), tidak pernah dibuang
 SNR_MIN = 15.0
 IDLE = 0x40
 KALIMAT_BAWAAN = ["Halo kak, selamat datang di toko kami.",
@@ -172,6 +180,100 @@ def simpan_profil(folder: Path, d: dict) -> None:
     os.replace(tmp, folder / "profil.json")
 
 
+# ---------- §23.7 cadangan suara jadi ----------
+def terlatih(folder: Path, data: dict) -> bool:
+    return bool(data.get("versi_model")) and (folder / "model" / "info.json").is_file()
+
+
+def id_cadangan(data: dict) -> str:
+    """Satu cadangan per hasil latihan: dinamai dari waktu latihnya."""
+    return "m" + (re.sub(r"\D", "", str(data.get("dilatih_pada") or "")) or f"0{int(data.get('versi_model') or 0)}")
+
+
+def contoh_suara_jadi(data: dict) -> dict:
+    """Rekaman pembentuk suara yang sekarang. Profil lama belum mencatatnya: yang masuk sebelum waktu latih."""
+    if isinstance(data.get("contoh_model"), dict):
+        return data["contoh_model"]
+    dilatih = str(data.get("dilatih_pada") or "")
+    return {k: dict(c) for k, c in data["contoh"].items() if c.get("dipakai") and str(c.get("ditambah") or "") <= dilatih}
+
+
+def salin_utuh(asal: Path, tujuan: Path) -> None:
+    tujuan.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(asal, tujuan)
+    if sidik(asal) != sidik(tujuan):
+        raise OSError(f"salinan {asal.name} tidak sama dengan aslinya")
+
+
+def daftar_cadangan(folder: Path) -> list[tuple[str, dict]]:
+    hasil = []
+    for p in sorted((folder / "cadangan").glob("m*")):
+        if re.fullmatch(r"m\d+", p.name):
+            try:
+                hasil.append((p.name, json.loads((p / "suara.json").read_text(encoding="utf-8"))))
+            except (OSError, ValueError):
+                continue
+    return hasil
+
+
+def cadangkan_suara(folder: Path, data: dict, pertahankan: str | None = None) -> None:
+    """Salin suara jadi (model + rekaman pembentuknya) sebelum ada yang diubah. Gagal = jangan lanjut."""
+    akar = folder / "cadangan"
+    cid = id_cadangan(data)
+    if (akar / cid / "suara.json").is_file():
+        return
+    try:
+        tmp = akar / f"{cid}.tmp"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        for rel in BERKAS_MODEL:
+            if (folder / "model" / rel).is_file():
+                salin_utuh(folder / "model" / rel, tmp / "model" / rel)
+        contoh = contoh_suara_jadi(data)
+        for c in contoh.values():
+            if (folder / c["file"]).is_file():
+                salin_utuh(folder / c["file"], tmp / c["file"])
+        meta = {k: data.get(k) for k in ("versi_model", "backend", "dilatih_pada", "suara_dasar")}
+        (tmp / "suara.json").write_text(json.dumps({**meta, "contoh_model": contoh}, ensure_ascii=False, indent=1), encoding="utf-8")
+        shutil.rmtree(akar / cid, ignore_errors=True)
+        os.replace(tmp, akar / cid)
+    except OSError as e:
+        raise RuntimeError(f"Salinan cadangan suara tidak bisa dibuat, jadi tidak ada yang diubah. Cek sisa ruang disk. ({e})") from e
+    for nama, _ in daftar_cadangan(folder)[1:-CADANGAN_TERBARU]:
+        if nama not in (cid, pertahankan):
+            shutil.rmtree(akar / nama, ignore_errors=True)
+
+
+def pulihkan_suara(folder: Path, data: dict, cid: str) -> None:
+    """Pasang kembali suara dari cadangan. Suara yang sedang terpasang dicadangkan dulu."""
+    asal = folder / "cadangan" / cid
+    meta = dict(daftar_cadangan(folder)).get(cid)
+    if not meta or not (asal / "model" / "info.json").is_file():
+        raise Ditolak("salinan suara yang diminta tidak ada")
+    if terlatih(folder, data):
+        cadangkan_suara(folder, data, pertahankan=cid)
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "visual"))
+    import beban
+    model = folder / "model"
+    with beban.kunci_ai("suara_pulihkan"):  # jangan menukar file saat suara sedang dipakai membuat VO
+        siap = []
+        for rel in BERKAS_MODEL:
+            if (asal / "model" / rel).is_file():
+                salin_utuh(asal / "model" / rel, model / f"{rel}.tmp")
+                siap.append(rel)
+        for rel in BERKAS_MODEL:
+            if rel in siap:
+                os.replace(model / f"{rel}.tmp", model / rel)
+            else:
+                (model / rel).unlink(missing_ok=True)
+    contoh = meta.get("contoh_model") or {}
+    for c in contoh.values():
+        if (asal / c["file"]).is_file() and not (folder / c["file"]).is_file():
+            salin_utuh(asal / c["file"], folder / c["file"])
+    data.update({k: meta.get(k) for k in ("versi_model", "backend", "dilatih_pada", "suara_dasar")},
+                contoh={k: dict(c) for k, c in contoh.items()}, contoh_model=contoh, contoh_baru=False, perlu_latih_ulang=False)
+
+
 def jalan_mesin(perintah: str, isi: dict, rentang: tuple[int, int] = (0, 100)) -> dict:
     """suara_mesin.py di suara-venv (Idle), di bawah kunci AI global; persen progres dipetakan ke `rentang` pemanggil."""
     sys.path.insert(0, str(Path(__file__).resolve().parent / "visual"))
@@ -226,6 +328,8 @@ def latih(folder: Path, data: dict, kalimat: list[str], out: Path, jeda_pukul: s
         simpan_profil(folder, data)
         return None
     data.pop("latihan_jeda", None)
+    data["contoh_model"] = {k: dict(c) for k, c in data["contoh"].items() if c["dipakai"]}
+    data["contoh_baru"] = False
     data.update(versi_model=int(data.get("versi_model") or 0) + 1, backend=info.get("backend", backend),
                 dilatih_pada=time.strftime("%Y-%m-%dT%H:%M:%S"), perlu_latih_ulang=False,
                 suara_dasar=data.get("suara_dasar") or "Andika")
@@ -247,16 +351,18 @@ def laporan(data: dict, status: str, alasan: str | None = None, contoh_hasil=Non
             "durasi_bersih_total": total, "target_dtk": list(TARGET_DTK), "minimal_dtk": MINIMAL_DTK,
             "minimal_uji_dtk": MINIMAL_UJI_DTK, "backend": data.get("backend"), "dilatih_pada": data.get("dilatih_pada"),
             "versi_model": data.get("versi_model", 0), "latihan_jeda": data.get("latihan_jeda"),
-            "contoh_hasil": contoh_hasil or [], "alasan": alasan}
+            "contoh_hasil": contoh_hasil or [], "alasan": alasan,
+            "suara_terpasang": bool(data.get("versi_model")), "contoh_baru": bool(data.get("contoh_baru")),
+            "cadangan": [{"id": n, "dilatih_pada": m.get("dilatih_pada"), "backend": m.get("backend")}
+                         for n, m in daftar_cadangan(folder_profil(data["profil"])) if n != id_cadangan(data)]}
 
 
 def status_dari(data: dict) -> str:
     if data.get("latihan_jeda"):
         return "dijeda"
-    if data.get("versi_model") and not data.get("perlu_latih_ulang"):
-        return "siap"
-    if data.get("versi_model") and data.get("perlu_latih_ulang"):
-        return "perlu_latih_ulang"
+    if data.get("versi_model"):
+        # suara lama tetap dipakai; status ini hanya memberi tahu layar bahwa ada perubahan yang belum dilatih
+        return "perlu_latih_ulang" if data.get("contoh_baru") or data.get("perlu_latih_ulang") else "siap"
     return "kurang_contoh"
 
 
@@ -276,6 +382,11 @@ def jalankan(job_dir: Path) -> int:
         mulai_baru = cfg.get("mulai_baru", False)
         if not isinstance(mulai_baru, bool):
             raise Ditolak("mulai_baru harus true/false")
+        pulihkan = cfg.get("pulihkan")
+        if pulihkan is not None and not (isinstance(pulihkan, str) and re.fullmatch(r"m\d{1,20}", pulihkan)):
+            raise Ditolak("pulihkan harus id salinan suara")
+        if pulihkan and (cfg.get("latih") or cfg.get("tambah_contoh") or cfg.get("hapus_contoh")):
+            raise Ditolak("mengembalikan suara lama tidak bisa digabung dengan latih atau ubah rekaman")
         if profil not in PROFIL:
             raise Ditolak(f"profil '{profil}' tidak diizinkan: hanya {', '.join(PROFIL)} (keputusan owner)")
         nama = PROFIL[profil]  # nama tetap per profil, supaya id suara di daftar tidak tertukar
@@ -288,16 +399,25 @@ def jalankan(job_dir: Path) -> int:
         for k in tambah:  # sebelum ada yang berubah di profil
             lain = pemilik_lain(profil, sidik(sumber[k]))
             if lain:
-                raise Ditolak(f"rekaman {k} sudah dipakai profil '{lain}': satu rekaman hanya untuk satu orang")
+                raise Ditolak(f"rekaman {k} sudah dipakai suara {NAMA_LAYAR[lain]}: satu rekaman hanya untuk satu orang")
         folder = folder_profil(profil)
         data = muat_profil(folder, profil, nama)
         data["nama"] = nama
+        if terlatih(folder, data):  # §23.7: catat & salin suara jadi SEBELUM ada yang diubah
+            data["contoh_model"] = contoh_suara_jadi(data)
+            if data.get("perlu_latih_ulang"):  # profil dari versi lama: tampilkan lagi suaranya
+                data.update(perlu_latih_ulang=False, contoh_baru=True)
+            cadangkan_suara(folder, data)
+        if pulihkan:
+            pulihkan_suara(folder, data, pulihkan)
+        dipegang = {c["file"] for c in (data.get("contoh_model") or {}).values()}
         for k in hapus:
             c = data["contoh"].pop(k, None)
             if c:
-                (folder / c["file"]).unlink(missing_ok=True)
-                if data.get("versi_model"):
-                    data["perlu_latih_ulang"] = True
+                if c["file"] not in dipegang:  # rekaman pembentuk suara jadi tetap disimpan
+                    (folder / c["file"]).unlink(missing_ok=True)
+                if data.get("versi_model") and c.get("dipakai"):
+                    data["contoh_baru"] = True
         sidik_ada = {c["sha256"] for c in data["contoh"].values()}
         for i, k in enumerate(tambah):
             progres("ambil_audio", 5 + int(60 * i / max(1, len(tambah))), f"contoh {i + 1}/{len(tambah)}")
@@ -327,14 +447,18 @@ def jalankan(job_dir: Path) -> int:
                                  "clipping": a["clipping"], "dipakai": alasan is None, "alasan": alasan,
                                  "ditambah": time.strftime("%Y-%m-%dT%H:%M:%S")}
             sidik_ada.add(sha)
-            if data.get("versi_model"):
-                data["perlu_latih_ulang"] = True
+            if data.get("versi_model") and alasan is None:
+                data["contoh_baru"] = True
         simpan_profil(folder, data)
         total = sum(c["durasi_bersih"] for c in data["contoh"].values() if c["dipakai"])
         if cfg.get("latih"):
             if not any(c["dipakai"] for c in data["contoh"].values()):
                 raise Ditolak("tidak ada contoh yang lolos mutu untuk dilatih")
-            if total >= MINIMAL_UJI_DTK:
+            if terlatih(folder, data) and data.get("backend") == "applio" and total < MINIMAL_DTK:
+                lap = laporan(data, status_dari(data),
+                              f"suara lama tetap dipakai, latihan tidak dijalankan: rekaman yang lolos baru "
+                              f"{total / 60:.1f} menit, perlu minimal {MINIMAL_DTK // 60} menit")
+            elif total >= MINIMAL_UJI_DTK:
                 hasil = latih(folder, data, [str(k) for k in (cfg.get("contoh_kalimat") or KALIMAT_BAWAAN)][:3], out,
                               jeda_pukul, mulai_baru)
                 if hasil is None:

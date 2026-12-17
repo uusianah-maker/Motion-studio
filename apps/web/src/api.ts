@@ -779,6 +779,8 @@ export interface SuaraProfilView {
   backend: string;
   dilatih_pada: string | null;
   contoh_hasil: { teks: string; ref: { media_id: string; version_id: string } | null }[];
+  suara_terpasang?: boolean;
+  cadangan?: { id: string; dilatih_pada: string | null }[];
 }
 export interface TtsVoice {
   id: string;
@@ -809,6 +811,8 @@ export interface TtsRequest {
   model?: TtsModelId;
   gaya?: string;
   perkuat_warna?: boolean;
+  seed?: number;
+  bagian?: boolean;
 }
 export type { VoIndex } from '../../../packages/core/dist/storage/voText.js';
 import type { VoIndex } from '../../../packages/core/dist/storage/voText.js';
@@ -837,6 +841,9 @@ export interface TtsView {
   kata_perkiraan?: boolean;
   gabungan: { media_id: string; version_id: string } | null;
   aset_id: string | null;
+  perkuat_warna?: boolean;
+  tulisan?: string | null;
+  peringatan?: string | null;
   kalimat: { no: number; teks: string; mulai: number; akhir: number; durasi: number; kata: { teks: string; mulai: number; akhir: number }[]; ref: { media_id: string; version_id: string } | null }[];
 }
 export interface EngineJob {
@@ -1457,13 +1464,18 @@ export function createApi(token: string | null, base = '') {
     /** §28 Ubah suara: an uploaded VO recording (any voice) → a trained voice profile. */
     engineUbahSuara: (id: string, rekaman: { media_id: string; version_id: string }, tts: { suara: string; kecepatan: number }) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs`, { json: { mode: 'tts', sources: [{ kunci: '$sumber', ref: rekaman }], tts: { ...tts, audio: '$sumber' } } }).then((r) => r.job),
-    suaraOwner: () => call<{ suara_owner: SuaraOwnerList }>('GET', '/api/suara-owner').then((r) => r.suara_owner),
-    suaraOwnerAdd: (contoh: { media_id: string; version_id: string }[]) => call<{ suara_owner: SuaraOwnerList }>('POST', '/api/suara-owner/contoh', { json: { contoh } }).then((r) => r.suara_owner),
-    suaraOwnerRemove: (mediaId: string) => call<{ suara_owner: SuaraOwnerList }>('DELETE', `/api/suara-owner/contoh/${encodeURIComponent(mediaId)}`).then((r) => r.suara_owner),
+    /** §36: write down what a recording says, to be corrected and spoken again. */
+    engineTulisRekaman: (id: string, rekaman: { media_id: string; version_id: string }) =>
+      call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs`, { json: { mode: 'tts', sources: [{ kunci: '$sumber', ref: rekaman }], tts: { audio: '$sumber', hanya_tulis: true } } }).then((r) => r.job),
+    /** §36: the finished parts of a long story → one take. */
+    ttsGabung: (id: string, job_ids: string[]) => call<{ tts: TtsView }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/tts-gabung`, { json: { job_ids } }).then((r) => r.tts),
+    suaraOwner: (profil = 'owner') => call<{ suara_owner: SuaraOwnerList }>('GET', `/api/suara-owner?profil=${encodeURIComponent(profil)}`).then((r) => r.suara_owner),
+    suaraOwnerAdd: (contoh: { media_id: string; version_id: string }[], profil = 'owner') => call<{ suara_owner: SuaraOwnerList }>('POST', '/api/suara-owner/contoh', { json: { contoh, profil } }).then((r) => r.suara_owner),
+    suaraOwnerRemove: (mediaId: string, profil = 'owner') => call<{ suara_owner: SuaraOwnerList }>('DELETE', `/api/suara-owner/contoh/${encodeURIComponent(mediaId)}?profil=${encodeURIComponent(profil)}`).then((r) => r.suara_owner),
     /** `latih` false = only check the samples; true = train the owner's voice. */
-    suaraProfil: (projectId: string, contoh: { media_id: string; version_id: string }[], latih: boolean, hapus: string[]) =>
+    suaraProfil: (projectId: string, contoh: { media_id: string; version_id: string }[], latih: boolean, hapus: string[], profil = 'owner', pulihkan?: string) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(projectId)}/engine/jobs`, {
-        json: { mode: 'suara_profil', sources: contoh.map((r) => ({ kunci: `$media:${r.media_id}`, ref: r })), suara_profil: { latih, ...(hapus.length ? { hapus_contoh: hapus } : {}) } },
+        json: { mode: 'suara_profil', sources: contoh.map((r) => ({ kunci: `$media:${r.media_id}`, ref: r })), suara_profil: { latih, profil, ...(hapus.length ? { hapus_contoh: hapus } : {}), ...(pulihkan ? { pulihkan } : {}) } },
       }).then((r) => r.job),
     suaraProfilResult: (projectId: string, jobId: string) => call<{ suara_profil: SuaraProfilView }>('GET', `/api/projects/${encodeURIComponent(projectId)}/engine/jobs/${encodeURIComponent(jobId)}/suara-profil`).then((r) => r.suara_profil),
     ttsResult: (id: string, jobId: string) => call<{ tts: TtsView }>('GET', `/api/projects/${encodeURIComponent(id)}/engine/jobs/${encodeURIComponent(jobId)}/tts`).then((r) => r.tts),

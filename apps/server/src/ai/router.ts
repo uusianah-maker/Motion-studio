@@ -35,6 +35,9 @@ export interface RouterOptions {
 export const costOf = (c: Connection, u: Usage) => (u.input_tokens * c.prices.input_per_mtok + u.output_tokens * c.prices.output_per_mtok) / 1e6 + (u.audio_seconds / 60) * c.prices.per_audio_minute;
 
 const MAX_WAIT_MS = 30_000;
+/** A transcription uploads and processes a whole recording: the 60 s default for text calls is too short.
+ *  The admin setting still wins when it is longer. */
+export const STT_TIMEOUT_MS = 5 * 60_000;
 
 export function createRouter(opts: RouterOptions) {
   const now = opts.now ?? Date.now;
@@ -130,7 +133,7 @@ export function createRouter(opts: RouterOptions) {
             break;
           }
         }
-        const signal = AbortSignal.timeout(settings.timeout_ms);
+        const signal = AbortSignal.timeout(cap === 'transcription' ? Math.max(settings.timeout_ms, STT_TIMEOUT_MS) : settings.timeout_ms);
         let out: Awaited<ReturnType<typeof fn>>;
         try {
           out = await fn(target, signal, c);

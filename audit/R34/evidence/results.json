@@ -15,12 +15,12 @@
     "detail": ""
   },
   {
-    "id": "R34-04 Daftar suara dari mesin (Andika id-ID terpilih)",
+    "id": "R34-04 Pilihan suara dari mesin (Andika id-ID terpilih; dua tab besar)",
     "ok": true,
     "detail": ""
   },
   {
-    "id": "R34-05 Teks dipecah jadi 3 kalimat; pelafalan brand terlihat",
+    "id": "R34-05 Teks dipecah jadi 3 kalimat + perkiraan waktu; pelafalan brand di Pengaturan lanjutan",
     "ok": true,
     "detail": ""
   },
@@ -37,7 +37,7 @@
   {
     "id": "R34-08 VO masuk Brand → Aset (jenis vo) + Media (lengkap + 3 kalimat)",
     "ok": true,
-    "detail": "VO AYS-20261116-001.wav, VO AYS-20261116-001 kalimat 01.wav, VO AYS-20261116-001 kalimat 02.wav, VO AYS-20261116-001 kalimat 03.wav"
+    "detail": "VO AYS-20261217-001.wav, VO AYS-20261217-001 kalimat 01.wav, VO AYS-20261217-001 kalimat 02.wav, VO AYS-20261217-001 kalimat 03.wav"
   },
   {
     "id": "R34-09 Ulang kalimat 2 → pengganti dengan ▶ (hybrid)",
@@ -45,17 +45,27 @@
     "detail": ""
   },
   {
-    "id": "R34-10 Linimasa: 1 klip audio VO + 3 subtitle dari teks (dengan waktu per kata), satu revisi",
-    "ok": true,
-    "detail": "Halo kak, ini Aysilla. | Bahannya adem banget! | Cek keranjang kuning sekarang."
-  },
-  {
-    "id": "R34-11 Edit: klip VO dikenali (\"VO dari Suara dari Teks, 3 kalimat\")",
+    "id": "R34-09b Sebelum ditambahkan: tertulis kalimat pengganti ikut dipakai",
     "ok": true,
     "detail": ""
   },
   {
-    "id": "R34-12 \"＋ Subtitle dari teks\" membuat lagi 3 subtitle tanpa Whisper",
+    "id": "R34-10 Linimasa: 3 klip suara per kalimat (kalimat 2 = pengganti) + 3 subtitle (kalimat 2 = teks baru, waktu per kata), satu revisi",
+    "ok": true,
+    "detail": "Halo kak, ini Aysilla.@0/4 | Bahannya adem dan tidak menerawang!@1500/5 | Cek keranjang kuning sekarang.@3300/4 · audio 0-1200 1500-3000 3300-4500 · rev 2/1"
+  },
+  {
+    "id": "R34-10b Tombol berubah \"✓ Sudah ditambahkan\" dan tidak bisa diklik lagi (tidak dobel)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-11 Edit: klip VO dikenali (\"VO dari Suara dari Teks\")",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-12 \"＋ Subtitle dari teks\" membuat lagi subtitle kalimat itu tanpa Whisper",
     "ok": true,
     "detail": ""
   },
@@ -63,6 +73,66 @@
     "id": "R34-13 Brand → Aset: jenis \"VO (suara)\" tersedia",
     "ok": true,
     "detail": ""
+  },
+  {
+    "id": "R34-14 70 kalimat: tertulis dibuat dalam 2 bagian, tombol tetap aktif",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-14b Lebih dari 60 kalimat: diperingatkan tidak bisa dipakai di video",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-15 Dua bagian jadi lalu disambung: satu hasil berisi 70 kalimat",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-15b Media: hanya satu suara lengkap untuk cerita panjang (tidak ada file gabungan per bagian)",
+    "ok": true,
+    "detail": "VO lengkap AYS-20261217-003.wav"
+  },
+  {
+    "id": "R34-16 Tab \"Ubah rekaman saya\": dua pilihan cara bicara",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-16b Suara profil \"owner\" tampil sebagai Ayu",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-17 Pakai gaya baru: isi rekaman ditulis dan bisa dibetulkan",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-18 Dibacakan ulang oleh karakter + gaya (pembaca bergaya otomatis)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-19 Ikuti rekaman saya: hasil bertulisan, tanpa tombol Ulang",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-19b \"Dengar contoh Grace\" aktif setelah suara itu dipakai; Ayu belum",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-20 Bagian 2 gagal: ada tombol coba lagi bagian itu saja",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-21 Coba lagi: hasil utuh 70 kalimat, bagian 1 tidak diulang (3 job)",
+    "ok": true,
+    "detail": "3 job"
   },
   {
     "id": "R34-99 0 error JS",

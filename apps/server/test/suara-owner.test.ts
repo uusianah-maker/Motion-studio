@@ -120,6 +120,6 @@ describe('Suara owner (§23, API)', () => {
     const again = (await s.call(`/api/projects/so/engine/jobs/${t.job_id}/suara-profil`)).json.suara_profil;
     expect(again.contoh_hasil[0].ref).toEqual(r2.contoh_hasil[0].ref); // imported once
     const media = (await s.call('/api/media')).json.media as { media_id: string; display_name: string }[];
-    expect(media.find((m) => m.media_id === r2.contoh_hasil[0].ref.media_id)?.display_name).toMatch(/^Suara owner .* contoh 01\.wav$/);
+    expect(media.find((m) => m.media_id === r2.contoh_hasil[0].ref.media_id)?.display_name).toMatch(/^Suara Ayu .* contoh 01\.wav$/);
   });
 });

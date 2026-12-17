@@ -1,4 +1,5 @@
 import { promises as fsp } from 'node:fs';
+import { sourceLength, speedOf } from './clipMotion.js';
 import { MAX_WORDS_PER_CLIP, MAX_WORD_LEN } from './words.js';
 import { StorageError } from './errors.js';
 import { newId } from './ids.js';
@@ -207,7 +208,8 @@ export async function updateCues(ws: Workspace, projectId: string, id: string, e
 
 /**
  * Subtitle clips for every place this media version sits on the timeline (video, b-roll or
- * audio track): cue times are mapped through each clip's in-point; cues outside the visible
+ * audio track): cue times are mapped through each clip's in-point and speed; reversed or frozen
+ * clips get none (no readable speech there); cues outside the visible
  * part are skipped; parts that would overlap an existing subtitle are skipped with a warning.
  */
 export function cuesToSubtitleOps(t: Transcript, timeline: Timeline, onlyClipId?: string): { ops: EditOp[]; warnings: string[]; placements: number } {
@@ -217,20 +219,29 @@ export function cuesToSubtitleOps(t: Transcript, timeline: Timeline, onlyClipId?
   const taken: (readonly [number, number])[] = [...subs];
   let placements = 0;
   let clashes = 0;
+  let unreadable = 0;
   for (const tr of timeline.tracks) {
     if (!['video', 'broll', 'audio'].includes(tr.kind)) continue;
     for (const c of tr.clips) {
       if (c.media?.version_id !== t.version_id) continue;
       if (onlyClipId && c.clip_id !== onlyClipId) continue;
       placements++;
+      if (c.reverse || c.freeze) {
+        unreadable++;
+        continue;
+      }
       const inMs = c.in_ms ?? 0;
-      const len = c.end_ms - c.start_ms;
+      const speed = speedOf(c);
+      // Audit suara 17 Des (#12): source time -> timeline time follows the clip speed.
+      const onClip = (src: number) => Math.min(c.end_ms, c.start_ms + Math.round((src - inMs) / speed));
+      const len = sourceLength(c);
       for (const cue of t.cues) {
         const s = Math.max(cue.start_ms, inMs);
         const e = Math.min(cue.end_ms, inMs + len);
-        if (e - s < MIN_CUE_MS) continue;
-        const start = c.start_ms + (s - inMs);
-        const end = c.start_ms + (e - inMs);
+        if (e <= s) continue;
+        const start = onClip(s);
+        const end = onClip(e);
+        if (end - start < MIN_CUE_MS) continue;
         if (taken.some(([a, b]) => a < end && start < b)) {
           clashes++;
           continue;
@@ -239,13 +250,15 @@ export function cuesToSubtitleOps(t: Transcript, timeline: Timeline, onlyClipId?
         // U3b: an unedited cue keeps its word timings, so it can be shown word by word.
         const spoken = (t.words ?? []).filter((w) => w.start_ms >= s && w.end_ms <= e);
         const same = spoken.length > 0 && spoken.length <= MAX_WORDS_PER_CLIP && spoken.every((w) => !/\s/.test(w.text.trim()) && w.text.trim().length <= MAX_WORD_LEN) && spoken.map((w) => w.text.trim()).join(' ') === cue.text.trim().replace(/\s+/g, ' ');
-        const words = same ? spoken.map((w) => ({ text: w.text.trim(), start_ms: w.start_ms - s, end_ms: w.end_ms - s })) : null;
+        const words = same ? spoken.map((w) => ({ text: w.text.trim(), start_ms: onClip(w.start_ms) - start, end_ms: onClip(w.end_ms) - start })) : null;
         ops.push({ op: 'add_clip', track_kind: 'subtitle', text: cue.text, start_ms: start, duration_ms: end - start, ...(words && words.every((w, i) => w.end_ms > w.start_ms && (i === 0 || w.start_ms >= words[i - 1]!.end_ms)) ? { words } : {}) });
       }
     }
   }
   if (!placements) bad('Media transkrip ini belum ada di linimasa. Tambahkan klipnya dulu.');
   if (clashes) warnings.push(`${clashes} cue dilewati karena bertabrakan dengan subtitle yang sudah ada.`);
+  if (unreadable) warnings.push(`${unreadable} klip yang diputar mundur atau dibuat diam tidak diberi subtitle.`);
+  if (!ops.length && unreadable === placements) bad('Klip ini diputar mundur atau dibuat diam, jadi tidak bisa diberi subtitle.');
   if (!ops.length) bad(clashes ? 'Semua cue bertabrakan dengan subtitle yang sudah ada. Hapus subtitle lama dulu.' : 'Tidak ada cue yang jatuh di bagian klip yang terlihat.');
   return { ops, warnings, placements };
 }
