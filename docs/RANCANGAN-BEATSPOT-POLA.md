@@ -394,3 +394,10 @@ Terpasang 15 Des 2026 (mesin: KONTRAK-ENGINE §33.3-33.6 di repo mesin). Yang be
 
 - Pola 4-4-4 lama di langkah 4 masih memakai tampilan OutfitRun lama, jadi penomoran dan susunannya belum sama dengan 5 langkah. Rapikan judulnya di PK-6/PK-7.
 - Teks contoh "latar foto dibersihkan putih otomatis" belum dipasang karena fiturnya belum ada.
+
+## Tambahan 17 Des: "Melambat sebelum berhenti" (KONTRAK-ENGINE §33.10)
+
+- Langkah 3 punya pilihan **Melambat sebelum berhenti**: Mati, 1 ketukan, 2 ketukan (bawaan), 3 ketukan. Kecepatan bagian pelan tetap setengah. Footage-nya sungguhan, jadi baju tetap asli dan tidak ada biaya AI tambahan.
+- Field `outfit.lambat_ketukan` (0-3) ikut tersimpan di job seperti `logo_pola`/`penutup`: dikirim saat job dibuat (bawaan 2), diubah lewat `ubah` dan `buat-gambar` (job baru bila beda; gambar AI dibuat ulang karena gambar sumbernya, yaitu gambar terakhir yang sudah melambat, ikut berubah). Job lama tanpa field itu = mati, perilaku persis seperti dulu. Jalur lama 4-4-4 menolak field ini.
+- Aturan jalan pendek: jalan 1 ketukan tidak diperlambat; selain itu paling banyak `jalan - 1` ketukan (jalan 2 = 1 pelan). Kebutuhan footage per adegan: `(jalan - pelan x 0,5) x detik per ketukan + 0,1 dtk` (`butuhDetik` di `beatspotLib.ts`, sama dengan mesin).
+- Tes: `packages/core/test/pk4-outfit-pola.test.ts` (validasi), `apps/web/test/beatspotPola.test.ts` (pilihan, aturan, kebutuhan footage, demo), `audit/BEATSPOT-LAMBAT/ui.mjs` (halaman, tangkapan layar). Contoh hasil: `audit/BEATSPOT-LAMBAT/contoh-melambat.mp4`.
