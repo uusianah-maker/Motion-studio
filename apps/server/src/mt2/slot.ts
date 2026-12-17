@@ -109,6 +109,27 @@ export const MODEL_9ROUTER = 'cx/gpt-image-2';
 /** Motion Control (owner 15 Des): alatkreator / Aden Studio API. */
 export const ALAMAT_MC = 'https://api.alatkreator.com';
 export const MODEL_MC = 'motion-control';
+
+/** Hosts a Motion Control key may be sent to (alatkreator moved to adenlabs.id; both and their sub-domains). */
+const HOST_MC_RE = /(^|\.)(alatkreator\.com|adenlabs\.id)$/i;
+/**
+ * Owner-pasted Motion Control address → https origin, or null when it is not an alatkreator / adenlabs address.
+ * A paste glued onto old text ("https://ahttps://api.alatkreator.com/api/v1/mc/generate", seen live 17 Des)
+ * is read from its LAST "https://", so the real address wins.
+ */
+export function rapikanAlamatMc(x: string): string | null {
+  const t = x.trim();
+  const i = t.toLowerCase().lastIndexOf('https://');
+  if (i < 0) return null;
+  try {
+    const u = new URL(t.slice(i));
+    return u.protocol === 'https:' && !u.username && !u.password && HOST_MC_RE.test(u.hostname) ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+/** Stored address, healed: anything that is not a valid Motion Control address falls back to ALAMAT_MC. */
+const alamatMcDipakai = (x: string | null | undefined): string => (x ? rapikanAlamatMc(x) : null) ?? ALAMAT_MC;
 const PRIVAT_RE = /^(127\.\d+\.\d+\.\d+|localhost|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
 /**
  * Owner-typed 9router address → normalised base ("http://host:port", no /v1, no trailing slash), or null when not allowed.
@@ -224,7 +245,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       return { ...dasar, kunci: k, asal: 'pinjam', hint: c.key_hint, penyedia: c.provider, model, target: { provider: c.provider, model, base_url: providerBase(c) ?? '', api_key: k || null }, label: c.label };
     }
 
-    if (slot === 'motion_control') return own ? { ...dasar, kunci: own, asal: 'sendiri', hint: s.key_hint, penyedia: 'alatkreator', model: MODEL_MC, alamat: s.alamat ?? ALAMAT_MC } : null;
+    if (slot === 'motion_control') return own ? { ...dasar, kunci: own, asal: 'sendiri', hint: s.key_hint, penyedia: 'alatkreator', model: MODEL_MC, alamat: alamatMcDipakai(s.alamat) } : null;
     if (own) {
       const penyedia = slot === 'gpt_image' ? (s.penyedia ?? providerFromKey(own) ?? 'apimart') : 'beliapi';
       // A model name without "provider/" (e.g. gpt-image-2 left from OpenAI/apimart) is refused by 9router
@@ -274,7 +295,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       dites_at: s.last_test?.at ?? null,
       harga: m?.harga ?? s.harga,
       catatan: s.catatan,
-      alamat: slot === 'gpt_image' && s.penyedia === '9router' ? (s.alamat ?? ALAMAT_9ROUTER) : slot === 'motion_control' ? (s.alamat ?? ALAMAT_MC) : null,
+      alamat: slot === 'gpt_image' && s.penyedia === '9router' ? (s.alamat ?? ALAMAT_9ROUTER) : slot === 'motion_control' ? alamatMcDipakai(s.alamat) : null,
     };
   };
 
@@ -523,14 +544,8 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
           if (v !== null && (typeof v !== 'string' || v.length > 200)) throw bad('Alamat 9router maks 200 karakter');
           if (slot === 'motion_control') {
             // The owner may paste the full door (".../api/v1/mc/generate"): keep the https origin only.
-            let o: string | null = null;
-            try {
-              const u = v === null ? null : new URL(v.trim());
-              o = u && u.protocol === 'https:' && !u.username && !u.password ? u.origin : null;
-            } catch {
-              o = null;
-            }
-            if (v !== null && !o) throw bad('Alamat Motion Control harus https, contoh: https://api.alatkreator.com');
+            const o = v === null ? null : rapikanAlamatMc(v);
+            if (v !== null && !o) throw bad('Alamat Motion Control tidak dikenal. Kosongkan kolomnya, atau isi: https://api.alatkreator.com');
             a.alamat = o;
             await slots.atur(slot, a);
             return { slot: await slots.view(slot) };

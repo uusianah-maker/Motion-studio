@@ -6,7 +6,7 @@ import { openAiStore } from '../src/ai/store.js';
 import { openImageAiStore } from '../src/ai/imageAi.js';
 import { Mt2MesinError } from '../src/mt2/kontrak.js';
 import { alasanMc, createMt2Mesin, teksProsesMc } from '../src/mt2/mesin.js';
-import { openMt2Slot } from '../src/mt2/slot.js';
+import { openMt2Slot, rapikanAlamatMc } from '../src/mt2/slot.js';
 import { createTautanPublik } from '../src/mt2/tautan.js';
 import { argsPotongContoh, tandaiTerhentiProyek } from '../src/mt2/gerak.js';
 import { bacaPotongan, fileProyek, tulisJson } from '../src/mt2/simpan.js';
@@ -123,6 +123,11 @@ describe('Motion Control — kunci di menu AI', () => {
     const a = await t.panggil<{ slot: Mt2SlotView }>('POST', '/api/ai/mt2-slot/motion_control/atur', { alamat: 'https://api.adenlabs.id/api/v1/mc/generate' });
     expect(a.slot.alamat).toBe('https://api.adenlabs.id');
     await expect(t.panggil('POST', '/api/ai/mt2-slot/motion_control/atur', { alamat: 'http://jahat.contoh' })).rejects.toMatchObject({ status: 422 });
+    // a paste glued onto old text keeps the real address; a foreign https host is refused (the key would go there)
+    const g = await t.panggil<{ slot: Mt2SlotView }>('POST', '/api/ai/mt2-slot/motion_control/atur', { alamat: 'https://ahttps://api.alatkreator.com/api/v1/mc/generate' });
+    expect(g.slot.alamat).toBe('https://api.alatkreator.com');
+    await expect(t.panggil('POST', '/api/ai/mt2-slot/motion_control/atur', { alamat: 'https://jahat.contoh' })).rejects.toMatchObject({ status: 422 });
+    expect(rapikanAlamatMc('https://ahttps')).toBeNull();
     await expect(t.panggil('POST', '/api/ai/mt2-slot/motion_control/atur', { penyedia: 'beliapi' })).rejects.toMatchObject({ status: 422 });
     const d = await t.panggil<Mt2SlotDaftar>('GET', '/api/ai/mt2-slot');
     expect(JSON.stringify(d)).not.toContain('RAHASIA');
