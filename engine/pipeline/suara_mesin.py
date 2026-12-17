@@ -6,7 +6,7 @@
   suara_mesin.py ubah  <perintah.json>   {"model_dir":..., "masuk":[wav...], "keluar":[wav...]}
 
 Progres: JSON-lines di stdout. Kode: 0 selesai, 1 gagal teknis.
-Aturan (KONTRAK §18.0/§23): proses sendiri Idle, maks 4 thread, bobot hanya dari <TOOLS>/models/suara (SHA256 dicek),
+Aturan (KONTRAK §18.0/§23): proses sendiri Idle, maks 2 thread, bobot hanya dari <TOOLS>/models/suara (SHA256 dicek),
 tanpa unduhan apa pun saat jalan, edge-tts diblokir (mengirim teks ke server luar), watermark OpenVoice (wavmark,
 mengunduh model) tidak dipakai. Kunci AI global dipegang PEMANGGIL (suara_profil.py / tts.py).
 """
@@ -29,7 +29,7 @@ import suara_lanjut as lanjut  # noqa: E402
 
 sys.modules["edge_tts"] = None  # type: ignore[assignment]  # import edge_tts -> ImportError
 for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
-    os.environ[_k] = "4"
+    os.environ[_k] = "2"  # PC kantor = server live: maks 2 thread
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
@@ -259,6 +259,18 @@ def perangkat() -> str:
 
 
 # ---------------- latih ----------------
+def pasang_model(model_dir: Path, bobot: Path, index: Path | None) -> None:
+    """Semua disalin dulu ke .tmp, baru ditukar: salinan yang gagal tidak merusak model yang sedang dipakai."""
+    (model_dir / "applio").mkdir(exist_ok=True)
+    pasangan = [(a, model_dir / "applio" / n) for a, n in ((bobot, "owner.pth"), (index, "owner.index")) if a]
+    for asal, tujuan in pasangan:
+        shutil.copy2(asal, f"{tujuan}.tmp")
+    for _, tujuan in pasangan:
+        os.replace(f"{tujuan}.tmp", tujuan)
+    if not index:  # index lama milik model lama
+        (model_dir / "applio" / "owner.index").unlink(missing_ok=True)
+
+
 def latih(cmd: dict) -> dict:
     contoh = [Path(p) for p in cmd["contoh"]]
     model_dir = Path(cmd["model_dir"])
@@ -278,7 +290,7 @@ def latih(cmd: dict) -> dict:
         c.extract_se([str(p) for p in ref], se_save_path=str(se_baru))
         del c
     info["f0_hz"] = round(f0_median(contoh), 1)
-    progres("latih", 8, f"nada tengah owner ±{info['f0_hz']:.0f} Hz")
+    progres("latih", 8, f"nada tengah suara ±{info['f0_hz']:.0f} Hz")
     if backend == "applio":
         taut_applio()
         kerja = Path(cmd.get("kerja_dir") or model_dir / "_kerja")
@@ -326,10 +338,7 @@ def latih(cmd: dict) -> dict:
         index = sorted(exp.glob("*.index"), key=lambda p: p.stat().st_mtime)
         if not bobot:
             raise RuntimeError("Applio selesai tanpa file model")
-        (model_dir / "applio").mkdir(exist_ok=True)
-        shutil.copy2(bobot[-1], model_dir / "applio" / "owner.pth")
-        if index:
-            shutil.copy2(index[-1], model_dir / "applio" / "owner.index")
+        pasang_model(model_dir, bobot[-1], index[-1] if index else None)
         info.update(epoch=epoch, batch=batch, applio_bobot=bobot[-1].name, applio_index=bool(index))
         if not os.environ.get("MOTION_SUARA_SIMPAN_KERJA"):  # simpan = latihan masih bisa diteruskan ke epoch lebih tinggi
             shutil.rmtree(kerja, ignore_errors=True)  # checkpoint G/D besar; model akhir sudah disalin

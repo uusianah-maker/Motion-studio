@@ -31,13 +31,17 @@ class TesGaya(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.d, True)
         self.panggilan = []
 
-        def neural(model, profil, gaya, item, perkuat, tmp):
+        def neural(model, profil, gaya, item, perkuat, tmp, seed=0):
+            self.seed = seed
             self.panggilan.append((model, profil, gaya, perkuat, [t for t, _ in item]))
             for t, p in item:
                 nada(p, 0.05 * len(t))
         siap = mock.patch.object(tts.Owner, "daftar", lambda s: [{"id": f"{s.nama}:x"}])
         siap.start()
         self.addCleanup(siap.stop)
+        w = mock.patch.object(tts, "transkrip_rekaman", lambda *a: [])  # Whisper asli tidak dijalankan di tes
+        w.start()
+        self.addCleanup(w.stop)
         n = mock.patch.object(tts, "ucapkan_neural", neural)
         n.start()
         self.addCleanup(n.stop)
@@ -95,6 +99,78 @@ class TesGaya(unittest.TestCase):
         self.assertEqual(lap["model"], "ubah_suara")
         self.assertAlmostEqual(lap["total_durasi"], 2.4 / 1.25, delta=0.1)
         self.assertEqual(self.panggilan, [])
+
+    def test_seed_dan_bagian(self):
+        _, lap = self.jalan({"teks": "Halo kak.", "suara": "grace:x", "model": "chatterbox", "seed": 77, "bagian": True})
+        self.assertEqual((self.seed, lap["seed"], lap["bagian"]), (77, 77, True))
+
+    def test_potong_kalimat_panjang(self):
+        panjang = ("bahannya adem sekali, jahitannya rapi, " * 20).strip()
+        p = tts.potong_kalimat(panjang)
+        self.assertGreater(len(p), 1)
+        self.assertTrue(all(len(x) <= 250 for x in p))
+        self.assertEqual(" ".join(p), panjang)
+        self.assertEqual(tts.potong_kalimat("Halo."), ["Halo."])
+        self.assertTrue(all(len(x) <= 250 for x in tts.potong_kalimat("a" * 700)))
+
+    def test_potongan_disambung_jadi_satu_file(self):
+        a, b, c = self.d / "a.wav", self.d / "b.wav", self.d / "c.wav"
+        nada(a, 1.0), nada(b, 0.5)
+        tts.sambung([a, b], c)
+        self.assertAlmostEqual(tts.durasi_wav(c), 1.4 + 0.9, delta=0.02)
+
+    def tulis(self, words):
+        rekaman = self.d / "vo_tim.wav"
+        nada(rekaman, 3.0, sr=44100, sunyi=0)
+        return rekaman, mock.patch.object(tts, "transkrip_rekaman", lambda *a: words)
+
+    KATA = [{"text": "Halo", "startMs": 100, "endMs": 400}, {"text": "kak.", "startMs": 400, "endMs": 700},
+            {"text": "Cuma", "startMs": 1700, "endMs": 2000}, {"text": "99rb.", "startMs": 2000, "endMs": 2600}]
+
+    def test_ubah_suara_punya_teks_dan_bisa_dipakai_video(self):
+        rekaman, t = self.tulis(self.KATA)
+        ubah = lambda perintah, isi, rentang=(0, 100): [shutil.copy2(a, b) for a, b in zip(isi["masuk"], isi["keluar"])]
+        with t, mock.patch("suara_profil.jalan_mesin", ubah):
+            k, lap = self.jalan({"audio": "$media:vo1", "suara": "grace:x", "kecepatan": 1.25},
+                                sumber=[{"kunci": "$media:vo1", "path": str(rekaman)}])
+        self.assertEqual(k, 0, lap)
+        self.assertEqual([f["teks"] for f in lap["file"]], ["Halo kak.", "Cuma 99rb."])
+        self.assertAlmostEqual(sum(f["durasi"] for f in lap["file"]), lap["total_durasi"], delta=0.01)
+        self.assertAlmostEqual(lap["file"][1]["mulai"], 1.2 / 1.25, delta=0.02)  # tengah jeda 0,7..1,7 dtk
+        import vo_library
+        idx = self.d / "idx.json"
+        idx.write_text(json.dumps({"schema": "vo-index/1", "kalimat": [{k: f[k] for k in ("teks", "mulai", "akhir", "kata")} for f in lap["file"]]}), encoding="utf-8")
+        d = vo_library.muat_index(idx, lap["total_durasi"])  # dulu: "teks kosong"
+        kata = vo_library.kata_absolut(d)
+        self.assertEqual([w["text"] for w in kata], ["Halo", "kak.", "Cuma", "99rb."])
+        self.assertAlmostEqual(kata[2]["startMs"], 1700 / 1.25, delta=25)
+
+    def test_ubah_suara_tak_terbaca_diberi_peringatan(self):
+        rekaman, t = self.tulis([])
+        ubah = lambda perintah, isi, rentang=(0, 100): [shutil.copy2(a, b) for a, b in zip(isi["masuk"], isi["keluar"])]
+        with t, mock.patch("suara_profil.jalan_mesin", ubah):
+            k, lap = self.jalan({"audio": "$media:vo1", "suara": "grace:x"}, sumber=[{"kunci": "$media:vo1", "path": str(rekaman)}])
+        self.assertEqual(k, 0, lap)
+        self.assertEqual(lap["file"][0]["teks"], "")
+        self.assertIn("tidak terbaca", lap["peringatan"])
+
+    def test_hanya_tulis(self):
+        rekaman, t = self.tulis(self.KATA)
+        with t:
+            k, lap = self.jalan({"audio": "$media:vo1", "hanya_tulis": True}, sumber=[{"kunci": "$media:vo1", "path": str(rekaman)}])
+        self.assertEqual(k, 0, lap)
+        self.assertEqual((lap["model"], lap["tulisan"], lap["file"]), ("tulis", "Halo kak.\nCuma 99rb.", []))
+        self.assertEqual(self.panggilan, [])
+
+    def test_angka_terpecah_disatukan(self):
+        w = lambda *t: [{"text": x, "startMs": i * 100, "endMs": i * 100 + 90} for i, x in enumerate(t)]
+        self.assertEqual([x["text"] for x in tts.rapikan_angka(w("cuma", "Rp99", ".000.", "diskon", "50", "%"))],
+                         ["cuma", "Rp99.000.", "diskon", "50%"])
+
+    def test_kalimat_dari_kata_maks_60(self):
+        kata = [{"text": "ya.", "startMs": i * 100, "endMs": i * 100 + 50} for i in range(150)]
+        g = tts.kalimat_dari_kata(kata)
+        self.assertEqual((len(g), sum(len(x) for x in g)), (60, 150))
 
     def test_daftar_berisi_model_dan_gaya(self):
         k, lap = self.jalan({"daftar_suara": True})

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 SCHEMA = "vo-index/1"
-MAKS_KALIMAT = 60
+MAKS_KALIMAT = 600  # §36: cerita panjang = beberapa job suara digabung app (20.000 huruf)
 TOLERANSI_DTK = 0.1
 SUARA_FOOTAGE = {"mati": 0.0, "pelan": 0.15, "asli": 1.0}
 MIN_SEGMEN_MS = 400
