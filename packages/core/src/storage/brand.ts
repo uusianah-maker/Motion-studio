@@ -33,7 +33,7 @@ export const CAPITALS = ['normal', 'kata_kunci', 'semua'] as const;
 export const PLATFORMS = ['tiktok', 'instagram', 'shopee', 'youtube'] as const;
 export const TEXT_FREE_AREAS = ['wajah', 'produk', 'bawah_15', 'atas_10', 'kanan_tombol'] as const;
 export const DISCLAIMER_WHEN = ['selalu', 'varian_warna', 'harga', 'manual'] as const;
-/** R34: `vo` = voice over from "Suara dari Teks" (or uploaded), reusable in every feature. */
+/** R34: `vo` = voice over from "VO Gen" (or uploaded), reusable in every feature. */
 export const ASSET_KINDS = ['sfx', 'musik', 'broll', 'logo', 'watermark', 'stiker', 'frame', 'penutup', 'vo', 'video_efek', 'transisi', 'lut', 'font', 'lainnya'] as const;
 /** R38a: kinds the engine contract does not know — exported as `lainnya` + their kind as a tag. */
 export const APP_ONLY_KINDS = ['watermark', 'stiker', 'frame', 'video_efek', 'transisi', 'lut', 'font'] as const;

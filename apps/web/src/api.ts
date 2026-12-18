@@ -471,6 +471,8 @@ export interface OutfitSettingsInput {
   kunci?: string[];
   logo_pola?: LogoPola;
   penutup?: 'brand' | 'katalog' | 'tanpa';
+  /** §33.10 "Melambat sebelum berhenti": ketukan terakhir jalan diputar pelan (0 = mati, 1-3). Tidak dikirim = mati. */
+  lambat_ketukan?: number;
   /** `false` = gambar AI baru dibuat sesudah "Buat gambar" (langkah 3). */
   mulai_gambar?: boolean;
 }
@@ -1385,10 +1387,10 @@ export function createApi(token: string | null, base = '') {
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit`, { json: { sources, outfit } }).then((r) => r.job),
     outfit: (id: string, jobId: string) => call<{ outfit: OutfitView; ulang_maks: number }>('GET', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}`),
     outfitUlang: (id: string, jobId: string, footage: string) => call<{ outfit: OutfitView }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ulang`, { json: { footage } }).then((r) => r.outfit),
-    outfitUbah: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; target?: OutfitSettingsInput['target']; teks_atas?: string | null; judul_akhir?: string | null; sub_akhir?: string | null; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa' }) =>
+    outfitUbah: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; target?: OutfitSettingsInput['target']; teks_atas?: string | null; judul_akhir?: string | null; sub_akhir?: string | null; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa'; lambat_ketukan?: number }) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ubah`, { json: change }).then((r) => r.job),
     /** §33.4 langkah 3: mulai membuat gambar AI (isi sama = job ini jalan; beda = job siapkan baru). */
-    outfitBuatGambar: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa'; teks_atas?: string | null } = {}) =>
+    outfitBuatGambar: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa'; lambat_ketukan?: number; teks_atas?: string | null } = {}) =>
       call<{ job: EngineJob; baru: boolean }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/buat-gambar`, { json: change }),
     /** Alamat klip jalan satu adegan (pratinjau kasar). */
     outfitKlipUrl: (id: string, jobId: string, adegan: string) => `${base}/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/klip/${encodeURIComponent(adegan)}`,
@@ -1456,7 +1458,7 @@ export function createApi(token: string | null, base = '') {
       call<{ state: ReviewInfo['state']; variant_approved?: boolean }>('POST', `/api/projects/${encodeURIComponent(id)}/review`, { json: { expected_revision, status, ...(note ? { note } : {}) } }),
     // U6 engine runner
     engineInfo: () => call<{ installed: boolean; running: number; waiting: number; demo?: boolean }>('GET', '/api/engine'),
-    /** R34 Suara dari Teks: the engine's voices, a tts job, its voice over, a VO's known text. */
+    /** R34 VO Gen: the engine's voices, a tts job, its voice over, a VO's known text. */
     engineSuara: () => call<{ tersedia: boolean; suara: TtsVoice[]; model?: TtsModelInfo[]; gaya?: TtsGayaInfo[] }>('GET', '/api/engine/suara'),
     engineTts: (id: string, tts: TtsRequest) => call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/engine/jobs`, { json: { mode: 'tts', tts } }).then((r) => r.job),
     /** §28 Ubah suara: an uploaded VO recording (any voice) → a trained voice profile. */

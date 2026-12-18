@@ -1,4 +1,4 @@
-// R34 "Suara dari Teks" (owner 16 Nov; KONTRAK-ENGINE §21) — Chrome asli + server BUILD + mesin palsu:
+// R34 "VO Gen" (owner 16 Nov; KONTRAK-ENGINE §21) — Chrome asli + server BUILD + mesin palsu:
 // kartu di Buat video, daftar suara, pelafalan Brand Kit terkirim, VO per kalimat + lengkap masuk
 // Media & Brand → Aset (VO), ulang satu kalimat, tambah ke linimasa + subtitle dari teks (tanpa
 // Whisper), di Edit klip VO bisa membuat subtitle dari teksnya.
@@ -61,9 +61,9 @@ try {
 
   // 1. Buat video → card → page.
   await nav.getByRole('button', { name: /Buat video/ }).click();
-  check('R34-02 Kartu "Suara dari Teks" ada di 1. Buat video', await page.getByRole('region', { name: 'Suara dari Teks' }).isVisible());
-  await page.getByRole('button', { name: /^Buka Suara dari Teks/ }).click();
-  await page.getByRole('heading', { name: 'Suara dari Teks', level: 1 }).waitFor();
+  check('R34-02 Kartu "VO Gen" ada di 1. Buat video', await page.getByRole('region', { name: 'VO Gen' }).isVisible());
+  await page.getByRole('button', { name: /^Buka VO Gen/ }).click();
+  await page.getByRole('heading', { name: 'VO Gen', level: 1 }).waitFor();
   check('R34-03 Alamat #/buat/suara-dari-teks', (await page.evaluate(() => location.hash)) === '#/buat/suara-dari-teks');
   const sec = page.getByRole('region', { name: 'Teks dan suara' });
   const andika = sec.getByRole('radio', { name: 'Suara komputer (Andika)' });
@@ -109,7 +109,7 @@ try {
   await page.getByRole('heading', { name: p.name }).waitFor();
   await page.locator('.track[data-kind="audio"] .clip').first().click();
   const voNote = page.getByRole('status', { name: 'VO dari teks' });
-  check('R34-11 Edit: klip VO dikenali ("VO dari Suara dari Teks")', await until(() => voNote.isVisible()) && (await voNote.innerText()).includes('kalimat'));
+  check('R34-11 Edit: klip VO dikenali ("VO dari VO Gen")', await until(() => voNote.isVisible()) && (await voNote.innerText()).includes('kalimat'));
   await page.locator('.track[data-kind="subtitle"] .clip').first().click();
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
@@ -123,7 +123,7 @@ try {
   check('R34-13 Brand → Aset: jenis "VO (suara)" tersedia', (await page.getByText('VO (suara)').count()) > 0);
   // 6. A long story: made in parts, joined into one take.
   await nav.getByRole('button', { name: /Buat video/ }).click();
-  await page.getByRole('button', { name: /^Buka Suara dari Teks/ }).click().catch(() => undefined);
+  await page.getByRole('button', { name: /^Buka VO Gen/ }).click().catch(() => undefined);
   await page.getByRole('tab', { name: /Ketik jadi suara/ }).waitFor();
   await sec.getByLabel('Teks yang diucapkan').fill(Array.from({ length: 70 }, (_, i) => `Kalimat ke ${i + 1} ya.`).join(' '));
   check('R34-14 70 kalimat: tertulis dibuat dalam 2 bagian, tombol tetap aktif', (await sec.getByText(/70 kalimat .*2 bagian/).isVisible()) && (await sec.getByRole('button', { name: /Buat suara/ }).isEnabled()));

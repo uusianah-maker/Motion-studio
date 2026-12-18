@@ -1,5 +1,5 @@
 /**
- * R34 — the browser-safe part of "Suara dari Teks" (no Node modules): sentence splitting and
+ * R34 — the browser-safe part of "VO Gen" (no Node modules): sentence splitting and
  * subtitles from a VO's known text + word times (no Whisper).
  */
 import type { EditOp } from './timeline.js';

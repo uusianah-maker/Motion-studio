@@ -172,3 +172,47 @@ describe('uang untuk perkiraan biaya', () => {
     expect(uang(1234567, 'IDR')).toBe('Rp 1.234.567');
   });
 });
+
+
+describe('§33.10 melambat sebelum berhenti', () => {
+  it('pilihan: Mati, 1, 2 (bawaan), 3 ketukan; bawaan untuk job baru 2', async () => {
+    const { LAMBAT_BAWAAN, LAMBAT_PILIHAN, LAMBAT_KECEPATAN } = await import('../src/views/beatspotLib');
+    expect(LAMBAT_PILIHAN.map((p) => p.label)).toEqual(['Mati', '1 ketukan', '2 ketukan (bawaan)', '3 ketukan']);
+    expect(LAMBAT_PILIHAN.map((p) => p.id)).toEqual([0, 1, 2, 3]);
+    expect(LAMBAT_BAWAAN).toBe(2);
+    expect(LAMBAT_KECEPATAN).toBe(0.5);
+    for (const p of LAMBAT_PILIHAN) expect(p.label).not.toMatch(/slow|motion|freeze|[0-9],[0-9]\s*x/i);
+  });
+  it('jalan pendek: 1 ketukan tidak diperlambat, 2 ketukan hanya 1, sisanya mengikuti pilihan (sama dengan mesin)', async () => {
+    const { lambatEfektif } = await import('../src/views/beatspotLib');
+    expect([1, 2, 3, 4, 8].map((j) => lambatEfektif(j, 2))).toEqual([0, 1, 2, 2, 2]);
+    expect([1, 2, 3, 4, 8].map((j) => lambatEfektif(j, 3))).toEqual([0, 1, 2, 3, 3]);
+    expect(lambatEfektif(6, 0)).toBe(0);
+  });
+  it('kebutuhan footage: bagian pelan memakai footage lebih pendek (sama dengan mesin); tanpa pelan tetap seperti dulu', async () => {
+    const { butuhDetik, cukupPanjang } = await import('../src/views/beatspotLib');
+    expect(butuhDetik(4, 0.5)).toBeCloseTo(2.1, 6); // tanpa argumen ketiga: persis seperti sebelum fitur ini
+    expect(butuhDetik(4, 0.5, 0)).toBeCloseTo(2.1, 6);
+    expect(butuhDetik(4, 0.5, 2)).toBeCloseTo(1.6, 6); // 2 ketukan pelan = 1 ketukan footage
+    expect(butuhDetik(1, 0.5, 2)).toBeCloseTo(0.6, 6); // jalan 1 ketukan: tanpa pelan
+    expect(butuhDetik(2, 0.5, 3)).toBeCloseTo(0.85, 6); // jalan 2 ketukan: hanya 1 pelan
+    expect(cukupPanjang(1.8, 4, 0.5)).toBe(false);
+    expect(cukupPanjang(1.8, 4, 0.5, 2)).toBe(true);
+  });
+  it('demo: pilihan dikirim, disimpan bersama job, dan job tanpa isian dianggap mati', async () => {
+    const { createDemoApi } = await import('../src/demo/mockApi');
+    const api = createDemoApi();
+    const sources = [{ kunci: '$sumber:f1', ref: ref('f1') }, { kunci: '$sumber:sound', ref: ref('s') }];
+    const adegan = [{ id: 'a1', footage: 'f1' }];
+    const mulai = async (extra: Record<string, unknown>) => {
+      const pj = await api.polaStart('p', sources, {});
+      const j = await api.outfitStart('p', sources, { model_sendiri: true, pola_dari: { job_id: pj.job_id }, adegan, mulai_gambar: false, ...extra });
+      return (await api.outfit('p', j.job_id)).outfit;
+    };
+    expect((await mulai({ lambat_ketukan: 2 })).pengaturan?.lambat_ketukan).toBe(2);
+    expect((await mulai({})).pengaturan?.lambat_ketukan).toBe(0); // job lama / tanpa isian = mati
+    const baru = await api.outfitStart('p', sources, { model_sendiri: true, pola_dari: { job_id: (await api.polaStart('p', sources, {})).job_id }, adegan, mulai_gambar: false, lambat_ketukan: 2 });
+    await api.outfitBuatGambar('p', baru.job_id, { lambat_ketukan: 3 });
+    expect((await api.outfit('p', baru.job_id)).outfit.pengaturan?.lambat_ketukan).toBe(3);
+  });
+});

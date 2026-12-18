@@ -551,9 +551,9 @@ export function BrandView({ api, readOnly = false }: { api: Api; readOnly?: bool
                 ＋ Pasangan kamus
               </button>
               <KamusBelajar api={api} brandId={selected === 'new' ? null : (kit?.brand_id ?? null)} revision={kit?.revision ?? null} draft={draft} set={set} />
-              {/* R34: pronunciation for "Suara dari Teks" — only the voice changes, text & subtitles keep the writing. */}
+              {/* R34: pronunciation for "VO Gen" — only the voice changes, text & subtitles keep the writing. */}
               <b className="small">Pelafalan suara (tulisan → cara dibaca)</b>
-              <div className="muted small">Dipakai "Suara dari Teks". Teks & subtitle tetap memakai tulisan aslinya.</div>
+              <div className="muted small">Dipakai "VO Gen". Teks & subtitle tetap memakai tulisan aslinya.</div>
               {(draft.pelafalan ?? []).map((k, i) => (
                 <div key={i} className="row" style={{ gap: 6 }}>
                   <input aria-label={`Pelafalan tulisan ${i + 1}`} placeholder="Aysilla" maxLength={60} value={k.tulisan} onChange={(e) => set({ pelafalan: draft.pelafalan.map((x, j) => (j === i ? { ...x, tulisan: e.target.value } : x)) })} />→

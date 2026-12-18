@@ -157,7 +157,7 @@ export interface EngineJobInput {
   pola?: { lembar_hz: 2 | 4 };
   /** §29 Beat Spot Ganti Outfit: written to job.json as `outfit` (+ `katalog.json` for tahap siapkan). */
   outfit?: OutfitSettings;
-  /** R34 Suara dari Teks (contract §21): written to job.json as the `tts` object. */
+  /** R34 VO Gen (contract §21): written to job.json as the `tts` object. */
   tts?: TtsSettings;
   /** R35 Visual Tools (contract §18.10): `{alat, …}`; job.json gets `masuk` = the source path. */
   visual?: { alat: VisualTool } & Record<string, unknown>;
@@ -181,7 +181,7 @@ export interface EngineJobInput {
    */
   template?: JobTemplate;
   /**
-   * R37 "VO dari Library" (contract §22): a brand VO asset (jenis `vo`, from "Suara dari Teks") is the
+   * R37 "VO dari Library" (contract §22): a brand VO asset (jenis `vo`, from "VO Gen") is the
    * main voice; footage becomes pictures. job.json gets `vo: {media: "$vo:<id>", index, suara_footage,
    * subtitle}` and the app copies the VO's `vo-index/1` file to `<job>/vo_index.json`.
    */
@@ -216,7 +216,7 @@ async function jobVoFiles(ws: Workspace, kit: BrandKit, vo: JobVo): Promise<{ re
   if (!a) bad(`VO "${vo.aset}" belum terdaftar sebagai aset brand ${kit.name}. Daftarkan dulu di Brand → Aset (jenis VO).`);
   if (a!.jenis !== 'vo') bad(`Aset "${vo.aset}" bukan VO (jenisnya ${a!.jenis}).`);
   const index = await readVoIndex(ws, a!.ref.version_id);
-  if (!index || index.schema !== 'vo-index/1' || !Array.isArray(index.kalimat) || !index.kalimat.length) bad(`VO "${vo.aset}" tidak punya teks & waktu kalimat (bukan hasil "Suara dari Teks"), jadi tidak bisa dipakai sebagai VO utama.`);
+  if (!index || index.schema !== 'vo-index/1' || !Array.isArray(index.kalimat) || !index.kalimat.length) bad(`VO "${vo.aset}" tidak punya teks & waktu kalimat (bukan hasil "VO Gen"), jadi tidak bisa dipakai sebagai VO utama.`);
   if (index!.kalimat.length > 60) bad(`VO "${vo.aset}" lebih dari 60 kalimat (batas mesin).`);
   return { ref: a!.ref, index: index! };
 }
@@ -641,6 +641,11 @@ export interface OutfitSettings {
   kunci?: string[];
   logo_pola?: LogoPola;
   penutup?: PenutupPola;
+  /**
+   * §33.10 mode pola: jumlah ketukan TERAKHIR jalan yang diputar pelan (50 %) sebelum gambar diam. 0 = mati, 1-3.
+   * Tidak ada = mati (job lama persis seperti dulu); aplikasi mengirim `LAMBAT_BAWAAN` untuk job baru.
+   */
+  lambat_ketukan?: number;
   /** Hanya app: `false` = gambar AI belum dibuat sampai tim menekan "Buat gambar" (tidak ditulis ke job.json). */
   mulai_gambar?: boolean;
 }
@@ -649,6 +654,9 @@ export const OUTFIT_MAKS_FOOTAGE = 5;
 export const OUTFIT_MAKS_FOOTAGE_POLA = 15;
 export const LOGO_POLA = ['kiri_tengah_kanan', 'kiri_kanan', 'tetap_kanan', 'mati'] as const;
 export type LogoPola = (typeof LOGO_POLA)[number];
+/** §33.10: pilihan "Melambat sebelum berhenti" (ketukan; 0 = mati). Kecepatan tetap 50 %. */
+export const LAMBAT_PILIHAN = [0, 1, 2, 3] as const;
+export const LAMBAT_BAWAAN = 2;
 export const PENUTUP_POLA = ['brand', 'katalog', 'tanpa'] as const;
 export type PenutupPola = (typeof PENUTUP_POLA)[number];
 const ADEGAN_ID = /^a\d{1,2}$/;
@@ -657,11 +665,11 @@ const KATALOG_KEY = /^[a-z0-9][a-z0-9_-]{0,39}\/[a-z0-9][a-z0-9_-]{0,39}$/;
 export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettings {
   const o = (x ?? {}) as Record<string, unknown>;
   if (typeof x !== 'object' || x === null || Array.isArray(x)) bad('Pengaturan ganti baju tidak sah: muat ulang halaman');
-  const extra = Object.keys(o).filter((k) => !['tahap', 'sound', 'model_sendiri', 'teks_atas', 'judul_akhir', 'sub_akhir', 'look', 'target', 'seed', 'siapkan_job', 'pola', 'pola_data', 'adegan', 'kunci', 'logo_pola', 'penutup', 'mulai_gambar'].includes(k));
+  const extra = Object.keys(o).filter((k) => !['tahap', 'sound', 'model_sendiri', 'teks_atas', 'judul_akhir', 'sub_akhir', 'look', 'target', 'seed', 'siapkan_job', 'pola', 'pola_data', 'adegan', 'kunci', 'logo_pola', 'penutup', 'lambat_ketukan', 'mulai_gambar'].includes(k));
   if (extra.length) bad('Ada pengaturan ganti baju yang tidak dikenal: muat ulang halaman');
   const modePola = o.adegan !== undefined || o.pola !== undefined || o.pola_data !== undefined;
   if (!modePola) {
-    const pakai = ['kunci', 'logo_pola', 'penutup', 'mulai_gambar'].filter((k) => o[k] !== undefined);
+    const pakai = ['kunci', 'logo_pola', 'penutup', 'lambat_ketukan', 'mulai_gambar'].filter((k) => o[k] !== undefined);
     if (pakai.length) bad('Pengaturan ini hanya untuk Ganti Outfit ikut pola: muat ulang halaman');
   }
   const tahap = o.tahap === undefined ? 'siapkan' : o.tahap === 'siapkan' || o.tahap === 'rakit' ? o.tahap : bad('Tahap ganti baju tidak dikenal: muat ulang halaman');
@@ -720,6 +728,7 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
   let logo_pola: LogoPola | undefined;
   let penutup: PenutupPola | undefined;
   let mulai_gambar: boolean | undefined;
+  let lambat_ketukan: number | undefined;
   if (modePola) {
     if (o.kunci !== undefined) {
       if (!Array.isArray(o.kunci) || o.kunci.some((k) => typeof k !== 'string' || !fids.has(k)) || new Set(o.kunci).size !== o.kunci.length) bad('Daftar adegan terkunci tidak sah: harus adegan yang ada, tanpa kembar');
@@ -733,6 +742,7 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
     }
     if (o.logo_pola !== undefined) logo_pola = (LOGO_POLA as readonly unknown[]).includes(o.logo_pola) ? (o.logo_pola as LogoPola) : bad('Pilihan pindah logo tidak dikenal: muat ulang halaman');
     if (o.penutup !== undefined) penutup = (PENUTUP_POLA as readonly unknown[]).includes(o.penutup) ? (o.penutup as PenutupPola) : bad('Pilihan penutup tidak dikenal: muat ulang halaman');
+    if (o.lambat_ketukan !== undefined) lambat_ketukan = (LAMBAT_PILIHAN as readonly unknown[]).includes(o.lambat_ketukan) ? (o.lambat_ketukan as number) : bad('Pilihan melambat sebelum berhenti harus 0 sampai 3 ketukan: muat ulang halaman');
     if (o.mulai_gambar !== undefined) mulai_gambar = typeof o.mulai_gambar === 'boolean' ? o.mulai_gambar : bad('Pilihan mulai membuat gambar tidak dikenal: muat ulang halaman');
   }
   return {
@@ -746,7 +756,7 @@ export function validateOutfitSettings(x: unknown, keys: string[]): OutfitSettin
     target,
     seed,
     ...(siapkan_job ? { siapkan_job } : {}),
-    ...(modePola ? { pola: 'pola.json' as const, adegan: adegan!, ...(o.pola_data !== undefined ? { pola_data: validatePola(o.pola_data, 'outfit.pola_data') } : {}), ...(kunci ? { kunci } : {}), ...(logo_pola ? { logo_pola } : {}), ...(penutup ? { penutup } : {}), ...(mulai_gambar !== undefined ? { mulai_gambar } : {}) } : {}),
+    ...(modePola ? { pola: 'pola.json' as const, adegan: adegan!, ...(o.pola_data !== undefined ? { pola_data: validatePola(o.pola_data, 'outfit.pola_data') } : {}), ...(kunci ? { kunci } : {}), ...(logo_pola ? { logo_pola } : {}), ...(penutup ? { penutup } : {}), ...(lambat_ketukan !== undefined ? { lambat_ketukan } : {}), ...(mulai_gambar !== undefined ? { mulai_gambar } : {}) } : {}),
   };
 }
 

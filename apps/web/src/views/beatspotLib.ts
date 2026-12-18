@@ -50,12 +50,31 @@ const KET_CEK: Record<string, string> = {
 export const ketCek = (cek: { cek: string; lulus: boolean }[]): string =>
   [...new Set(cek.filter((c) => !c.lulus).map((c) => KET_CEK[c.cek] ?? 'ada yang perlu dicek tim'))].join('; ');
 
-/** Panjang footage minimal untuk satu adegan: sama persis dengan mesin (outfit.py: jalan_ketukan x detik per ketukan + 0,1 dtk). */
-export const butuhDetik = (jalanKetukan: number, spb: number): number => jalanKetukan * spb + 0.1;
+/** "Melambat sebelum berhenti" (§33.10): pilihan ketukan, bawaan untuk job baru, kecepatan bagian pelan. */
+export const LAMBAT_PILIHAN: { id: number; label: string }[] = [
+  { id: 0, label: 'Mati' },
+  { id: 1, label: '1 ketukan' },
+  { id: 2, label: '2 ketukan (bawaan)' },
+  { id: 3, label: '3 ketukan' },
+];
+export const LAMBAT_BAWAAN = 2;
+export const LAMBAT_KECEPATAN = 0.5;
+/**
+ * Ketukan pelan yang benar-benar dipakai satu adegan (sama dengan mesin, outfit.py `lambat_efektif`): jalan 1 ketukan tidak diperlambat,
+ * selalu menyisakan paling sedikit 1 ketukan jalan biasa (jalan 2 ketukan: 1 pelan; jalan 3: paling banyak 2).
+ */
+export const lambatEfektif = (jalanKetukan: number, minta: number): number => (minta <= 0 || jalanKetukan < 2 ? 0 : Math.min(minta, jalanKetukan - 1));
+
+/**
+ * Panjang footage minimal untuk satu adegan: sama persis dengan mesin (outfit.py: (jalan_ketukan - ketukan pelan x 0,5) x detik per ketukan + 0,1 dtk).
+ * Bagian pelan memakai footage lebih pendek: 2 ketukan pelan hanya menghabiskan 1 ketukan footage.
+ */
+export const butuhDetik = (jalanKetukan: number, spb: number, lambat = 0): number =>
+  (jalanKetukan - lambatEfektif(jalanKetukan, lambat) * (1 - LAMBAT_KECEPATAN)) * spb + 0.1;
 
 /**
  * Apakah footage di satu kotak cukup panjang? `pinjam` = panjang footage yang dipinjam dari kotak lain
  * (kotak peminjam dicek terhadap kebutuhannya sendiri). Panjang belum diketahui = dianggap cukup (dicek lagi saat disiapkan).
  */
-export const cukupPanjang = (detik: number | undefined, jalanKetukan: number, spb: number): boolean =>
-  typeof detik !== 'number' || detik >= butuhDetik(jalanKetukan, spb);
+export const cukupPanjang = (detik: number | undefined, jalanKetukan: number, spb: number, lambat = 0): boolean =>
+  typeof detik !== 'number' || detik >= butuhDetik(jalanKetukan, spb, lambat);

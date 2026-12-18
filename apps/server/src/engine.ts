@@ -227,13 +227,13 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
       },
     },
     {
-      // R34: a finished "Suara dari Teks" job → its voice over (imported into Media + Brand Kit on first read).
+      // R34: a finished "VO Gen" job → its voice over (imported into Media + Brand Kit on first read).
       method: 'GET',
       path: '/api/projects/:project_id/engine/jobs/:job_id/tts',
       handle: async ({ params }) => ({ tts: await readTtsResult(ws, params.project_id!, jobParam(params.job_id)) }),
     },
     {
-      // §36: the finished parts of a long "Suara dari Teks" story → one take.
+      // §36: the finished parts of a long "VO Gen" story → one take.
       method: 'POST',
       path: '/api/projects/:project_id/engine/tts-gabung',
       handle: async ({ params, req }) => ({ tts: await joinTtsParts(ws, params.project_id!, ((await readJsonBody(req)) as { job_ids?: unknown } | null)?.job_ids) }),

@@ -328,6 +328,8 @@ export interface OutfitChange {
   kunci?: unknown;
   logo_pola?: unknown;
   penutup?: unknown;
+  /** §33.10 */
+  lambat_ketukan?: unknown;
   mulai_gambar?: boolean;
 }
 
@@ -355,6 +357,7 @@ export async function outfitChangeInput(ws: Workspace, projectId: string, jobId:
     ...(change.kunci !== undefined ? { kunci: change.kunci } : {}),
     ...(change.logo_pola !== undefined ? { logo_pola: change.logo_pola } : {}),
     ...(change.penutup !== undefined ? { penutup: change.penutup } : {}),
+    ...(change.lambat_ketukan !== undefined ? { lambat_ketukan: change.lambat_ketukan } : {}),
     ...(change.mulai_gambar !== undefined ? { mulai_gambar: change.mulai_gambar } : {}),
   };
   return validateEngineJob({ project_id: projectId, mode: 'outfit', sources: keys.map((k) => ({ kunci: k, ref: refs[k] })), outfit });

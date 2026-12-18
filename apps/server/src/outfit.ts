@@ -458,7 +458,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const j = jobParam(params.job_id);
         await needSiapkan(p, j);
         const body = await readJsonBody(req);
-        onlyKeys(body, ['look', 'target', 'teks_atas', 'judul_akhir', 'sub_akhir', 'kunci', 'logo_pola', 'penutup']);
+        onlyKeys(body, ['look', 'target', 'teks_atas', 'judul_akhir', 'sub_akhir', 'kunci', 'logo_pola', 'penutup', 'lambat_ketukan']);
         // Job berpola: gambar AI berbayar hanya boleh dimulai lewat "buat-gambar" (cek kunci AI gambar, batas, perkiraan total).
         // Jadi job baru dari sini SELALU menahan gambar, walau job lamanya sudah membuat gambar; job lama yang sudah diganti
         // atau gambarnya masih dibuat tidak bisa diubah lagi (dua tab / dua anggota tim tidak membayar dua kali).
@@ -503,7 +503,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const j = jobParam(params.job_id);
         await needSiapkan(p, j);
         const body = await readJsonBody(req);
-        onlyKeys(body, ['look', 'kunci', 'logo_pola', 'penutup', 'teks_atas']);
+        onlyKeys(body, ['look', 'kunci', 'logo_pola', 'penutup', 'lambat_ketukan', 'teks_atas']);
         // Gambar berbayar tidak boleh dimulai dua kali dari job yang sama (dua tab, dua anggota tim, halaman lama):
         // satu permintaan sekali jalan per job, dan job yang sudah digantikan job baru tidak bisa dipakai lagi.
         const kunciMulai = `${p}/${j}`;

@@ -40,7 +40,7 @@ export const FITUR: { id: BuatFitur; nama: string; sym: string; kapan: string; b
   },
   {
     id: 'suara',
-    nama: 'Suara dari Teks',
+    nama: 'VO Gen',
     sym: '🔊',
     kapan: 'Butuh voice over dari tulisan (tanpa rekam suara): naskah iklan, CTA, penjelasan produk.',
     bahan: ['Teks / naskah (paragraf)', 'Ketik teks atau upload rekaman VO, lalu pilih suara (Andika / Ayu / Grace / Julia / Niar), gaya bicara, dan model pembaca', 'Pelafalan kata sulit di Brand Kit (opsional)'],
