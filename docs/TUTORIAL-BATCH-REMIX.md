@@ -10,85 +10,86 @@ Untuk semua anggota tim Motion Studio. Aplikasi: **https://motionproject.online*
 
 **Tidak ada tingkatan peran.** Siapa pun di tim boleh menyusun, memilih, menyimpan pilihan, membuat video, dan mengunduh. Tidak perlu menunggu orang lain untuk menyetujui.
 
-Alurnya: **Unggah video bahan → (cek potongan) → (pilih template) → Susun varian → Tunggu proses → Pilih varian → Buat video → Ambil video**
+Alurnya: **Pilih merek → Pilih video bahan → Pilih template → Isi jumlah varian → klik "Buat varian" → Pilih varian → Buat video → Ambil video**
+
+Layar Batch sengaja dibuat pendek. Semua yang perlu ada di satu kartu besar dengan empat langkah bernomor dan satu tombol. Isian yang jarang diubah disimpan di lipatan **"Pengaturan lain"**, dengan nilai bawaan yang aman. Orang baru cukup mengikuti empat langkah itu tanpa membaca panduan ini.
 
 ---
 
-## Langkah 0: Unggah video bahan
-Buka menu **Batch**, lalu kartu **"0 · Video bahan baru: unggah dan pisahkan"**.
+## Cara tercepat: empat langkah, satu tombol
+Buka menu **Batch**. Di kartu **"Buat video dari video bahan"**:
 
-1. **Nama batch baru**: sudah terisi otomatis, yaitu kode merek ditambah tanggal hari ini (jam Jakarta), misalnya `ALN_2026-12-16_footage`. Boleh diganti.
-   - Harus diawali huruf atau angka.
-   - Hanya boleh berisi huruf, angka, `_`, `.`, dan `-`. Kalau kamu mengetik karakter lain (misalnya spasi), karakter itu dihapus dan layar memberi tahu apa yang dihapus.
-   - Kalau nama itu **sudah dipakai batch lain**, muncul peringatan **"Batch ini sudah ada, video akan DITAMBAHKAN (sekarang ada N video)"**. Kalau itu batch merek lain, ganti namanya supaya video tidak tercampur.
-2. **Video (.mp4 atau .mov)**: pilih video-videonya. Paling banyak **50 video** sekali unggah. Kalau lebih, layar memberi tahu bahwa hanya 50 pertama yang dipakai.
-3. **Hanya gambar**: centang kalau suara di video **tidak akan dipakai**, misalnya karena ada arahan dari belakang kamera. Narasinya nanti diambil dari batch lain.
-4. Klik **⇪ Unggah N video dan pisahkan**. Kalau tombolnya mati, ada satu kalimat di sebelahnya yang menjelaskan sebabnya.
-5. Tunggu sampai selesai. Mesin memisahkan gambar, suara orang bicara, dan musik latar, lalu membaca potongan gambarnya. Kalau halaman dimuat ulang saat proses berjalan, kemajuannya tetap tampil.
-6. Lihat hasil pemisahan. Kalau muncul **"video dilewati mesin"**, video itu rusak atau bukan video. Video lain tetap selesai; ganti file yang dilewati dan unggah lagi.
+1. **Merek.** Pilih merek pemilik iklan.
+2. **Video bahan.** Ada dua pilihan:
+   - **Unggah video baru**: klik tombol **Pilih video** (atau seret videonya ke kotak itu), pilih file .mp4 atau .mov (boleh banyak sekaligus, paling banyak 50). Nama batch dibuat otomatis (kode merek + tanggal hari ini, jam Jakarta).
+   - **Pakai video bahan yang sudah diunggah**: pilih dari daftar, yang terbaru ada di atas dan sudah terpilih sendiri. Kalau belum ada yang siap, layar menyarankan memilih "Unggah video baru".
+3. **Template.** Klik salah satu kartu template (lihat bagian Template di bawah). Satu kalimat di bawahnya menjelaskan hasilnya.
+4. **Jumlah varian.** Bawaannya 5. Layar menulis perkiraan paling banyak dalam satu kalimat.
 
-**Catatan:** video cukup diunggah **sekali**. Batch yang sama bisa dipakai berkali-kali.
+Lalu klik **▦ Buat varian**. Itu saja.
+- Kalau kamu memilih **Unggah video baru**, tombol itu **mengunggah dan memisahkan videonya dulu, lalu otomatis menyusun varian** begitu pemisahan selesai. Biarkan halaman ini terbuka. Kalau halaman dimuat ulang di tengah jalan, setelah pemisahan selesai batch itu sudah terpilih sendiri dan kamu **cukup klik "Buat varian" sekali lagi**.
+- Kalau tombolnya mati, ada **satu kalimat di sebelahnya** yang menjelaskan apa yang kurang (misalnya belum ada video yang dipilih).
+- **Mulai dari awal** (tautan kecil di kanan atas kartu) mengosongkan layar dan isian. Kalau masih ada pilihan yang belum disimpan, layar bertanya dulu.
 
-## Langkah 0b (disarankan): cek potongan
-Buka menu **Potongan**.
+## Kartu "Kemajuan"
+Muncul begitu kamu klik **Buat varian**. Satu baris menunjukkan sampai mana: **Unggah → Pisahkan → Susun → Selesai** (kalau memakai batch yang sudah ada, hanya **Susun → Selesai**). Di bawahnya ada persen kemajuan dan tombol **Batalkan** (layar bertanya dulu).
+- Mengunggah dan memisahkan video biasanya beberapa menit. Mesin memisahkan gambar, suara orang bicara, dan musik latar, lalu membaca potongan gambarnya. Menyusun varian biasanya 1 sampai 3 menit; untuk batch lama kadang lebih lama sedikit karena mesin memeriksa dulu gambar diam di video bahan.
+- Kalau halaman dimuat ulang saat pemisahan berjalan, kemajuannya tetap tampil.
+- Setelah pemisahan, layar menulis hasilnya. Kalau muncul **"video dilewati mesin"**, video itu rusak atau bukan video. Video lain tetap selesai; ganti file yang dilewati dan unggah lagi. Isi tiap video bisa dilihat di lipatan **"Isi tiap video"**.
+- Kalau mesin **tidak menghasilkan satu varian pun**, kartu ini menuliskan sebabnya dalam kalimat biasa:
+  - **"Narasi yang tidak dipakai beserta sebabnya"**, misalnya tidak ada suara orang bicara, menyebut toko lain, atau tidak menyebut produk.
+  - **"Kenapa calon varian ditolak"**, misalnya potongan pembukanya sama atau terlalu mirip video asli.
+  - Saran tindakannya, misalnya menambah video bahan. Perbaiki sesuai saran, lalu klik **Buat varian** lagi.
+- Yang dikirim ke mesin bisa dibaca di lipatan **"Yang dikirim ke mesin"**.
+- Setelah selesai, layar otomatis bergulir ke daftar varian.
+
+**Catatan:** video cukup diunggah **sekali**. Batch yang sama bisa dipakai berkali-kali lewat pilihan "Pakai video bahan yang sudah diunggah".
+
+## Template: logo dan video penutup untuk semua varian
+Template adalah langkah 3 di kartu utama. Pilih sekali, **semua varian yang kamu susun berikutnya ikut**.
+
+**Kartu template.** Klik satu kartu. Tiga kartu **bawaan** selalu ada:
+- **Logo di akhir**: video narasi seperti biasa, lalu video penutup merek dengan logo besar di bagian atas layar penutup.
+- **Logo sepanjang video**: logo kecil di pojok sepanjang video, tanpa video penutup.
+- **Polos**: tanpa logo, tanpa video penutup.
+
+Di sebelahnya ada **template buatan tim** (kalau ada). Template yang kamu pakai terakhir diingat untuk merek itu: buka halaman lagi, pilihannya sudah terpilih. Kartu buatan tim punya tanda **✕** untuk menghapus; kalau salah hapus, klik **Batalkan** di bawah kartu. Kartu bawaan tidak bisa dihapus.
+
+**Lipatan "Atur logo & penutup"** (tertutup bawaan). Buka kalau mau mengubah sendiri:
+- **Logo merek.** Pilih salah satu: **Tidak ada**, **Sepanjang video** (logo kecil di pojok), **Di akhir video** (logo besar di bagian atas layar penutup, di atas tulisan ajakan beli atau tagline, supaya tidak menutupinya), atau **Sepanjang + di akhir**. File logonya diambil dari pengaturan merek (menu Brand). Kalau merek belum punya file logo, layar memberi tahu dan logo tidak akan tampil.
+- **Video penutup (diputar di akhir).** Pilih dari pustaka merek (menu Brand → Aset, kategori Penutup), atau **Tanpa video penutup**. Kalau "Di akhir video" dipilih tapi tanpa video penutup, logo besar tampil di 2 detik terakhir. Video penutup diputar selama **lama penutup** yang diatur di menu Brand (bawaan 2 detik), jadi videonya terpotong kalau lebih panjang. Kalau video penutup yang dipakai sebuah template sudah dihapus dari pustaka, layar memberi tahu dan memilih "Tanpa video penutup" sampai kamu memilih yang lain.
+- **Contoh hasil.** Gambar kecil layar video, panah, lalu layar penutup. Ikut berubah setiap kamu mengganti pilihan.
+- **Menyimpan jadi template.** Ubah logo dan video penutup sesukamu, klik kartu **+ Simpan jadi template** (lipatannya terbuka sendiri), tulis nama (paling banyak 40 huruf), klik **Simpan**. Template ini milik merek itu dan **bisa dipakai semua anggota tim**; siapa pun boleh membuat dan menghapusnya.
+
+**Catatan:** kalau video penutup merek sudah memuat logonya sendiri, pilih **Tidak ada** atau **Sepanjang video** supaya logonya tidak dobel.
+
+## Pengaturan lain (boleh dilewati)
+Lipatan ini tertutup bawaan. Judulnya menulis **"semua bawaan"**, atau berapa isian yang sudah kamu ubah (misalnya "2 diubah"). Isinya:
+
+| Isian | Artinya |
+| --- | --- |
+| **Nama batch untuk video baru** | Hanya dipakai kalau kamu mengunggah video baru. Terisi otomatis dengan kode merek + tanggal hari ini. Harus diawali huruf atau angka; hanya boleh berisi huruf, angka, `_`, `.`, dan `-` (karakter lain dihapus dan layar memberi tahu). Kalau nama itu **sudah dipakai batch lain**, muncul peringatan di langkah 2: video akan **DITAMBAHKAN** ke batch itu. Kalau itu batch merek lain, ganti namanya. |
+| **Hanya gambar** | Centang kalau suara di video **tidak akan dipakai**, misalnya karena ada arahan dari belakang kamera. Narasinya nanti diambil dari batch lain. Hanya berlaku saat mengunggah video baru. |
+| **Narasi dari batch lain** | "Sama dengan video bahan" kalau suaranya dari video itu sendiri. Pilih batch lain kalau narasinya rekaman terpisah. |
+| **Gaya edit** | Gaya edit milik merek. Logo dan video penutup diatur di Template, bukan di sini. |
+| **Suara** | Bawaannya suara dari video bahan. Boleh memakai suara buatan dari Pustaka merek kalau ada. |
+| **Akun TikTok milik merek ini** | Terisi otomatis dari pengaturan merek. Video bahan yang berlogo akun lain diberi tanda ⚠. |
+| **Video bahan ini jelas milik merek ini** | Centang kalau videonya memang milik merek sendiri. Kalau dicentang, logo dan teks bawaan boleh ditutup blur. |
+| **Buang kalimat narasi jenis ini otomatis** | Jenis kalimat yang dibuang mesin: berlebihan, mendesak, ajakan live, musiman. Kalau tidak dicentang, kalimat itu tetap dipakai dan hanya diberi peringatan. Kalimat yang menyebut **toko atau merek lain selalu dibuang** (nama merek sendiri tidak ikut terbuang). |
+| **Potongan gambar yang dikecualikan** | Tautan **Buka menu Potongan** di bagian bawah lipatan. Di sana kamu bisa melarang potongan tertentu dipakai (lihat langkah cek potongan di bawah). |
+
+## Disarankan: cek potongan
+Buka menu **Potongan** (bisa dari tautan di "Pengaturan lain").
 
 1. **Pilih batch** yang tadi diunggah.
 2. Lihat potongan-potongannya. Bisa disaring per video, per label, atau per status (dipakai atau dikecualikan).
 3. Kalau ada potongan yang **tidak boleh dipakai**, klik **✕ Kecualikan**. Contohnya: ada logo atau nama toko lain, ada wajah orang lain, atau gambarnya buram.
 4. Klik **Simpan pengecualian**. Kalau berubah pikiran, klik **↺ Pakai lagi**.
 
-## Template: logo dan video penutup untuk semua varian
-Di menu **Batch**, kartu **"Template"** ada tepat di atas kartu "1 · Susun varian". Pilih sekali, **semua varian yang kamu susun berikutnya ikut**. Catatan hijau di bawah kartu menulis "Template ini dipakai untuk N varian berikutnya."
+Sebaiknya ini dikerjakan sebelum klik **Buat varian**, tetapi bisa juga sesudahnya lalu klik **Buat varian** lagi.
 
-**Kartu template.** Klik satu kartu, isian di bawahnya ikut berubah. Tiga kartu **bawaan** selalu ada:
-- **Logo di akhir**: video narasi seperti biasa, lalu video penutup merek dengan logo besar di bagian atas layar penutup.
-- **Logo sepanjang video**: logo kecil di pojok sepanjang video, tanpa video penutup.
-- **Polos**: tanpa logo, tanpa video penutup.
-
-Di sebelahnya ada **template buatan tim** (kalau ada). Template yang kamu pakai terakhir diingat untuk merek itu: buka halaman lagi, pilihannya sudah terpilih.
-
-**Logo merek.** Pilih salah satu: **Tidak ada**, **Sepanjang video** (logo kecil di pojok), **Di akhir video** (logo besar di bagian atas layar (di atas tulisan ajakan beli atau tagline, supaya tidak menutupinya), hanya selama penutup), atau **Sepanjang + di akhir**. File logonya diambil dari pengaturan merek (menu Brand). Kalau merek belum punya file logo, layar memberi tahu dan logo tidak akan tampil.
-
-**Video penutup (diputar di akhir).** Pilih dari pustaka merek (menu Brand → Aset, kategori Penutup), atau **Tanpa video penutup**. Penutup baru ditambahkan di menu **Brand → Aset** (kategori Penutup), lalu muncul di daftar ini. Kalau "Di akhir video" dipilih tapi tanpa video penutup, logo besar tampil di 2 detik terakhir. Video penutup diputar selama **lama penutup** yang diatur di menu Brand (bawaan 2 detik), jadi videonya terpotong kalau lebih panjang; kalau mau lebih lama, ubah lama penutup di Brand.
-
-**Contoh hasil.** Gambar kecil layar video, panah, lalu layar penutup, ditambah satu kalimat penjelasan. Ikut berubah setiap kamu mengganti pilihan.
-
-**Menyimpan jadi template.** Ubah logo dan video penutup sesukamu, klik **+ Simpan jadi template**, tulis nama (paling banyak 40 huruf), klik **Simpan**. Template ini milik merek itu dan **bisa dipakai semua anggota tim**; siapa pun boleh membuat dan menghapusnya. Kartu buatan tim punya tanda **✕**: klik untuk menghapus. Kalau salah hapus, klik **Batalkan** di bawah kartu. Kartu bawaan tidak bisa dihapus.
-
-**Yang terjadi pada video.** Logo dan video penutup dipasang di **setiap varian** sesuai pilihan, jadi kamu tidak perlu memasangnya satu-satu di Edit. Pilihan yang kamu kirim tertulis di baris **"Dikirim ke mesin"** di kartu "2 · Proses penyusunan". Kalau video penutup yang dipakai sebuah template sudah dihapus dari pustaka, layar memberi tahu dan memilih "Tanpa video penutup" sampai kamu memilih yang lain.
-
-**Catatan:** kalau video penutup merek sudah memuat logonya sendiri, pilih **Tidak ada** atau **Sepanjang video** supaya logonya tidak dobel.
-
-## Langkah 1: Susun varian
-Kembali ke menu **Batch**, lalu kartu **"1 · Susun varian"**.
-
-| Isian | Artinya |
-| --- | --- |
-| **Merek** | Merek pemilik iklan. |
-| **Video bahan (batch)** | Pilih batch dari daftar. Kalau tertulis "Belum ada batch siap", kerjakan Langkah 0 dulu. Peringatan tentang batch itu (misalnya daftar potongannya rusak atau gambar diamnya belum diperiksa) tampil di bawah isian. |
-| **Narasi dari batch lain** | "Sama dengan video bahan" kalau suaranya dari video itu sendiri. Pilih batch lain kalau narasinya rekaman terpisah. |
-| **Jumlah varian** | Berapa varian yang dibuat, boleh diketik bebas (1 sampai 50). Layar menulis perkiraan paling banyak: satu narasi paling banyak jadi 3 varian, jadi 2 narasi paling banyak 6 varian. Untuk awal 5 sampai 10 cukup. |
-| **Gaya edit** | Gaya edit milik merek. Logo dan video penutup tidak diatur di sini, tetapi di kartu **Template** di atasnya. |
-| **Suara** | Bawaannya suara dari video bahan. Boleh memakai suara buatan dari Pustaka merek kalau ada. |
-| **Akun TikTok milik merek ini** | Terisi otomatis dari pengaturan merek. Video bahan yang berlogo akun lain diberi tanda ⚠. |
-| **Video bahan ini jelas milik merek ini** | Centang kalau videonya memang milik merek sendiri. Kalau dicentang, logo dan teks bawaan boleh ditutup blur. |
-| **Buang kalimat narasi jenis ini otomatis** | Jenis kalimat yang dibuang mesin: berlebihan, mendesak, ajakan live, musiman. Kalau tidak dicentang, kalimat itu tetap dipakai dan hanya diberi peringatan. Kalimat yang menyebut **toko atau merek lain selalu dibuang** (nama merek sendiri tidak ikut terbuang). |
-
-Klik **▦ Susun N varian**. Kalau tombolnya mati, satu kalimat di sebelahnya menjelaskan apa yang kurang. Kalau ada pesan galat, pesan itu muncul tepat di bawah tombol.
-
-**Mulai dari awal** mengosongkan layar dan isian. Kalau masih ada pilihan yang belum disimpan, layar bertanya dulu sebelum membuangnya.
-
-## Langkah 2: Proses penyusunan
-- Kartu **"2 · Proses penyusunan"** menampilkan kemajuannya. Biasanya selesai dalam 1 sampai 3 menit. Untuk batch lama, mesin kadang memeriksa dulu gambar diam di video bahan, jadi lebih lama sedikit.
-- **Batalkan** menghentikan penyusunan (layar bertanya dulu).
-- Kalau mesin **tidak menghasilkan satu varian pun**, kartu ini menuliskan sebabnya dalam kalimat biasa:
-  - **"Narasi yang tidak dipakai beserta sebabnya"**, misalnya tidak ada suara orang bicara, menyebut toko lain, atau tidak menyebut produk.
-  - **"Kenapa calon varian ditolak"**, misalnya potongan pembukanya sama atau terlalu mirip video asli.
-  - Saran tindakannya, misalnya menambah video bahan. Perbaiki sesuai saran, lalu susun lagi.
-- Setelah selesai, layar otomatis bergulir ke daftar varian.
-
-## Langkah 3: Pilih varian di daftar
-Muncul **"3 · Daftar varian"**. Satu baris berarti satu varian: kalimat pembuka, narasi, jumlah potongan, durasi, hasil **cek otomatis**, dan keputusan. Di layar sempit (HP) tiap varian tampil sebagai satu kartu.
+## Setelah varian jadi: pilih varian di daftar
+Muncul **"Daftar varian"**. Satu baris berarti satu varian: kalimat pembuka, narasi, jumlah potongan, durasi, hasil **cek otomatis**, dan keputusan. Tombol **Buat video** dan **Pilih semua yang aman** ada di atas daftar (dan tombol **Buat video** juga di bawahnya), jadi tidak perlu menggulir jauh. Di layar sempit (HP) tiap varian tampil sebagai satu kartu dan kolom potongan dan durasi disembunyikan; keduanya tetap terlihat di layar lebar.
 
 1. Klik **▸ rincian** untuk melihat kalimat narasi per varian dan potongan gambar yang tampil saat kalimat itu diucapkan.
 2. Putuskan tiap varian:
@@ -100,15 +101,15 @@ Muncul **"3 · Daftar varian"**. Satu baris berarti satu varian: kalimat pembuka
 6. Varian yang **rusak** tidak bisa dipilih; alasannya ditulis di barisnya.
 7. Varian yang pernah dipilih punya tombol **✎ Buka di Edit** untuk merapikannya.
 
-**Pilihan yang belum disimpan** tidak hilang diam-diam: kalau kamu mengklik **Mulai dari awal**, **Buka** batch lain, atau **Susun** lagi, layar bertanya dulu. Menutup atau memuat ulang halaman juga diberi peringatan.
+**Pilihan yang belum disimpan** tidak hilang diam-diam: kalau kamu mengklik **Mulai dari awal**, **Buka** batch lain, atau **Buat varian** lagi, layar bertanya dulu. Menutup atau memuat ulang halaman juga diberi peringatan.
 
-## Langkah 4: Buat video
+## Membuat video
 - Klik **▶ Simpan N perubahan lalu buat video**. Satu tombol ini menyimpan pilihanmu dulu, lalu langsung membuat video varian yang dipilih (ukuran layar penuh HP). Selama menyimpan, tombol menulis "Menyimpan N pilihan…".
 - Kalau kamu hanya ingin menyimpan pilihan tanpa membuat video dulu, klik **Simpan pilihan saja**.
 - Kalau tombol mati, kalimat di bawahnya menjelaskan sebabnya, misalnya belum ada varian yang dipilih, atau semua sudah jadi video.
 - Muncul pesan "N video masuk antrean". Layar memeriksa kemajuan setiap beberapa detik selama halaman ini terbuka.
 
-## Langkah 5: Ambil videonya
+## Mengambil videonya
 1. Setiap video yang selesai **diunduh otomatis** ke komputer ini kalau tab Batch masih terbuka. Cek folder **Unduhan**.
 2. Kalau tidak ada di folder Unduhan (browser kadang memblokir unduhan otomatis), klik **Unduh** di sebelah nama varian, atau ambil di menu **Hasil**.
 3. Kalau perlu merapikan dulu, klik **✎ Buka di Edit** pada varian itu (teks di layar, potongan), lalu buat videonya lagi.
@@ -117,20 +118,20 @@ Muncul **"3 · Daftar varian"**. Satu baris berarti satu varian: kalimat pembuka
 ---
 
 ## Batch sebelumnya
-Di bagian bawah halaman ada daftar batch yang pernah disusun: tanggal, merek, nama batch, hasilnya ("10 varian, 6 dipilih, 4 jadi video"), dan statusnya. Klik **Buka** untuk melihat daftar variannya lagi (layar bergulir ke sana).
+Di bagian bawah halaman ada lipatan **"Batch sebelumnya (jumlahnya)"**, tertutup bawaan. Klik untuk membukanya. Isinya daftar batch yang pernah disusun: tanggal, merek, nama batch, hasilnya ("10 varian, 6 dipilih, 4 jadi video"), dan statusnya. Klik **Buka** untuk melihat daftar variannya lagi (layar bergulir ke sana).
 - **Sembunyikan** menyembunyikan batch dari daftar (bisa ditampilkan lagi). **Hapus** memindahkannya ke Sampah (bisa dikembalikan). Keduanya bisa dibatalkan lewat tombol **Batalkan**.
 - Bahan yang sudah dipakai merek ini **tetap terhitung terpakai**, walaupun batch-nya disembunyikan atau dihapus, supaya video baru tidak mengulang bahan lama. Varian yang disusun tapi tidak diputuskan juga tetap terhitung terpakai.
 
 ## Tips
 - **Video bahan yang beragam** (gambar dekat, seluruh badan, memperlihatkan produk) menghasilkan varian yang lebih bagus.
-- Mulai dengan **5 varian**. Kalau hasilnya cocok, susun lagi dari batch yang sama dengan jumlah lebih banyak. Tidak perlu unggah ulang.
+- Mulai dengan **5 varian**. Kalau hasilnya cocok, pilih "Pakai video bahan yang sudah diunggah" lalu buat varian lagi dari batch yang sama dengan jumlah lebih banyak. Tidak perlu unggah ulang.
 - Kalau situs tidak bisa dibuka, tunggu sampai 5 menit. Server di PC kantor menyala ulang sendiri. Kalau masih mati, kabari owner.
 
 ## Masalah yang sering terjadi
 
 | Masalah | Penyebab dan jalan keluarnya |
 | --- | --- |
-| Daftar batch kosong | Video bahan belum diunggah. Kerjakan Langkah 0. |
+| Daftar batch kosong | Video bahan belum diunggah. Pilih "Unggah video baru" di langkah 2. |
 | "Video dilewati mesin" saat unggah | File rusak atau bukan video. Ekspor ulang ke `.mp4`, lalu unggah lagi. |
 | Tombol mati | Baca kalimat kecil di dekat tombol; di situ tertulis apa yang kurang. |
 | Tidak ada varian yang jadi | Baca "Narasi yang tidak dipakai beserta sebabnya" dan "Kenapa calon varian ditolak", lalu ikuti sarannya. |

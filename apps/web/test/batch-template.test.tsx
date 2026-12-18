@@ -50,19 +50,20 @@ describe('kartu Template: pilihan dan contoh hasil', () => {
   });
 });
 
-describe('halaman Batch Remix memasang kartu Template di atas "1 · Susun varian"', () => {
+describe('halaman Batch Remix memasang Template sebagai langkah 3 di kartu utama', () => {
   const src = baca('BatchView.tsx');
   it('urutan kartu, kiriman ke mesin, template terakhir diingat, tanpa musik', () => {
     expect(src.indexOf('<BatchTemplate')).toBeGreaterThan(0);
-    expect(src.indexOf('<BatchTemplate')).toBeLessThan(src.indexOf('aria-label="Susun batch"'));
-    expect(src).toContain('template: { ...(tplAktif');
+    expect(src.indexOf('<BatchTemplate')).toBeGreaterThan(src.indexOf('aria-label="Susun batch"')); // di dalam kartu utama
+    expect(src.indexOf('<BatchTemplate')).toBeLessThan(src.indexOf('aria-label="Kemajuan"'));
+    expect(src.replace(/\s+/g, ' ')).toContain('template: { ...(tplAktif');
     expect(src).toContain('api.templateTerakhir(');
     expect(src).toContain("template: ${tplAktif ? tplAktif.nama : 'pilihan sendiri'}"); // ringkasan "Dikirim ke mesin"
     expect(src).not.toMatch(/role\s*[!=]==/); // tanpa tingkatan peran
   });
-  it('kartu memuat semua bagian: kartu template, logo, penutup, contoh, simpan, catatan jumlah', () => {
+  it('langkah memuat semua bagian: kartu template, satu kalimat contoh, lipatan logo/penutup/contoh/simpan, catatan jumlah', () => {
     const t = baca('BatchTemplate.tsx');
-    for (const k of ['Pilih sekali, semua varian ikut', '+ Simpan jadi template', 'Logo merek', 'Video penutup (diputar di akhir)', 'Tanpa video penutup', 'Contoh hasil', 'Template ini dipakai untuk ${jumlah} varian berikutnya.', 'maxLength={40}', 'Batalkan']) expect(t, k).toContain(k);
+    for (const k of ['Pilih template (logo dan video penutup)', 'Atur logo &amp; penutup', 'aria-label="Penjelasan contoh hasil"', '+ Simpan jadi template', 'Logo merek', 'Video penutup (diputar di akhir)', 'Tanpa video penutup', 'Contoh hasil', 'Template ini dipakai untuk ${jumlah} varian berikutnya.', 'maxLength={40}', 'Batalkan']) expect(t, k).toContain(k);
     expect(t).toContain('PenutupPicker'); // pustaka penutup yang sama dengan Video iklan
   });
 });
@@ -100,5 +101,20 @@ describe('demo browser', () => {
     await expect(api.templateSimpan(id, { nama: 'polos', logo: 'tidak', penutup: null })).rejects.toBeTruthy();
     expect((await api.templateTerakhir(id, s.id)).terakhir).toBe(s.id);
     expect((await api.templateHapus(id, s.id)).daftar).toHaveLength(3);
+  });
+});
+
+describe('lipatan "Atur logo & penutup"', () => {
+  const t = baca('BatchTemplate.tsx');
+  it('tertutup bawaan dan terbuka sendiri saat "+ Simpan jadi template" diklik', () => {
+    expect(t).toContain("const [aturBuka, setAturBuka] = useState(false)");
+    expect(t).toMatch(/<details className="lipatan" open=\{aturBuka\}/);
+    expect(t).toMatch(/setSimpanBuka\(\(b\) => !b\);\s*setAturBuka\(true\);/);
+  });
+  it('logo, penutup, contoh gambar, dan form simpan ada di dalam lipatan; kartu dan kalimat contoh di luarnya', () => {
+    const dalam = t.slice(t.indexOf('<details className="lipatan"'), t.indexOf('</details>'));
+    for (const k of ['Logo merek', 'Video penutup (diputar di akhir)', 'Contoh hasil', 'aria-label="Nama template"']) expect(dalam, k).toContain(k);
+    const luar = t.slice(0, t.indexOf('<details className="lipatan"'));
+    for (const k of ['aria-label="Pilih template"', 'aria-label="Penjelasan contoh hasil"', 'aria-label="Catatan template"']) expect(luar, k).toContain(k);
   });
 });
