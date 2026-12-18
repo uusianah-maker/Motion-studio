@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Api, BatchRow, EngineJob, PenolakanBatch } from '../api';
-import { LEVEL_TEKS, alasanCadangan, galatTidakAda, ketKalimatDibuang, labelStatusSusun, namaTahap, pesanGalat, pesanMesinBelumMendukung, peringatanUrut, pisahNarasiTolak } from './batchTeks';
+import { LEVEL_TEKS, type LangkahKemajuan, alasanCadangan, galatTidakAda, ketKalimatDibuang, labelStatusSusun, namaTahap, pesanGalat, pesanMesinBelumMendukung, peringatanUrut, pisahNarasiTolak } from './batchTeks';
 
 /**
  * Bagian kecil layar Batch Remix: status penyusunan, alasan ⚠ per varian, alasan mesin menolak,
@@ -19,6 +19,37 @@ export function Galat({ error }: { error: unknown }) {
 
 /** Halaman tersembunyi (tab lain) tidak perlu bertanya ke server. */
 const tabTampil = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+/** Satu langkah di kartu utama: nomor besar, judul, lalu isinya. */
+export function Langkah({ no, judul, children }: { no: number; judul: string; children: ReactNode }) {
+  return (
+    <div className="batchLangkah">
+      <span className="langkahNo" aria-hidden="true">
+        {no}
+      </span>
+      <div className="batchLangkahIsi">
+        <h2>{judul}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const TANDA_LANGKAH = { belum: '○', jalan: '●', selesai: '✓', gagal: '✕' } as const;
+const KET_LANGKAH = { belum: 'belum', jalan: 'sedang berjalan', selesai: 'selesai', gagal: 'gagal' } as const;
+
+/** Satu baris langkah: Unggah → Pisahkan → Susun → Selesai. */
+export function BarisLangkah({ langkah }: { langkah: LangkahKemajuan[] }) {
+  return (
+    <ol className="barisLangkah" aria-label="Langkah">
+      {langkah.map((l) => (
+        <li key={l.id} data-status={l.status} aria-label={`${l.label}: ${KET_LANGKAH[l.status]}`} aria-current={l.status === 'jalan' ? 'step' : undefined}>
+          <span aria-hidden="true">{TANDA_LANGKAH[l.status]}</span> {l.label}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 // ------------------------------------------------------------------ status penyusunan
 

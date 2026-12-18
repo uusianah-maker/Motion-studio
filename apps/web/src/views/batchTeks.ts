@@ -38,6 +38,13 @@ export function namaBatchBawaan(kode: string | undefined | null, d: Date = new D
   return `${k ? `${k}_` : ''}${tanggalWib(d)}_footage`;
 }
 
+/** Batch milik merek: namanya diawali kode merek dan garis bawah (ALN_2026-12-16_footage). semua = tampilkan juga batch lama tanpa awalan; tetap = batch yang sedang terpilih selalu ikut. Merek tanpa kode: semua batch. */
+export function batchMerek<T extends { batch: string }>(batches: T[], kode: string | undefined | null, semua: boolean, tetap = ''): T[] {
+  const k = kodeAman(kode);
+  if (semua || !k) return batches;
+  return batches.filter((b) => b.batch.startsWith(`${k}_`) || (!!tetap && b.batch === tetap));
+}
+
 /** Nama batch yang diketik: karakter yang tidak boleh dibuang, tapi pemakai diberi tahu apa yang dibuang. */
 export function bersihkanNama(mentah: string): { nama: string; dibuang: string[] } {
   const dibuang = [...new Set([...mentah].filter((c) => /[^A-Za-z0-9_.-]/.test(c)))];
@@ -108,13 +115,18 @@ export interface SyaratSusun {
   jobJalan: boolean;
 }
 
+/** Alasan tombol utama mati saat "Hanya gambar" dicentang: Batch selalu narasi saja, jadi narasi harus datang dari batch lain. */
+export function alasanHanyaGambar(hanyaGambar: boolean, narasiLain: string): string | null {
+  return hanyaGambar && !narasiLain.trim() ? 'Hanya gambar berarti tidak ada suara orang. Pilih “Narasi dari batch lain” di Pengaturan lain, atau hilangkan centang Hanya gambar.' : null;
+}
+
 /** Satu kalimat alasan kenapa tombol Susun mati, atau null kalau boleh ditekan. */
 export function alasanSusunMati(s: SyaratSusun): string | null {
   if (s.terpasang === false) return 'Mesin belum terpasang di server ini. Hubungi tim teknis.';
   if (s.terpasang === null) return 'Sebentar, memeriksa mesin…';
   if (!s.adaMerek) return 'Pilih merek dulu.';
   if (!s.kodeMerek) return 'Merek ini belum punya kode. Isi dulu di pengaturan merek, lalu susun lagi.';
-  if (!s.batch.trim()) return 'Pilih video bahan dulu. Belum ada? Unggah di kartu “Video bahan baru” di atas.';
+  if (!s.batch.trim()) return 'Pilih video bahan dulu: unggah video baru, atau pakai video bahan yang sudah diunggah.';
   if (!s.gaya) return 'Pilih gaya edit dulu.';
   if (!s.jumlahSah) return `Isi jumlah varian antara 1 dan ${MAKS_VARIAN}.`;
   if (s.jobJalan) return 'Penyusunan sebelumnya masih berjalan. Tunggu selesai atau batalkan dulu.';
@@ -295,3 +307,70 @@ export function proyekUnggahan(nama: string | undefined): boolean {
 export function pesanMesinBelumMendukung(): string {
   return 'Mesin di server ini belum bisa mengerjakan langkah ini. Hubungi tim teknis supaya mesinnya diperbarui.';
 }
+
+// ------------------------------------------------------------------ kemajuan satu baris & ringkasan pengaturan (17 Des)
+
+export type StatusLangkah = 'belum' | 'jalan' | 'selesai' | 'gagal';
+export interface LangkahKemajuan {
+  id: 'unggah' | 'pisah' | 'susun' | 'selesai';
+  label: string;
+  status: StatusLangkah;
+}
+
+const hidup = (j: Pick<EngineJob, 'state'> | null | undefined) => j?.state === 'menunggu' || j?.state === 'berjalan';
+const gagalJob = (j: Pick<EngineJob, 'state'> | null | undefined) => j?.state === 'gagal' || j?.state === 'ditolak';
+
+/**
+ * Satu baris langkah: Unggah → Pisahkan → Susun → Selesai. Dua langkah pertama hanya ada kalau video bahan baru
+ * diunggah lewat tombol yang sama; batch yang sudah ada langsung mulai dari Susun.
+ */
+export function langkahKemajuan(s: { denganUnggah: boolean; mengunggah: boolean; pisah: Pick<EngineJob, 'state'> | null; menyusun: boolean; susun: Pick<EngineJob, 'state'> | null }): LangkahKemajuan[] {
+  const out: LangkahKemajuan[] = [];
+  if (s.denganUnggah) {
+    out.push({ id: 'unggah', label: 'Unggah', status: s.mengunggah ? 'jalan' : s.pisah ? 'selesai' : 'belum' });
+    out.push({ id: 'pisah', label: 'Pisahkan', status: !s.pisah ? 'belum' : hidup(s.pisah) ? 'jalan' : gagalJob(s.pisah) ? 'gagal' : 'selesai' });
+  }
+  out.push({ id: 'susun', label: 'Susun', status: s.menyusun || hidup(s.susun) ? 'jalan' : gagalJob(s.susun) ? 'gagal' : s.susun?.state === 'siap' ? 'selesai' : 'belum' });
+  out.push({ id: 'selesai', label: 'Selesai', status: s.susun?.state === 'siap' ? 'selesai' : 'belum' });
+  return out;
+}
+
+/** Berapa pengaturan di "Pengaturan lain" yang bukan nilai bawaan (untuk judul lipatan). */
+export function hitungDiubah(s: { namaSendiri: boolean; hanyaGambar: boolean; narasiLain: boolean; gayaLain: boolean; suaraPustaka: boolean; akunLain: boolean; hakPakai: boolean; buang: number }): number {
+  return [s.namaSendiri, s.hanyaGambar, s.narasiLain, s.gayaLain, s.suaraPustaka, s.akunLain, s.hakPakai, s.buang > 0].filter(Boolean).length;
+}
+
+export function ketDiubah(n: number): string {
+  return n > 0 ? `${n} diubah` : 'semua bawaan';
+}
+
+// ------------------------------------------------------------------ unggah lalu susun otomatis (17 Des)
+
+/** Setelah pemisahan selesai: batch mana yang langsung disusun? Hanya kalau tombol "Buat varian" yang memulai unggahnya di halaman ini (muat ulang di tengah = tidak otomatis). */
+export function setelahPisah(rantai: boolean, batch: string, siap = true): { rantai: boolean; antrean: string | null } {
+  return { rantai: false, antrean: rantai && siap ? batch : null };
+}
+
+/** Batch yang baru dipisah ada di daftar mesin dan siap disusun (punya video bahan)? Kalau semua video dilewati mesin, jawabannya tidak. */
+export function batchSiapDisusun(daftar: { batch: string; siap_batch: boolean }[] | null | undefined, batch: string): boolean {
+  return !!daftar?.some((b) => b.batch === batch && b.siap_batch);
+}
+
+export const KET_PISAH_KOSONG = (batch: string) =>
+  `Video sudah diproses tapi tidak ada yang bisa dipakai (semua dilewati), jadi batch ${batch} belum bisa disusun. Lihat alasannya di bawah, lalu unggah video lain.`;
+
+/** Giliran susun otomatis: tunggu sampai batch itu terpilih; susun kalau syaratnya lengkap; kalau tidak, lepas dan beri tahu (jangan menyusun belakangan tanpa diminta). */
+export function aksiAntrean(s: { antrean: string | null; batchName: string; alasanSusun: string | null }): 'diam' | 'susun' | 'lepas' {
+  if (!s.antrean || s.batchName !== s.antrean) return 'diam';
+  return s.alasanSusun ? 'lepas' : 'susun';
+}
+
+/** Pemisahan yang ditunggu gagal atau ditolak: tidak ada yang disusun otomatis. Job lama (id berbeda) tidak dihitung. */
+export function rantaiBatal(s: { rantai: boolean; job: { job_id: string; state: EngineJob['state'] } | null; jobSekarang: string | null | undefined }): boolean {
+  return s.rantai && !!s.job && s.job.job_id === s.jobSekarang && (s.job.state === 'gagal' || s.job.state === 'ditolak');
+}
+
+export function ketRantaiLepas(batch: string, alasan: string | null): string {
+  return `Video sudah dipisah dan batch ${batch} sudah terpilih, tapi belum bisa disusun otomatis${alasan ? `: ${alasan}` : '.'} Klik “Buat varian” kalau sudah siap.`;
+}
+export const KET_PISAH_SELESAI = (batch: string) => `Video sudah dipisah. Batch ${batch} sudah terpilih; klik “Buat varian” untuk menyusunnya.`;

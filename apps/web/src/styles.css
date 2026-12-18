@@ -1024,3 +1024,43 @@ details.rincian[open] { display: flex; flex-direction: column; gap: 10px; }
 .svChip.aktif { border-color: #8b7cff; background: rgba(139, 124, 255, 0.25); }
 .svChip:disabled { opacity: 0.45; cursor: default; }
 .btn.svUtama { min-height: 46px; font-size: 15px; align-self: center; min-width: min(280px, 100%); }
+
+/* ---------- Batch Remix: layar sederhana (17 Des) ---------- */
+.batchPage { max-width: 980px; width: 100%; margin: 0 auto; }
+.batchUtama { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.batchLangkah { display: flex; align-items: flex-start; gap: 12px; }
+.batchLangkahIsi { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.batchLangkahIsi > h2 { margin: 4px 0 0; font-size: 16px; }
+.batchLangkahIsi select, .batchLangkahIsi > input:not(.inputJumlah) { max-width: 100%; min-height: 38px; }
+.inputJumlah { width: 110px; min-height: 38px; font-size: 16px; }
+.sumberBaris { display: flex; flex-wrap: wrap; gap: 10px; }
+.sumberKartu { flex: 1 1 240px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border: 1px solid #333a48; background: #1d212b; border-radius: 10px; color: inherit; text-align: left; cursor: pointer; }
+.sumberKartu.aktif { border-color: #8b7bff; background: #262141; box-shadow: 0 0 0 1px #8b7bff inset; }
+.sumberKartu:disabled { opacity: 0.55; cursor: default; }
+.pilihVideo { display: flex; flex-direction: column; gap: 6px; }
+.pilihVideoTeks { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; }
+.pilihVideoIsi { justify-content: center; }
+.batchAksi { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); }
+.batchAksiAtas { padding: 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); margin: 6px 0; }
+details.lipatan { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+details.lipatan > summary { cursor: pointer; }
+details.lipatan[open] > summary { margin-bottom: 10px; }
+details.lipatan details.lipatan { border: 0; padding: 4px 0; }
+details.riwayatLipat { border: 0; padding: 0; }
+.barisLangkah { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
+.barisLangkah li { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.barisLangkah li:not(:last-child)::after { content: '→'; margin-left: 12px; color: var(--muted); }
+.barisLangkah li[data-status='jalan'] { color: #fff; border-color: #8b7bff; background: #262141; font-weight: 650; }
+.barisLangkah li[data-status='selesai'] { color: var(--green); border-color: #2f4a2f; }
+.barisLangkah li[data-status='gagal'] { color: #ff8a80; border-color: #6a2f2f; }
+.barisLangkah li:not(:last-child) { padding-right: 12px; }
+@media (max-width: 700px) {
+  .batchUtama { padding: 14px; }
+  .batchPage { overflow-x: hidden; }
+  .kolomRinci { display: none !important; }
+  .batchAksi .btn.besar, .batchAksiAtas .btn.besar { width: 100%; }
+  .barisLangkah li { padding: 3px 8px; font-size: 12px; }
+  .sumberKartu { flex-basis: 100%; }
+  .tplKartu { min-width: 0; flex: 1 1 140px; }
+  .tplSimpan input { min-width: 0; width: 100%; }
+}

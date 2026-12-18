@@ -3,9 +3,10 @@ import type { Api, BrandKit, TemplateItem, TemplateLogo } from '../api';
 import { TEMPLATE_LOGO_LABEL, ringkasTemplate } from '../../../../packages/core/dist/storage/templateTeks.js';
 import { PenutupPicker, penutupOptions } from './PenutupPicker';
 import { pesanGalat } from './batchTeks';
+import { Langkah } from './BatchBagian';
 
 /**
- * Kartu "Template" di Batch Remix (17 Des, keputusan owner): satu pilihan logo merek + video penutup
+ * Langkah "Template" di Batch Remix (17 Des, keputusan owner; satu langkah di kartu utama): satu pilihan logo merek + video penutup
  * untuk SEMUA varian penyusunan berikutnya. Klik kartu = isiannya ikut; ubah pilihan di bawahnya =
  * "pilihan sendiri" yang bisa disimpan jadi template. Template buatan tim tersimpan per merek di server.
  * Semua kalimat bahasa sehari-hari.
@@ -66,6 +67,7 @@ export function BatchTemplate({
   onChange,
   onAktif,
   disabled = false,
+  nomor = 3,
 }: {
   api: Api;
   brand: BrandKit | null;
@@ -76,6 +78,8 @@ export function BatchTemplate({
   /** Template yang isinya sama dengan pilihan sekarang (null = pilihan sendiri). */
   onAktif: (t: TemplateItem | null) => void;
   disabled?: boolean;
+  /** Nomor langkah di kartu utama. */
+  nomor?: number;
 }) {
   const brandId = brand?.brand_id ?? '';
   const [daftar, setDaftar] = useState<TemplateItem[] | null>(null);
@@ -84,6 +88,8 @@ export function BatchTemplate({
   const [pilihId, setPilihId] = useState<string | null>(null);
   const [peringatan, setPeringatan] = useState<string | null>(null);
   const [simpanBuka, setSimpanBuka] = useState(false);
+  /** Lipatan "Atur logo & penutup": tertutup bawaan, terbuka sendiri saat "+ Simpan jadi template" diklik. */
+  const [aturBuka, setAturBuka] = useState(false);
   const [nama, setNama] = useState('');
   const [sibuk, setSibuk] = useState(false);
   const [catatan, setCatatan] = useState<{ teks: string; batal?: () => Promise<void> } | null>(null);
@@ -127,6 +133,7 @@ export function BatchTemplate({
     setPeringatan(null);
     setCatatan(null);
     setSimpanBuka(false);
+    setAturBuka(false);
     // Merek berganti: pilihan merek lama tidak boleh ikut terkirim (juga bila daftar merek baru gagal dimuat).
     onChange(null);
     onAktif(null);
@@ -224,121 +231,133 @@ export function BatchTemplate({
   const adaPenutup = !!value?.penutup;
   const nonaktif = disabled || sibuk;
   return (
-    <section className="card" aria-label="Template">
-      <h2 style={{ margin: 0 }}>Template</h2>
-      <p className="muted small" style={{ margin: '2px 0 8px' }}>
-        Pilih sekali, semua varian ikut. Pilihan terakhir diingat untuk merek ini.
-      </p>
-      {!!galat && (
-        <div className="notice err small" role="alert">
-          {pesanGalat(galat)}
-        </div>
-      )}
-      {!daftar && !galat && (
-        <div className="muted small" role="status">
-          Memuat template…
-        </div>
-      )}
-      {daftar && (
-        <>
-          <div className="tplBaris" role="radiogroup" aria-label="Pilih template">
-            {daftar.map((t) => (
-              <div key={t.id} className={`tplKartu ${aktif?.id === t.id ? 'aktif' : ''}`}>
-                <button className="tplPilih" role="radio" aria-checked={aktif?.id === t.id} disabled={nonaktif} onClick={() => pilih(t)}>
-                  <b>{t.nama}</b>
-                  <span className="muted small">{t.bawaan ? (KET_BAWAAN[t.id] ?? 'bawaan') : 'template buatan tim'}</span>
-                </button>
-                {!t.bawaan && (
-                  <button className="tplHapus" aria-label={`Hapus template ${t.nama}`} title="Hapus template ini (bisa dibatalkan)" disabled={nonaktif} onClick={() => void hapus(t)}>
-                    ✕
+    <div role="group" aria-label="Template">
+      <Langkah no={nomor} judul="Pilih template (logo dan video penutup)">
+        {!!galat && (
+          <div className="notice err small" role="alert">
+            {pesanGalat(galat)}
+          </div>
+        )}
+        {!daftar && !galat && (
+          <div className="muted small" role="status">
+            Memuat template…
+          </div>
+        )}
+        {daftar && (
+          <>
+            <div className="tplBaris" role="radiogroup" aria-label="Pilih template">
+              {daftar.map((t) => (
+                <div key={t.id} className={`tplKartu ${aktif?.id === t.id ? 'aktif' : ''}`}>
+                  <button className="tplPilih" role="radio" aria-checked={aktif?.id === t.id} disabled={nonaktif} onClick={() => pilih(t)}>
+                    <b>{t.nama}</b>
+                    <span className="muted small">{t.bawaan ? (KET_BAWAAN[t.id] ?? 'bawaan') : 'template buatan tim'}</span>
+                  </button>
+                  {!t.bawaan && (
+                    <button className="tplHapus" aria-label={`Hapus template ${t.nama}`} title="Hapus template ini (bisa dibatalkan)" disabled={nonaktif} onClick={() => void hapus(t)}>
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                className="tplKartu tambah"
+                disabled={nonaktif || !value}
+                aria-expanded={simpanBuka}
+                onClick={() => {
+                  // Form simpan ada di lipatan "Atur logo & penutup": lipatannya ikut terbuka.
+                  setSimpanBuka((b) => !b);
+                  setAturBuka(true);
+                }}
+              >
+                <b>+ Simpan jadi template</b>
+                <span className="muted small">dari pilihan di “Atur logo &amp; penutup”</span>
+              </button>
+            </div>
+            {value && (
+              <p className="small" style={{ margin: '0 0 6px' }} aria-label="Penjelasan contoh hasil">
+                Hasilnya: {ringkasTemplate(value.logo, adaPenutup)}
+              </p>
+            )}
+            {peringatan && (
+              <div className="notice warn small" role="alert">
+                {peringatan}
+              </div>
+            )}
+            {catatan && (
+              <div className="muted small" role="status" aria-label="Catatan template">
+                {catatan.teks}{' '}
+                {catatan.batal && (
+                  <button className="btn small" disabled={sibuk} onClick={() => void batalkan()}>
+                    Batalkan
                   </button>
                 )}
               </div>
-            ))}
-            <button className="tplKartu tambah" disabled={nonaktif || !value} aria-expanded={simpanBuka} onClick={() => setSimpanBuka((b) => !b)}>
-              <b>+ Simpan jadi template</b>
-              <span className="muted small">dari pilihan di bawah</span>
-            </button>
-          </div>
-          {simpanBuka && (
-            <form
-              className="row wrap tplSimpan"
-              style={{ gap: 8, alignItems: 'center' }}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void simpan();
-              }}
-            >
-              <input aria-label="Nama template" value={nama} maxLength={40} placeholder="Nama template (maks 40 huruf)" autoFocus onChange={(e) => setNama(e.target.value)} />
-              <button className="btn small primary" type="submit" disabled={nonaktif || !nama.trim()}>
-                {sibuk ? 'Menyimpan…' : 'Simpan'}
-              </button>
-              <button className="btn small" type="button" disabled={sibuk} onClick={() => setSimpanBuka(false)}>
-                Batal
-              </button>
-            </form>
-          )}
-          {catatan && (
-            <div className="muted small" role="status" aria-label="Catatan template">
-              {catatan.teks}{' '}
-              {catatan.batal && (
-                <button className="btn small" disabled={sibuk} onClick={() => void batalkan()}>
-                  Batalkan
-                </button>
-              )}
-            </div>
-          )}
+            )}
+            {value && !aktif && <p className="muted small" style={{ margin: '4px 0 0' }}>Ini pilihan sendiri; klik “+ Simpan jadi template” kalau mau dipakai lagi.</p>}
 
-          {value && (
-            <>
-              <div className="inspFull tplBagian">
-                <span className="tplJudul">Logo merek</span>
-                <div className="tplPil" role="radiogroup" aria-label="Logo merek">
-                  {URUT_LOGO.map((l) => (
-                    <button key={l} className={`tplPil1 ${value.logo === l ? 'aktif' : ''}`} role="radio" aria-checked={value.logo === l} disabled={nonaktif} onClick={() => ubah({ logo: l })}>
-                      {TEMPLATE_LOGO_LABEL[l]}
-                    </button>
-                  ))}
-                </div>
-                {!brand?.logo && value.logo !== 'tidak' && <span className="muted small">Merek ini belum punya file logo (atur di Brand), jadi logo belum akan tampil.</span>}
-              </div>
-              <div className="inspFull tplBagian">
-                <span className="tplJudul">Video penutup (diputar di akhir)</span>
-                <PenutupPicker
-                  api={api}
-                  kit={brand}
-                  value={nilaiPenutup}
-                  allowDefault={false}
-                  allowNone
-                  allowUpload={false}
-                  labelNone="Tanpa video penutup"
-                  onChange={(v, o) => ubah({ penutup: v === 'none' || !o ? null : o.ref })}
-                />
-                {value.penutup && brand?.outro && <span className="muted small">Penutup diputar selama {brand.outro.detik} detik (sesuai durasi penutup di menu Brand), walau videonya lebih panjang.</span>}
-                <span className="muted small">{opsi.length ? 'Penutup baru ditambahkan di menu Brand → Aset (kategori Penutup).' : 'Merek ini belum punya video penutup. Tambahkan di menu Brand → Aset (kategori Penutup).'}</span>
-                {peringatan && (
-                  <div className="notice warn small" role="alert">
-                    {peringatan}
+            <details className="lipatan" open={aturBuka} onToggle={(e) => setAturBuka((e.currentTarget as HTMLDetailsElement).open)}>
+              <summary className="small">Atur logo &amp; penutup</summary>
+              {simpanBuka && (
+                <form
+                  className="row wrap tplSimpan"
+                  style={{ gap: 8, alignItems: 'center' }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void simpan();
+                  }}
+                >
+                  <input aria-label="Nama template" value={nama} maxLength={40} placeholder="Nama template (maks 40 huruf)" autoFocus onChange={(e) => setNama(e.target.value)} />
+                  <button className="btn small primary" type="submit" disabled={nonaktif || !nama.trim()}>
+                    {sibuk ? 'Menyimpan…' : 'Simpan'}
+                  </button>
+                  <button className="btn small" type="button" disabled={sibuk} onClick={() => setSimpanBuka(false)}>
+                    Batal
+                  </button>
+                </form>
+              )}
+              {value && (
+                <>
+                  <div className="inspFull tplBagian">
+                    <span className="tplJudul">Logo merek</span>
+                    <div className="tplPil" role="radiogroup" aria-label="Logo merek">
+                      {URUT_LOGO.map((l) => (
+                        <button key={l} className={`tplPil1 ${value.logo === l ? 'aktif' : ''}`} role="radio" aria-checked={value.logo === l} disabled={nonaktif} onClick={() => ubah({ logo: l })}>
+                          {TEMPLATE_LOGO_LABEL[l]}
+                        </button>
+                      ))}
+                    </div>
+                    {!brand?.logo && value.logo !== 'tidak' && <span className="muted small">Merek ini belum punya file logo (atur di Brand), jadi logo belum akan tampil.</span>}
                   </div>
-                )}
-              </div>
-              <div className="inspFull tplBagian">
-                <span className="tplJudul">Contoh hasil</span>
-                <div className="tplHasil">
-                  <ContohHasil logo={value.logo} penutup={adaPenutup} kode={brand?.kode ?? ''} />
-                  <span className="small" aria-label="Penjelasan contoh hasil">
-                    {ringkasTemplate(value.logo, adaPenutup)}
-                  </span>
-                </div>
-              </div>
-              <div className="tplCatatan" role="note" aria-label="Catatan template">
-                ✓ {jumlah ? `Template ini dipakai untuk ${jumlah} varian berikutnya.` : 'Template ini dipakai untuk semua varian berikutnya.'}
-                {!aktif && <span className="muted"> Ini pilihan sendiri; klik “+ Simpan jadi template” kalau mau dipakai lagi.</span>}
-              </div>
-            </>
-          )}
-        </>
-      )}
-    </section>
+                  <div className="inspFull tplBagian">
+                    <span className="tplJudul">Video penutup (diputar di akhir)</span>
+                    <PenutupPicker
+                      api={api}
+                      kit={brand}
+                      value={nilaiPenutup}
+                      allowDefault={false}
+                      allowNone
+                      allowUpload={false}
+                      labelNone="Tanpa video penutup"
+                      onChange={(v, o) => ubah({ penutup: v === 'none' || !o ? null : o.ref })}
+                    />
+                    {value.penutup && brand?.outro && <span className="muted small">Penutup diputar selama {brand.outro.detik} detik (sesuai durasi penutup di menu Brand), walau videonya lebih panjang.</span>}
+                    <span className="muted small">{opsi.length ? 'Penutup baru ditambahkan di menu Brand → Aset (kategori Penutup).' : 'Merek ini belum punya video penutup. Tambahkan di menu Brand → Aset (kategori Penutup).'}</span>
+                  </div>
+                  <div className="inspFull tplBagian">
+                    <span className="tplJudul">Contoh hasil</span>
+                    <div className="tplHasil">
+                      <ContohHasil logo={value.logo} penutup={adaPenutup} kode={brand?.kode ?? ''} />
+                    </div>
+                  </div>
+                  <div className="tplCatatan" role="note" aria-label="Catatan template">
+                    ✓ {jumlah ? `Template ini dipakai untuk ${jumlah} varian berikutnya.` : 'Template ini dipakai untuk semua varian berikutnya.'}
+                  </div>
+                </>
+              )}
+            </details>
+          </>
+        )}
+      </Langkah>
+    </div>
   );
 }

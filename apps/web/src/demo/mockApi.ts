@@ -894,7 +894,12 @@ export function createDemoApi(): Api {
     transferImage: async (id, jobId, no) => demoTransfer.image(id, jobId, no),
     enginePisah: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     enginePisahResult: async () => fail(404, 'NOT_FOUND', 'Hasil pemisahan belum ada. Coba pisahkan lagi.'),
-    engineBatches: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
+    // Demo: satu batch contoh supaya layar Batch Remix terlihat utuh (menyusunnya tetap butuh mesin, jadi gagal dengan pesan jelas).
+    engineBatches: async () => ({
+      tersedia: true,
+      alasan: null,
+      batches: [{ batch: 'DEMO_2026-12-17_footage', upload: 3, footage: 3, vo: 3, musik: 3, dipisah: true, dipisah_pada: Date.now(), shot_library: true, jumlah_shot: 24, siap_batch: true, diubah_pada: Date.now(), pustaka_rusak: false, beku_dicek: 24, peringatan: [] }],
+    }),
     engineShots: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),
     engineThumbs: async () => ({}),
     engineSetExcluded: async () => fail(409, 'ENGINE_MISSING', 'Mesin tidak tersedia di demo browser'),

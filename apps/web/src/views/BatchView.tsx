@@ -8,19 +8,33 @@ import { SuaraPilihan } from './SuaraPilihan';
 import { BatchTemplate, type PilihanTemplate } from './BatchTemplate';
 import { penutupOptions } from './PenutupPicker';
 import { TEMPLATE_LOGO_LABEL } from '../../../../packages/core/dist/storage/templateTeks.js';
-import { LineBreakdown, PisahPanel, batchLabel, useEngineBatches } from './BatchLibrary';
-import { Galat, PanelPeringatan, ProsesSusun, RincianPenolakan, ketRender, tandaiMulaiDisini, unduhVideo, useBatchJob, useRenderPantau } from './BatchBagian';
+import { HasilPisah, LineBreakdown, PengaturanUnggah, PilihVideoBaru, batchLabel, useEngineBatches, usePisah } from './BatchLibrary';
+import { BarisLangkah, Galat, Langkah, PanelPeringatan, ProsesSusun, RincianPenolakan, ketRender, tandaiMulaiDisini, unduhVideo, useBatchJob, useRenderPantau } from './BatchBagian';
 import {
   adaIsiTanda,
+  batchMerek,
+  kodeAman,
   alasanBuatMati,
   alasanSusunMati,
   bacaJumlah,
+  galatTidakAda,
+  hitungDiubah,
   jamWib,
+  KET_PISAH_SELESAI,
+  KET_PISAH_KOSONG,
+  batchSiapDisusun,
+  alasanHanyaGambar,
+  aksiAntrean,
+  ketRantaiLepas,
+  rantaiBatal,
+  setelahPisah,
+  ketDiubah,
   ketJumlah,
   ketRingkasRiwayat,
   ikutPilihSemua,
   labelBuat,
   labelStatusSusun,
+  langkahKemajuan,
   pesanGalat,
   perluTanda,
   proyekUnggahan,
@@ -55,7 +69,22 @@ async function paralel<T>(items: T[], n: number, fn: (x: T) => Promise<void>): P
   await Promise.all(pekerja);
 }
 
-export function BatchView({ api, projects, onOpenProject, onProjectsChanged, active = true }: { api: Api; role?: Role; projects: ProjectSummary[]; onOpenProject: (id: string) => void; onProjectsChanged: () => void; active?: boolean }) {
+export function BatchView({
+  api,
+  projects,
+  onOpenProject,
+  onProjectsChanged,
+  onBukaPotongan,
+  active = true,
+}: {
+  api: Api;
+  role?: Role;
+  projects: ProjectSummary[];
+  onOpenProject: (id: string) => void;
+  onProjectsChanged: () => void;
+  /** Pindah ke menu Potongan (mengecualikan potongan gambar). */ onBukaPotongan?: () => void;
+  active?: boolean;
+}) {
   const [installed, setInstalled] = useState<boolean | null>(null);
   // Des 2026 (lag "Buka di Edit"): proyek mulai dimuat saat kursor di atas tombol, klik langsung memberi tahu sedang membuka.
   const [membuka, setMembuka] = useState<string | null>(null);
@@ -78,7 +107,7 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
   const [brandId, setBrandId] = useState('');
   // Isian dan hasil di layar bertahan saat pindah menu (hanya tab ini).
   const [batchName, setBatchName] = useSessionState('batch.nama', '');
-  const [jumlah, setJumlah] = useSessionState('batch.jumlah', 10);
+  const [jumlah, setJumlah] = useSessionState('batch.jumlah', 5);
   const [jumlahTeks, setJumlahTeks] = useState(String(jumlah));
   const [hak, setHak] = useSessionState('batch.hak', false);
   const [akun, setAkun] = useSessionState('batch.akun', '');
@@ -89,7 +118,10 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
   const voBatch = typeof voBatchRaw === 'string' ? voBatchRaw : '';
   const [buang, setBuang] = useSessionState<string[]>('batch.buang', []);
   /** Yang dikirim bersama penyusunan di layar, ditampilkan di kartunya. */
-  const [sent, setSent] = useSessionState<{ job_id: string; text: string } | null>('batch.terkirim', null);
+  const [sent, setSent] = useSessionState<{
+    job_id: string;
+    text: string;
+  } | null>('batch.terkirim', null);
   const [excluded, setExcluded] = useState<number | null>(null);
   const [library, setLibrary] = useState<ShotLibrary | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -111,24 +143,42 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
   const [errBuat, setErrBuat] = useState<unknown>(null);
   const [errTabel, setErrTabel] = useState<unknown>(null);
   const [memuatTabel, setMemuatTabel] = useState(false);
-  const [current, setCurrent] = useSessionState<{ project_id: string; job_id: string } | null>('batch.job', null);
+  const [current, setCurrent] = useSessionState<{
+    project_id: string;
+    job_id: string;
+  } | null>('batch.job', null);
   const [table, setTable] = useState<BatchTable | null>(null);
   const [saved, setSaved] = useState<Record<string, BatchDecision>>({});
   /** Apa yang dilakukan simpan terakhir, ditampilkan di samping tombolnya. */
-  const [saveNote, setSaveNote] = useState<{ ok: number; rusak: { id: string; why: string }[] } | null>(null);
+  const [saveNote, setSaveNote] = useState<{
+    ok: number;
+    rusak: { id: string; why: string }[];
+  } | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [draft, setDraft] = useState<Record<string, BatchRowStatus>>({});
   const [catatanPilih, setCatatanPilih] = useState<string | null>(null);
-  const [rendered, setRendered] = useState<{ jobs: RenderJob[]; skipped: { project_id: string; reason: string }[] } | null>(null);
+  const [rendered, setRendered] = useState<{
+    jobs: RenderJob[];
+    skipped: { project_id: string; reason: string }[];
+  } | null>(null);
   /** Apa yang akan dilakukan tombol "buat video" sekarang (pemeriksaan server, tidak memulai apa-apa). */
-  const [cekRender, setCekRender] = useState<{ project_id: string; belum: number; sedang: number; sudah: number; diubah: number } | null>(null);
+  const [cekRender, setCekRender] = useState<{
+    project_id: string;
+    belum: number;
+    sedang: number;
+    sudah: number;
+    diubah: number;
+  } | null>(null);
   const [namaVarian, setNamaVarian] = useState<Record<string, string>>({});
   const [jobs, setJobs] = useState<EngineJob[]>([]);
   const [defaultBrandId, setDefaultBrandId] = useState('');
   const [ringkas, setRingkas] = useState<Record<string, RingkasRiwayat>>({});
   /** Riwayat "Batch sebelumnya" bisa disembunyikan (arsip) atau dihapus (ke Sampah), keduanya bisa dibatalkan. */
   const [lihatTersembunyi, setLihatTersembunyi] = useState(false);
-  const [riwayatNote, setRiwayatNote] = useState<{ text: string; undo?: () => Promise<void> } | null>(null);
+  const [riwayatNote, setRiwayatNote] = useState<{
+    text: string;
+    undo?: () => Promise<void>;
+  } | null>(null);
   const [riwayatError, setRiwayatError] = useState<unknown>(null);
   const { job, log, penolakan, error: jobError } = useBatchJob(api, current?.project_id ?? null, current?.job_id ?? null, active);
   /** Gulir ke tabel hasil begitu tabelnya muncul (setelah Susun atau Buka). */
@@ -156,7 +206,49 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
     setAkun(akunOtomatis);
   }, [brand, akunUntuk, akunOtomatis]);
   const { list: batchList, error: listError, reload: reloadBatches } = useEngineBatches(api, installed === true);
-  const pickable = (batchList?.batches ?? []).filter((b) => b.siap_batch);
+  /** Batch ikut merek ini kalau namanya diawali kode merek (kode_tanggal_footage). Batch lama tanpa awalan baru tampil kalau pemakai minta. */
+  const kodeMerek = kodeAman(brand?.kode);
+  const [semuaMerek, setSemuaMerek] = useState(false);
+  const batchSiap = (batchList?.batches ?? []).filter((b) => b.siap_batch);
+  /** Daftar yang ditampilkan: batch merek ini; batch yang sedang terpilih tetap ada supaya pilihan tidak hilang dari daftar. */
+  const pickable = batchMerek(batchSiap, kodeMerek, semuaMerek, batchName);
+  const batchLain = batchSiap.length - batchMerek(batchSiap, kodeMerek, false).length;
+  /** Batch yang baru dipisah dengan nama ketikan sendiri tetap terpilih walau tanpa awalan merek. */
+  const batchBaruSendiri = useRef<string | null>(null);
+  /** "baru" = unggah video baru, "lama" = pakai batch yang sudah ada. Belum dipilih sendiri: ada batch siap -> "lama", daftar sudah dimuat dan kosong -> "baru". */
+  const [sumberPilih, setSumberPilih] = useState<'baru' | 'lama' | null>(null);
+  const modeBaru = (sumberPilih ?? (batchList?.tersedia && !batchMerek(batchSiap, kodeMerek, false).length ? 'baru' : 'lama')) === 'baru';
+  /** Unggah baru sedang ditunggu supaya varian disusun otomatis begitu pemisahan selesai (hanya selama halaman ini terbuka). */
+  const [rantai, setRantai] = useState(false);
+  /** Nama batch yang pemisahannya baru selesai dan sekarang tinggal disusun otomatis. */
+  const [antrean, setAntrean] = useState<string | null>(null);
+  /** Penyusunan yang sedang tampil lahir dari unggahan video baru lewat tombol ini (supaya baris langkah tetap empat). */
+  const [dariUnggah, setDariUnggah] = useState(false);
+  /** Kalimat untuk pemakai kalau susun otomatis tidak jalan (pemisahan selesai tapi harus diklik sendiri). */
+  const [catatanRantai, setCatatanRantai] = useState<string | null>(null);
+  const pisah = usePisah({
+    api,
+    brand,
+    installed: installed === true,
+    active,
+    batches: batchList?.batches,
+    onDone: (b) => {
+      onProjectsChanged();
+      setSumberPilih('lama');
+      void reloadBatches().then((l) => {
+        const siap = batchSiapDisusun(l?.batches, b);
+        // Daftar gagal dimuat: batch yang baru dipisah tetap dipilih supaya kalimat "sudah terpilih" benar.
+        if (siap || !l) {
+          batchBaruSendiri.current = b;
+          setBatchName(b);
+        }
+        const n = setelahPisah(rantai, b, siap);
+        setRantai(n.rantai);
+        setAntrean(n.antrean);
+        setCatatanRantai(n.antrean ? null : siap || !l ? KET_PISAH_SELESAI(b) : KET_PISAH_KOSONG(b));
+      });
+    },
+  });
   // Halaman ini tetap hidup saat pindah menu: setiap kali dibuka lagi, muat ulang daftar batch
   // (batch baru dari unggahan) dan jumlah potongan yang dikecualikan (diubah di menu Potongan).
   const [shown, setShown] = useState(0);
@@ -169,9 +261,13 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
     wasActive.current = active;
   }, [active, reloadBatches]);
   useEffect(() => {
-    const pk = (batchList?.batches ?? []).filter((b) => b.siap_batch);
-    if (batchList?.tersedia) setBatchName((n) => (pk.some((b) => b.batch === n) ? n : (pk[0]?.batch ?? '')));
-  }, [batchList]);
+    const pk = batchMerek(
+      (batchList?.batches ?? []).filter((b) => b.siap_batch),
+      kodeMerek,
+      semuaMerek,
+    );
+    if (batchList?.tersedia) setBatchName((n) => (pk.some((b) => b.batch === n) || n === batchBaruSendiri.current ? n : (pk[0]?.batch ?? '')));
+  }, [batchList, kodeMerek, semuaMerek]);
   // Berapa potongan batch gambar yang dikecualikan tim (dikirim server ke mesin).
   useEffect(() => {
     setExcluded(null);
@@ -248,7 +344,11 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
         // Nama potongan untuk rincian (batch gambar); batch tanpa pustaka tidak punya label.
         setLibrary(null);
         const lb = r.batch.batch;
-        if (lb) void api.engineShots(lb).then((x) => setLibrary((cur) => (x.library.batch === lb ? x.library : cur)), () => setLibrary(null));
+        if (lb)
+          void api.engineShots(lb).then(
+            (x) => setLibrary((cur) => (x.library.batch === lb ? x.library : cur)),
+            () => setLibrary(null),
+          );
         setSaved(r.decisions);
         setDraft(Object.fromEntries(r.batch.varian.map((v) => [v.id, r.decisions[v.id]?.status ?? 'usul'])));
       } catch (e) {
@@ -302,7 +402,7 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
   const narasiBatch = (batchList?.batches ?? []).find((b) => b.batch === (voBatch || batchName));
   const jumlahSah = bacaJumlah(jumlahTeks);
   const jobHidup = job?.state === 'menunggu' || job?.state === 'berjalan';
-  const alasanSusun = alasanSusunMati({
+  const syaratSusun = {
     terpasang: installed,
     adaMerek: !!brand,
     kodeMerek: !!brand?.kode,
@@ -311,19 +411,36 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
     jumlahSah: jumlahSah !== null,
     sibuk: busy,
     jobJalan: !!jobHidup,
-  });
-  const start = async () => {
+  };
+  /** Alasan tombol mati kalau yang dipakai batch yang sudah ada. */
+  const alasanSusun = alasanSusunMati(syaratSusun);
+  /** Alasan tombol utama mati: untuk video baru, syarat unggah ikut diperiksa (video dipilih, nama batch, pemisahan lain). */
+  const alasanUtama = modeBaru
+    ? (alasanSusunMati({
+        ...syaratSusun,
+        batch: pisah.nama,
+        sibuk: busy || pisah.busy,
+      }) ??
+      alasanHanyaGambar(pisah.videoSaja, voBatch) ??
+      pisah.alasan)
+    : alasanSusun;
+  const start = async (tanya = true) => {
     if (!brand || jumlahSah === null || alasanSusun) return;
-    if (!lepasPilihan()) return;
+    if (tanya && !lepasPilihan()) return;
     setBusy(true);
     setMenyusun(true);
     setErrSusun(null);
     setError(null);
+    pisah.setError(null);
+    setCatatanRantai(null);
     try {
       const p = unstarted.current ? { project_id: unstarted.current } : await api.createProject(`Batch ${batchName} · ${tanggalWib()} ${jamWib()}`.slice(0, 120), 'batch');
       unstarted.current = p.project_id;
       const full = await api.project(p.project_id);
-      if (full.brand_id !== brand.brand_id) await api.updateProject(p.project_id, full.revision, { brand_id: brand.brand_id });
+      if (full.brand_id !== brand.brand_id)
+        await api.updateProject(p.project_id, full.revision, {
+          brand_id: brand.brand_id,
+        });
       const akunList = akun
         .split(/[\s,]+/)
         .map((a) => a.trim())
@@ -332,11 +449,25 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
         mode: 'batch',
         sources: [],
         preset,
-        brief: { produk: '', varian: '', harga: '', placement: 'tiktok', catatan: '' },
+        brief: {
+          produk: '',
+          varian: '',
+          harga: '',
+          placement: 'tiktok',
+          catatan: '',
+        },
         ai: false,
         mode_ops: 'u3',
         ...(vo ? { vo } : {}),
-        ...(tpl ? { template: { ...(tplAktif ? { nama: tplAktif.nama } : {}), logo: tpl.logo, penutup: tpl.penutup ? { ref: tpl.penutup } : null } } : {}),
+        ...(tpl
+          ? {
+              template: {
+                ...(tplAktif ? { nama: tplAktif.nama } : {}),
+                logo: tpl.logo,
+                penutup: tpl.penutup ? { ref: tpl.penutup } : null,
+              },
+            }
+          : {}),
         // Batch Remix selalu narasi saja: tidak ada pilihan suara/musik, tidak ada "musik tanpa lisensi".
         batch: {
           batch: batchName.trim(),
@@ -361,7 +492,9 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
           `bahan jelas milik merek: ${hak ? 'ya (logo dan teks bawaan boleh ditutup blur)' : 'tidak'}`,
           `kalimat dibuang otomatis: ${buang.length ? buang.map((b) => BUANG.find((x) => x.id === b)?.label ?? b).join(', ') : 'tidak ada'}`,
           akunList.length ? `akun sendiri: ${akunList.join(', ')}` : null,
-          tpl ? `template: ${tplAktif ? tplAktif.nama : 'pilihan sendiri'} (logo ${TEMPLATE_LOGO_LABEL[tpl.logo].toLowerCase()}; ${tpl.penutup ? `video penutup: ${penutupOptions(brand).find((o) => o.value === tpl.penutup!.version_id)?.label ?? 'ada'}` : 'tanpa video penutup'})` : 'template: tidak dipakai (logo dan penutup ikut pengaturan merek)',
+          tpl
+            ? `template: ${tplAktif ? tplAktif.nama : 'pilihan sendiri'} (logo ${TEMPLATE_LOGO_LABEL[tpl.logo].toLowerCase()}; ${tpl.penutup ? `video penutup: ${penutupOptions(brand).find((o) => o.value === tpl.penutup!.version_id)?.label ?? 'ada'}` : 'tanpa video penutup'})`
+            : 'template: tidak dipakai (logo dan penutup ikut pengaturan merek)',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -377,9 +510,43 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
     }
   };
 
+  // Pemisahan video baru selesai: susun otomatis dari batch itu (satu kali, tanpa bertanya lagi).
+  useEffect(() => {
+    const aksi = aksiAntrean({ antrean, batchName, alasanSusun });
+    if (aksi === 'diam') return;
+    setAntrean(null);
+    if (aksi === 'susun') void start(false);
+    else setCatatanRantai(ketRantaiLepas(antrean!, alasanSusun));
+  }, [antrean, batchName]);
+  // Pemisahan gagal atau dibatalkan: tidak ada yang disusun otomatis.
+  useEffect(() => {
+    if (
+      rantaiBatal({
+        rantai,
+        job: pisah.job,
+        jobSekarang: pisah.current?.job_id,
+      })
+    )
+      setRantai(false);
+  }, [rantai, pisah.job?.state, pisah.job?.job_id, pisah.current?.job_id]);
+  // Job pemisahan yang ditunggu hilang (mis. proyeknya dihapus) atau sudah ditutup: lepaskan rantai supaya tombol tidak macet.
+  useEffect(() => {
+    if (rantai && !pisah.busy && (!pisah.current || galatTidakAda(pisah.jobError))) setRantai(false);
+  }, [rantai, pisah.busy, pisah.current, pisah.jobError]);
+  /** Tombol utama: batch yang sudah ada langsung disusun; video baru diunggah dulu, lalu disusun otomatis setelah dipisah. */
+  const buatVarian = async () => {
+    if (alasanUtama) return;
+    if (!modeBaru) return void start();
+    if (!lepasPilihan()) return;
+    if (await pisah.mulai()) {
+      setRantai(true);
+      setDariUnggah(true);
+    }
+  };
   /** "Mulai dari awal": kosongkan layar dan isian kembali ke awal (merek dan batch gambar tetap). */
   const mulaiBaru = (tanya = true) => {
     if (tanya && !lepasPilihan()) return;
+    setDariUnggah(false);
     setCurrent(null);
     setSent(null);
     setTable(null);
@@ -393,14 +560,18 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
     setErrBuat(null);
     setErrTabel(null);
     setCatatanPilih(null);
-    setJumlah(10);
-    setJumlahTeks('10');
+    setJumlah(5);
+    setJumlahTeks('5');
     setHak(false);
     setAkun(akunOtomatis);
     setVoBatch('');
     setBuang([]);
     setVo(null);
     setTpl(null);
+    setRantai(false);
+    setAntrean(null);
+    setCatatanRantai(null);
+    if (!pisah.live && !pisah.busy) pisah.tutup();
     unstarted.current = null;
   };
   const bukaRiwayat = (j: EngineJob) => {
@@ -411,9 +582,13 @@ export function BatchView({ api, projects, onOpenProject, onProjectsChanged, act
   };
   const ubahRiwayat = async (projectId: string, aksi: 'sembunyi' | 'tampil' | 'hapus') => {
     const nama = projects.find((p) => p.project_id === projectId)?.name ?? projectId;
-    if (aksi === 'hapus' && !window.confirm(`Hapus "${nama}"?
+    if (
+      aksi === 'hapus' &&
+      !window.confirm(`Hapus "${nama}"?
 
-Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat tidak ikut terhapus. Bahan yang sudah dipakai tetap terhitung terpakai.`)) return;
+Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat tidak ikut terhapus. Bahan yang sudah dipakai tetap terhitung terpakai.`)
+    )
+      return;
     const dibuka = current?.project_id === projectId && aksi !== 'tampil';
     // Pilihan yang belum disimpan ditanyakan SEBELUM batch dihapus/disembunyikan; kalau dibatalkan, tidak ada yang berubah.
     if (dibuka && !lepasPilihan()) return;
@@ -424,12 +599,25 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
       const full = await api.project(projectId);
       if (aksi === 'hapus') {
         await api.deleteProject(projectId, full.revision);
-        setRiwayatNote({ text: `"${nama}" dipindah ke Sampah.`, undo: async () => void (await api.restoreProject(projectId)) });
+        setRiwayatNote({
+          text: `"${nama}" dipindah ke Sampah.`,
+          undo: async () => void (await api.restoreProject(projectId)),
+        });
       } else {
-        await api.updateProject(projectId, full.revision, { status: aksi === 'sembunyi' ? 'archived' : 'active' });
+        await api.updateProject(projectId, full.revision, {
+          status: aksi === 'sembunyi' ? 'archived' : 'active',
+        });
         setRiwayatNote(
           aksi === 'sembunyi'
-            ? { text: `"${nama}" disembunyikan.`, undo: async () => { const f = await api.project(projectId); await api.updateProject(projectId, f.revision, { status: 'active' }); } }
+            ? {
+                text: `"${nama}" disembunyikan.`,
+                undo: async () => {
+                  const f = await api.project(projectId);
+                  await api.updateProject(projectId, f.revision, {
+                    status: 'active',
+                  });
+                },
+              }
             : { text: `"${nama}" ditampilkan lagi.` },
         );
       }
@@ -463,11 +651,17 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
     setSaveNote(null);
     setSaveError(null);
     try {
-      const asked = changed.map((v) => ({ varian: v.id, status: draft[v.id]! }));
+      const asked = changed.map((v) => ({
+        varian: v.id,
+        status: draft[v.id]!,
+      }));
       const res = await api.engineDecide(current.project_id, current.job_id, asked);
       setSaved(res);
       // Tabel menunjukkan apa yang benar-benar tersimpan (baris rusak tetap belum dipilih).
-      setDraft((d) => ({ ...d, ...Object.fromEntries(asked.map((a) => [a.varian, res[a.varian]?.status ?? d[a.varian]!])) }));
+      setDraft((d) => ({
+        ...d,
+        ...Object.fromEntries(asked.map((a) => [a.varian, res[a.varian]?.status ?? d[a.varian]!])),
+      }));
       setSaveNote({
         ok: asked.filter((a) => !res[a.varian]?.rusak).length,
         rusak: asked.filter((a) => res[a.varian]?.rusak).map((a) => ({ id: a.varian, why: res[a.varian]!.rusak! })),
@@ -491,9 +685,22 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
     async (masterId: string) => {
       try {
         const [vs, r] = await Promise.all([api.variants(masterId), api.renderVariants(masterId, { short_side: 1080, cek_saja: true })]);
-        setNamaVarian((m) => ({ ...m, ...Object.fromEntries(vs.map((v) => [v.project_id, `Varian ${v.number}${v.label ? ` (${v.label})` : ''}`])) }));
+        setNamaVarian((m) => ({
+          ...m,
+          ...Object.fromEntries(vs.map((v) => [v.project_id, `Varian ${v.number}${v.label ? ` (${v.label})` : ''}`])),
+        }));
         const n = (reason: string) => r.skipped.filter((x) => x.reason === reason).length;
-        setCekRender(r.belum ? { project_id: masterId, belum: r.belum.length, sedang: n('sedang dirender'), sudah: n('sudah dirender'), diubah: n('diubah setelah disetujui') } : null);
+        setCekRender(
+          r.belum
+            ? {
+                project_id: masterId,
+                belum: r.belum.length,
+                sedang: n('sedang dirender'),
+                sudah: n('sudah dirender'),
+                diubah: n('diubah setelah disetujui'),
+              }
+            : null,
+        );
       } catch {
         setCekRender(null); // tombol memakai hitungan biasa; server tetap melewati yang sudah jadi
       }
@@ -542,10 +749,19 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
   /** Varian yang akan dibuat videonya = yang dipilih di tabel dan tidak rusak (termasuk yang baru dipilih dan belum disimpan). */
   const rusakOf = (id: string): string | undefined => saved[id]?.rusak ?? table?.varian.find((v) => v.id === id)?.rusak ?? undefined;
   const dipilih = table ? table.varian.filter((v) => draft[v.id] === 'disetujui' && !rusakOf(v.id)).length : 0;
-  const syaratBuat = { sibuk: busy, dipilih, belum: cekNow?.belum ?? null, sedang: cekNow?.sedang ?? 0, diubah: cekNow?.diubah ?? 0, semuaSudah: semuaSudah && changed.length === 0, menunggu: changed.length };
+  const syaratBuat = {
+    sibuk: busy,
+    dipilih,
+    belum: cekNow?.belum ?? null,
+    sedang: cekNow?.sedang ?? 0,
+    diubah: cekNow?.diubah ?? 0,
+    semuaSudah: semuaSudah && changed.length === 0,
+    menunggu: changed.length,
+  };
   const alasanBuat = alasanBuatMati(syaratBuat);
   const alasanSimpan = busy ? 'Sedang memproses…' : !changed.length ? 'Belum ada pilihan yang berubah.' : null;
 
+  const labelTombolBuat = fase === 'simpan' ? `Menyimpan ${changed.length} pilihan…` : fase === 'buat' ? 'Memulai pembuatan video…' : labelBuat(syaratBuat);
   const catatanTombol = alasanBuat ?? (changed.length ? `${changed.length} pilihan belum disimpan. Tombol “buat video” menyimpannya dulu.` : null);
 
   /** "Pilih semua": varian bertanda ⚠, uji coba, atau rusak tidak ikut; boleh dipilih satu-satu setelah alasannya terbaca. */
@@ -560,7 +776,28 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
     setCatatanPilih(null);
   };
   const jumlahBertanda = table ? table.varian.filter((v) => perluTanda(v)).length : 0;
-  const ketBatas = ketJumlah(narasiBatch ? narasiBatch.vo : null, jumlahSah, !!vo);
+  const ketBatas = ketJumlah(!modeBaru && narasiBatch ? narasiBatch.vo : null, jumlahSah, !!vo);
+  const diubah = hitungDiubah({
+    namaSendiri: pisah.diketik,
+    hanyaGambar: pisah.videoSaja,
+    narasiLain: voBatch !== '',
+    gayaLain: preset !== (brand?.presets[0]?.id ?? 'standar'),
+    suaraPustaka: !!vo,
+    akunLain: akun.trim() !== akunOtomatis,
+    hakPakai: hak,
+    buang: buang.length,
+  });
+  const labelUtama = pisah.busy ? 'Mengunggah…' : pisah.live || rantai ? 'Memisahkan video…' : menyusun ? 'Menyusun…' : '▦ Buat varian';
+  /** Susunan yang tampil di layar masih milik susunan sebelumnya selagi video baru belum selesai dipisah. */
+  const susunLama = rantai || antrean !== null || pisah.busy;
+  const langkah = langkahKemajuan({
+    denganUnggah: dariUnggah || pisah.busy || rantai || pisah.live || antrean !== null,
+    mengunggah: pisah.busy,
+    pisah: pisah.job && pisah.current ? pisah.job : null,
+    menyusun,
+    susun: susunLama ? null : job,
+  });
+  const tampilKemajuan = pisah.busy || !!pisah.error || !!pisah.upload || !!pisah.result || !!catatanRantai || !!(pisah.job && pisah.current) || !!(job && current) || menyusun || galatTidakAda(pisah.jobError);
 
   return (
     <>
@@ -569,70 +806,155 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
         <div className="spacer" />
         <span className="muted small hideNarrow">Dari video bahan jadi banyak varian iklan: pilih yang bagus sekali jalan, lalu buat videonya</span>
       </header>
-      <div className="body enginePage">
+      <div className="body enginePage batchPage">
         <Galat error={error ?? listError} />
         {installed === false && <div className="notice warn">Mesin belum terpasang di server ini. Hubungi tim teknis supaya dipasang, lalu muat ulang halaman.</div>}
-        <PisahPanel
-          api={api}
-          brand={brand}
-          installed={installed === true}
-          active={active}
-          batches={batchList?.batches}
-          onDone={(b) => {
-            onProjectsChanged();
-            void reloadBatches().then(() => setBatchName(b));
-          }}
-        />
-        <BatchTemplate
-          api={api}
-          brand={brand}
-          jumlah={jumlahSah}
-          value={tpl}
-          onChange={setTpl}
-          onAktif={setTplAktif}
-          disabled={busy || !!jobHidup}
-        />
-        <section className="card" aria-label="Susun batch">
+        <section className="card batchUtama" aria-label="Susun batch">
           <div className="row" style={{ alignItems: 'center', gap: 8 }}>
-            <h2 style={{ margin: 0 }}>1 · Susun varian</h2>
+            <h2 style={{ margin: 0 }}>Buat video dari video bahan</h2>
             <div className="spacer" style={{ flex: 1 }} />
-            <button className="btn small" disabled={busy} title="Kosongkan hasil di layar dan kembalikan isian ke awal (merek dan video bahan tetap). Batch lama tetap ada di daftar Batch sebelumnya." onClick={() => mulaiBaru()}>
+            <button className="linkBtn small" disabled={busy} title="Kosongkan hasil di layar dan kembalikan isian ke awal (merek dan video bahan tetap). Batch lama tetap ada di daftar Batch sebelumnya." onClick={() => mulaiBaru()}>
               ↺ Mulai dari awal
             </button>
           </div>
-          <p className="muted small" style={{ margin: '0 0 8px' }}>
+          <p className="muted small" style={{ margin: '0 0 4px' }}>
             Batch Remix selalu memakai suara narasi saja, tanpa musik.
           </p>
-          <div className="inspGrid">
-            <label>
-              Merek
-              <select aria-label="Merek" value={brandId} onChange={(e) => setBrandId(e.target.value)}>
-                {brands.map((b) => (
-                  <option key={b.brand_id} value={b.brand_id}>
-                    {b.name} ({b.kode})
-                  </option>
-                ))}
-              </select>
-            </label>
-            {batchList?.tersedia ? (
+
+          <Langkah no={1} judul="Merek">
+            <select aria-label="Merek" value={brandId} onChange={(e) => setBrandId(e.target.value)}>
+              {brands.map((b) => (
+                <option key={b.brand_id} value={b.brand_id}>
+                  {b.name} ({b.kode})
+                </option>
+              ))}
+            </select>
+          </Langkah>
+
+          <Langkah no={2} judul="Video bahan">
+            <div className="sumberBaris" role="radiogroup" aria-label="Sumber video bahan">
+              <button className={`sumberKartu${modeBaru ? ' aktif' : ''}`} role="radio" aria-checked={modeBaru} disabled={pisah.busy || pisah.live} onClick={() => setSumberPilih('baru')}>
+                <b>Unggah video baru</b>
+                <span className="muted small">Nama batch dibuat otomatis</span>
+              </button>
+              <button
+                className={`sumberKartu${!modeBaru ? ' aktif' : ''}`}
+                role="radio"
+                aria-checked={!modeBaru}
+                disabled={pisah.busy || pisah.live || rantai}
+                onClick={() => {
+                  setDariUnggah(false);
+                  setSumberPilih('lama');
+                }}
+              >
+                <b>Pakai video bahan yang sudah diunggah</b>
+                <span className="muted small">{batchList?.tersedia ? (pickable.length ? `${pickable.length} batch siap, yang terbaru di atas` : 'belum ada yang siap') : 'ketik nama batch'}</span>
+              </button>
+            </div>
+            {modeBaru ? (
+              <PilihVideoBaru p={pisah} />
+            ) : batchList?.tersedia ? (
               <>
-                <label>
-                  Video bahan (batch)
-                  <select aria-label="Nama batch" value={batchName} onChange={(e) => setBatchName(e.target.value)}>
-                    {!pickable.length && <option value="">Belum ada batch siap. Unggah video bahan dulu.</option>}
-                    {pickable.map((b) => (
-                      <option key={b.batch} value={b.batch}>
-                        {batchLabel(b)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <select aria-label="Nama batch" value={batchName} onChange={(e) => setBatchName(e.target.value)}>
+                  {!pickable.length && <option value="">{batchLain ? 'Belum ada batch siap untuk merek ini.' : 'Belum ada batch siap. Pilih “Unggah video baru”.'}</option>}
+                  {pickable.map((b) => (
+                    <option key={b.batch} value={b.batch}>
+                      {batchLabel(b)}
+                    </option>
+                  ))}
+                </select>
+                {kodeMerek && batchLain > 0 && (
+                  <button type="button" className="linkBtn small" onClick={() => setSemuaMerek((v) => !v)}>
+                    {semuaMerek ? 'Tampilkan batch merek ini saja' : `Tampilkan batch lain (${batchLain})`}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <input aria-label="Nama batch" value={batchName} maxLength={80} placeholder="2026-11-13_video-winning" onChange={(e) => setBatchName(e.target.value.replace(/[^A-Za-z0-9_.-]/g, ''))} />
+                {batchList && !batchList.tersedia && <div className="muted small">Daftar batch belum bisa dibaca dari mesin ({batchList.alasan}). Ketik nama batch video bahan.</div>}
+              </>
+            )}
+            {!modeBaru &&
+              (batchInfo?.peringatan ?? []).map((p) => (
+                <div key={p} className="notice warn small" aria-label="Peringatan batch">
+                  {p}
+                </div>
+              ))}
+            {!modeBaru &&
+              (() => {
+                const rusak = (batchList?.batches ?? []).filter((b) => b.pustaka_rusak);
+                const dipilihRusak = rusak.find((b) => b.batch === (voBatch || batchName) || b.batch === batchName);
+                if (dipilihRusak) {
+                  const pesan = dipilihRusak.peringatan.length ? dipilihRusak.peringatan : [`Batch ${dipilihRusak.batch}: daftar potongannya rusak. Unggah ulang videonya.`];
+                  return pesan.map((p) => (
+                    <div key={p} className="notice warn small" aria-label="Batch rusak">
+                      {p}
+                    </div>
+                  ));
+                }
+                return rusak.length ? (
+                  <div className="muted small" aria-label="Batch rusak">
+                    {rusak.length} batch rusak, unggah ulang videonya.
+                  </div>
+                ) : null;
+              })()}
+          </Langkah>
+
+          <BatchTemplate api={api} brand={brand} jumlah={jumlahSah} value={tpl} onChange={setTpl} onAktif={setTplAktif} disabled={busy || !!jobHidup} nomor={3} />
+
+          <Langkah no={4} judul="Jumlah varian">
+            <input
+              className="inputJumlah"
+              aria-label="Jumlah varian"
+              inputMode="numeric"
+              value={jumlahTeks}
+              onChange={(e) => {
+                const t = e.target.value.replace(/\D/g, '').slice(0, 3);
+                setJumlahTeks(t);
+                const n = bacaJumlah(t);
+                if (n !== null) setJumlah(n);
+              }}
+              onBlur={() => {
+                // Saat selesai mengetik: angka di luar batas dirapikan, kosong kembali ke angka terakhir yang sah.
+                const n = Number(jumlahTeks);
+                const rapi = jumlahTeks === '' || !Number.isFinite(n) ? jumlah : Math.max(1, Math.min(50, n));
+                setJumlah(rapi);
+                setJumlahTeks(String(rapi));
+              }}
+            />
+            <span className={`small ${ketBatas.kurang ? '' : 'muted'}`} aria-label="Batas jumlah varian" style={ketBatas.kurang ? { color: 'var(--gold, #e0b050)' } : undefined}>
+              {ketBatas.teks}
+            </span>
+          </Langkah>
+
+          <div className="batchAksi">
+            <button className="btn primary besar" disabled={!!alasanUtama} aria-describedby="alasanSusun" onClick={() => void buatVarian()}>
+              {labelUtama}
+            </button>
+            <span id="alasanSusun" className={`small ${alasanUtama ? 'muted' : 'iklanSiap'}`} role="note">
+              {alasanUtama ?? (modeBaru ? 'Siap. Video diunggah dan dipisah, lalu varian disusun otomatis.' : `Siap. Mesin menyusun ${jumlahSah ?? ''} varian dari video bahan ini.`)}
+            </span>
+          </div>
+          {!!errSusun && (
+            <div className="notice err small" role="alert" aria-label="Susun gagal">
+              {pesanGalat(errSusun)}
+            </div>
+          )}
+
+          <details className="lipatan pengaturanLain">
+            <summary>
+              <b>Pengaturan lain</b> <span className="muted small">boleh dilewati · {ketDiubah(diubah)}</span>
+            </summary>
+            <div className="inspGrid">
+              <PengaturanUnggah p={pisah} />
+              {batchList?.tersedia ? (
                 <label>
                   Narasi dari batch lain
                   <select aria-label="Narasi dari batch lain" value={voBatch} onChange={(e) => setVoBatch(e.target.value)}>
                     <option value="">Sama dengan video bahan</option>
                     {pickable
-                      .filter((b) => b.vo > 0 && b.batch !== batchName)
+                      .filter((b) => b.vo > 0 && b.batch !== (modeBaru ? pisah.nama : batchName))
                       .map((b) => (
                         <option key={b.batch} value={b.batch}>
                           {b.batch} · {b.vo} narasi
@@ -640,137 +962,115 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
                       ))}
                   </select>
                 </label>
-              </>
-            ) : (
-              <>
-                <label>
-                  Nama batch video bahan
-                  <input aria-label="Nama batch" value={batchName} maxLength={80} placeholder="2026-11-13_video-winning" onChange={(e) => setBatchName(e.target.value.replace(/[^A-Za-z0-9_.-]/g, ''))} />
-                </label>
+              ) : (
                 <label>
                   Narasi dari batch lain (boleh kosong)
                   <input aria-label="Narasi dari batch lain" value={voBatch} maxLength={80} placeholder="kosong = sama" onChange={(e) => setVoBatch(e.target.value.replace(/[^A-Za-z0-9_.-]/g, ''))} />
                 </label>
-              </>
-            )}
-            <label>
-              Jumlah varian
-              <input
-                aria-label="Jumlah varian"
-                inputMode="numeric"
-                value={jumlahTeks}
-                onChange={(e) => {
-                  const t = e.target.value.replace(/\D/g, '').slice(0, 3);
-                  setJumlahTeks(t);
-                  const n = bacaJumlah(t);
-                  if (n !== null) setJumlah(n);
-                }}
-                onBlur={() => {
-                  // Saat selesai mengetik: angka di luar batas dirapikan, kosong kembali ke angka terakhir yang sah.
-                  const n = Number(jumlahTeks);
-                  const rapi = jumlahTeks === '' || !Number.isFinite(n) ? jumlah : Math.max(1, Math.min(50, n));
-                  setJumlah(rapi);
-                  setJumlahTeks(String(rapi));
-                }}
-              />
-              <span className={`small ${ketBatas.kurang ? '' : 'muted'}`} aria-label="Batas jumlah varian" style={ketBatas.kurang ? { color: 'var(--gold, #e0b050)' } : undefined}>
-                {ketBatas.teks}
-              </span>
-            </label>
-            <label>
-              Gaya edit
-              {brand?.presets.length ? (
-                <select aria-label="Gaya edit" value={preset} onChange={(e) => setPreset(e.target.value)}>
-                  {brand.presets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nama}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input aria-label="Gaya edit" value={preset} maxLength={60} onChange={(e) => setPreset(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
               )}
-            </label>
-            <SuaraPilihan api={api} kit={brand} value={vo} onChange={setVo} audio="vo" setAudio={() => undefined} sehari />
-            <label>
-              Akun TikTok milik merek ini
-              <input aria-label="Akun sendiri" value={akun} placeholder={akunOtomatis || '@akunmerek'} onChange={(e) => setAkun(e.target.value)} />
-              <span className="muted small">Terisi otomatis dari pengaturan merek. Video bahan yang berlogo akun lain diberi tanda ⚠.</span>
-            </label>
-            <label className="inline inspFull">
-              <input type="checkbox" aria-label="Video bahan jelas milik merek" checked={hak} onChange={(e) => setHak(e.target.checked)} /> Video bahan ini jelas milik merek ini (logo dan teks bawaan boleh ditutup blur)
-            </label>
-            <fieldset className="inspFull buangSet">
-              <legend className="small">Buang kalimat narasi jenis ini otomatis (kalau tidak dicentang, kalimatnya tetap dipakai dan hanya diberi peringatan). Kalimat yang menyebut toko atau merek lain selalu dibuang.</legend>
-              {BUANG.map((b) => (
-                <label key={b.id} className="inline">
-                  <input type="checkbox" aria-label={`Buang ${b.id}`} checked={buang.includes(b.id)} onChange={(e) => setBuang((x) => (e.target.checked ? [...x, b.id] : x.filter((y) => y !== b.id)))} /> {b.label}
-                </label>
-              ))}
-            </fieldset>
-          </div>
-          {batchList && !batchList.tersedia && <div className="muted small">Daftar batch belum bisa dibaca dari mesin ({batchList.alasan}). Ketik nama batch video bahan.</div>}
-          {(batchInfo?.peringatan ?? []).map((p) => (
-            <div key={p} className="notice warn small" aria-label="Peringatan batch">
-              {p}
-            </div>
-          ))}
-          {(() => {
-            const rusak = (batchList?.batches ?? []).filter((b) => b.pustaka_rusak);
-            const dipilih = rusak.find((b) => b.batch === (voBatch || batchName) || b.batch === batchName);
-            if (dipilih) {
-              const pesan = dipilih.peringatan.length ? dipilih.peringatan : [`Batch ${dipilih.batch}: daftar potongannya rusak. Unggah ulang videonya.`];
-              return pesan.map((p) => (
-                <div key={p} className="notice warn small" aria-label="Batch rusak">
-                  {p}
-                </div>
-              ));
-            }
-            return rusak.length ? (
-              <div className="muted small" aria-label="Batch rusak">
-                {rusak.length} batch rusak, unggah ulang videonya.
+              <label>
+                Gaya edit
+                {brand?.presets.length ? (
+                  <select aria-label="Gaya edit" value={preset} onChange={(e) => setPreset(e.target.value)}>
+                    {brand.presets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nama}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input aria-label="Gaya edit" value={preset} maxLength={60} onChange={(e) => setPreset(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
+                )}
+              </label>
+              <SuaraPilihan api={api} kit={brand} value={vo} onChange={setVo} audio="vo" setAudio={() => undefined} sehari />
+              <label>
+                Akun TikTok milik merek ini
+                <input aria-label="Akun sendiri" value={akun} placeholder={akunOtomatis || '@akunmerek'} onChange={(e) => setAkun(e.target.value)} />
+                <span className="muted small">Terisi otomatis dari pengaturan merek. Video bahan yang berlogo akun lain diberi tanda ⚠.</span>
+              </label>
+              <label className="inline inspFull">
+                <input type="checkbox" aria-label="Video bahan jelas milik merek" checked={hak} onChange={(e) => setHak(e.target.checked)} /> Video bahan ini jelas milik merek ini (logo dan teks bawaan boleh ditutup blur)
+              </label>
+              <fieldset className="inspFull buangSet">
+                <legend className="small">Buang kalimat narasi jenis ini otomatis (kalau tidak dicentang, kalimatnya tetap dipakai dan hanya diberi peringatan). Kalimat yang menyebut toko atau merek lain selalu dibuang.</legend>
+                {BUANG.map((b) => (
+                  <label key={b.id} className="inline">
+                    <input type="checkbox" aria-label={`Buang ${b.id}`} checked={buang.includes(b.id)} onChange={(e) => setBuang((x) => (e.target.checked ? [...x, b.id] : x.filter((y) => y !== b.id)))} /> {b.label}
+                  </label>
+                ))}
+              </fieldset>
+              <div className="inspFull small" aria-label="Potongan dikecualikan">
+                {excluded !== null && !modeBaru ? (excluded ? `${excluded} potongan gambar dikecualikan tim untuk batch ini. ` : 'Tidak ada potongan gambar yang dikecualikan. ') : ''}
+                Mau melarang potongan gambar tertentu dipakai?{' '}
+                {onBukaPotongan ? (
+                  <button className="linkBtn small" onClick={onBukaPotongan}>
+                    Buka menu Potongan
+                  </button>
+                ) : (
+                  'Atur di menu Potongan.'
+                )}
               </div>
-            ) : null;
-          })()}
-          {excluded !== null && (
-            <div className="muted small" aria-label="Potongan dikecualikan">
-              {excluded ? `${excluded} potongan gambar dikecualikan tim untuk batch ini (atur di menu Potongan).` : 'Tidak ada potongan gambar yang dikecualikan (atur di menu Potongan).'}
             </div>
-          )}
-          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-            <button className="btn primary" disabled={!!alasanSusun} aria-describedby="alasanSusun" onClick={() => void start()}>
-              {menyusun ? 'Menyusun…' : `▦ Susun ${jumlahSah ?? ''} varian`}
-            </button>
-            {alasanSusun && (
-              <span id="alasanSusun" className="muted small" role="note">
-                {alasanSusun}
-              </span>
-            )}
-          </div>
-          {!!errSusun && (
-            <div className="notice err small" role="alert" aria-label="Susun gagal">
-              {pesanGalat(errSusun)}
-            </div>
-          )}
+          </details>
         </section>
 
-        {job && current && (
-          <section className="card" aria-label="Proses penyusunan">
-            <h2>2 · Proses penyusunan</h2>
-            <ProsesSusun
-              job={job}
-              log={log}
-              onCancel={() => {
-                if (window.confirm('Batalkan penyusunan ini? Hasil yang belum selesai dibuang.')) void api.engineCancel(current.project_id, current.job_id).catch(setError);
-              }}
-            />
-            {!!jobError && <div className="notice warn small">Belum bisa memeriksa kemajuan, mencoba lagi sebentar lagi.</div>}
-            {sent?.job_id === current.job_id && (
-              <p className="muted small" aria-label="Pilihan yang dikirim">
-                Dikirim ke mesin: {sent.text}
-              </p>
+        {tampilKemajuan && (
+          <section className="card" aria-label="Kemajuan">
+            <h2 style={{ margin: '0 0 6px' }}>Kemajuan</h2>
+            <BarisLangkah langkah={langkah} />
+            <Galat error={pisah.error ?? (galatTidakAda(pisah.jobError) ? null : pisah.jobError)} />
+            {pisah.upload && (
+              <div className="muted small" role="status">
+                {pisah.upload}
+              </div>
             )}
-            {job.state === 'ditolak' && <RincianPenolakan alasan={penolakan?.alasan ?? job.alasan} narasi={penolakan?.narasi_tidak_dipakai} calon={penolakan?.calon_ditolak} saran={penolakan?.saran} />}
+            {galatTidakAda(pisah.jobError) && pisah.current && (
+              <div className="notice warn small" role="status" aria-label="Pemisahan tidak ditemukan">
+                Pemisahan ini sudah tidak ada (mungkin proyeknya dihapus).{' '}
+                <button className="btn small" onClick={() => pisah.setCurrent(null)}>
+                  Tutup
+                </button>
+              </div>
+            )}
+            {pisah.job && pisah.current && !pisah.result && (
+              <ProsesSusun
+                job={pisah.job}
+                log={pisah.log}
+                jenis="pisah"
+                onTutup={() => pisah.setCurrent(null)}
+                labelSiap="Selesai dipisah"
+                onCancel={() => {
+                  if (window.confirm('Batalkan pemisahan ini? Video yang belum selesai diproses dibuang.')) void api.engineCancel(pisah.current!.project_id, pisah.current!.job_id).catch(pisah.setError);
+                }}
+              />
+            )}
+            <HasilPisah p={pisah} />
+            {catatanRantai && (
+              <div className="notice small" role="status" aria-label="Catatan susun otomatis">
+                {catatanRantai}
+              </div>
+            )}
+            {job && current && !susunLama && (
+              <div aria-label="Proses penyusunan">
+                <ProsesSusun
+                  job={job}
+                  log={log}
+                  onCancel={() => {
+                    if (window.confirm('Batalkan penyusunan ini? Hasil yang belum selesai dibuang.')) void api.engineCancel(current.project_id, current.job_id).catch(setError);
+                  }}
+                />
+                {!!jobError && <div className="notice warn small">Belum bisa memeriksa kemajuan, mencoba lagi sebentar lagi.</div>}
+                {sent?.job_id === current.job_id && (
+                  <details className="lipatan">
+                    <summary className="small muted">Yang dikirim ke mesin</summary>
+                    <p className="muted small" aria-label="Pilihan yang dikirim">
+                      Dikirim ke mesin: {sent.text}
+                    </p>
+                  </details>
+                )}
+                {job.state === 'ditolak' && <RincianPenolakan alasan={penolakan?.alasan ?? job.alasan} narasi={penolakan?.narasi_tidak_dipakai} calon={penolakan?.calon_ditolak} saran={penolakan?.saran} />}
+              </div>
+            )}
           </section>
         )}
 
@@ -793,26 +1093,33 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
           </section>
         )}
 
-        {table && current && (
+        {table && current && !susunLama && (
           <section className="card" aria-label="Tabel batch" ref={tabelRef}>
             <h2>
-              3 · Daftar varian: {table.jumlah_jadi ?? table.varian.length} dari {table.jumlah_diminta ?? table.varian.length} yang diminta
+              Daftar varian: {table.jumlah_jadi ?? table.varian.length} dari {table.jumlah_diminta ?? table.varian.length} yang diminta
             </h2>
             {table.alasan_kurang && <div className="notice warn small">{table.alasan_kurang}</div>}
             {table.vo_batch && <div className="muted small">Narasi diambil dari batch {table.vo_batch}.</div>}
-            {(table.musik_dilewati?.length ?? 0) > 0 && (
-              <div className="muted small">Pilihan musik diabaikan: Batch Remix hanya memakai narasi.</div>
-            )}
+            {(table.musik_dilewati?.length ?? 0) > 0 && <div className="muted small">Pilihan musik diabaikan: Batch Remix hanya memakai narasi.</div>}
             <RincianPenolakan narasi={table.vo_ditolak} calon={table.calon_ditolak_pesan} saran={table.saran_tindakan} />
-            <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
-              <button className="btn small" onClick={pilihSemua}>
+            <div className="row wrap batchAksiAtas" style={{ gap: 8, alignItems: 'center' }}>
+              <button className="btn primary besar" disabled={!!alasanBuat} aria-describedby="alasanBuatAtas" onClick={() => void buatVideo()}>
+                {labelTombolBuat}
+              </button>
+              <button className="btn" onClick={pilihSemua}>
                 Pilih semua yang aman
               </button>
-              <button className="btn small" onClick={buangSemua}>
+              <button className="linkBtn small" onClick={buangSemua}>
                 Buang semua
               </button>
-              {jumlahBertanda > 0 && <span className="muted small">{jumlahBertanda} varian bertanda ⚠. Klik tandanya untuk membaca alasannya.</span>}
+              <span className="muted small">{dipilih} dipilih</span>
+              {catatanTombol && (
+                <div id="alasanBuatAtas" className="muted small" style={{ flexBasis: '100%' }} role="note">
+                  {catatanTombol}
+                </div>
+              )}
             </div>
+            {jumlahBertanda > 0 && <div className="muted small">{jumlahBertanda} varian bertanda ⚠. Klik tandanya untuk membaca alasannya.</div>}
             {catatanPilih && (
               <div className="notice warn small" role="status" aria-label="Catatan pilih semua">
                 {catatanPilih}
@@ -825,8 +1132,12 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
                     <th title="Nomor varian">Varian</th>
                     <th title="Kalimat pembuka video">Kalimat pembuka</th>
                     <th title="Narasi (suara orang bicara) yang dipakai">Narasi</th>
-                    <th title="Jumlah potongan gambar yang dipakai">Potongan</th>
-                    <th title="Panjang video">Durasi</th>
+                    <th className="kolomRinci" title="Jumlah potongan gambar yang dipakai">
+                      Potongan
+                    </th>
+                    <th className="kolomRinci" title="Panjang video">
+                      Durasi
+                    </th>
                     <th title="Hasil pemeriksaan otomatis. Klik tandanya untuk membaca alasannya.">Cek otomatis</th>
                     <th title="Pilih untuk dibuat jadi video, atau buang">Keputusan</th>
                   </tr>
@@ -857,8 +1168,12 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
                           </td>
                           <td data-label="Kalimat pembuka">{v.hook ?? '–'}</td>
                           <td data-label="Narasi">{v.vo ?? '–'}</td>
-                          <td data-label="Potongan">{v.shot?.length ?? 0}</td>
-                          <td data-label="Durasi">{typeof v.durasi === 'number' ? `${v.durasi.toFixed(1).replace('.', ',')} dtk` : '–'}</td>
+                          <td className="kolomRinci" data-label="Potongan">
+                            {v.shot?.length ?? 0}
+                          </td>
+                          <td className="kolomRinci" data-label="Durasi">
+                            {typeof v.durasi === 'number' ? `${v.durasi.toFixed(1).replace('.', ',')} dtk` : '–'}
+                          </td>
                           <td data-label="Cek otomatis">
                             {tanda || adaIsi ? (
                               <button
@@ -866,7 +1181,12 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
                                 aria-expanded={alasanTerbuka}
                                 aria-label={tanda ? `Alasan peringatan ${v.id}` : `Catatan ${v.id}`}
                                 title="Klik untuk membaca alasannya"
-                                onClick={() => setAlasanOpen((o) => ({ ...o, [v.id]: !o[v.id] }))}
+                                onClick={() =>
+                                  setAlasanOpen((o) => ({
+                                    ...o,
+                                    [v.id]: !o[v.id],
+                                  }))
+                                }
                               >
                                 {tanda ? '⚠ lihat alasan' : `✓ ${(v.peringatan?.length ?? 0) + (v.kalimat_dibuang?.length ?? 0)} catatan`}
                               </button>
@@ -885,8 +1205,15 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
                                   title={s === 'disetujui' && rusakOf(v.id) ? `Tidak bisa dipilih: ${rusakOf(v.id)}` : s === 'disetujui' && tanda ? 'Bertanda ⚠: baca alasannya dulu, lalu pilih kalau yakin' : undefined}
                                   onClick={() => {
                                     // Varian ⚠ yang dipilih satu-satu: alasannya langsung ditampilkan supaya terbaca.
-                                    if (s === 'disetujui' && tanda && draft[v.id] !== 'disetujui') setAlasanOpen((o) => ({ ...o, [v.id]: true }));
-                                    setDraft((d) => ({ ...d, [v.id]: d[v.id] === s ? 'usul' : s }));
+                                    if (s === 'disetujui' && tanda && draft[v.id] !== 'disetujui')
+                                      setAlasanOpen((o) => ({
+                                        ...o,
+                                        [v.id]: true,
+                                      }));
+                                    setDraft((d) => ({
+                                      ...d,
+                                      [v.id]: d[v.id] === s ? 'usul' : s,
+                                    }));
                                   }}
                                 >
                                   {s === 'disetujui' ? '✓ Pilih' : '✕ Buang'}
@@ -927,7 +1254,7 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
             </div>
             <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <button className="btn primary" disabled={!!alasanBuat} aria-describedby="alasanBuat" onClick={() => void buatVideo()}>
-                {fase === 'simpan' ? `Menyimpan ${changed.length} pilihan…` : fase === 'buat' ? 'Memulai pembuatan video…' : labelBuat(syaratBuat)}
+                {labelTombolBuat}
               </button>
               <button className="btn" disabled={!!alasanSimpan} title={alasanSimpan ?? 'Simpan pilihan tanpa membuat video dulu'} onClick={() => void simpanSaja()}>
                 Simpan pilihan saja ({changed.length})
@@ -970,10 +1297,12 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
               )}
             </div>
             {rendered && (
-              <div className={`notice small ${rendered.jobs.some((j) => ['failed', 'blocked'].includes(pantau.status?.varian.find((v) => v.project_id === j.project_id)?.render?.status ?? j.status)) ? 'warn' : ''}`} role="status" aria-label="Hasil pembuatan video">
-                {rendered.jobs.length
-                  ? `${rendered.jobs.length} video masuk antrean. Tiap video otomatis diunduh begitu selesai (jangan tutup tab ini).`
-                  : 'Tidak ada video yang dibuat kali ini.'}
+              <div
+                className={`notice small ${rendered.jobs.some((j) => ['failed', 'blocked'].includes(pantau.status?.varian.find((v) => v.project_id === j.project_id)?.render?.status ?? j.status)) ? 'warn' : ''}`}
+                role="status"
+                aria-label="Hasil pembuatan video"
+              >
+                {rendered.jobs.length ? `${rendered.jobs.length} video masuk antrean. Tiap video otomatis diunduh begitu selesai (jangan tutup tab ini).` : 'Tidak ada video yang dibuat kali ini.'}
                 {rendered.jobs.length > 0 && (
                   <ul style={{ margin: '4px 0 0' }}>
                     {rendered.jobs.map((j) => {
@@ -985,11 +1314,7 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
                           <b>{namaOf(j.project_id)}</b>: {ketRender(sekarang)}
                           {pantau.unduhGagal[j.job_id] && ' (unduhan otomatis tidak berhasil, pakai tombol Unduh)'}{' '}
                           {selesai && (
-                            <button
-                              className="linkBtn small"
-                              aria-label={`Unduh ${namaOf(j.project_id)}`}
-                              onClick={() => void unduhVideo(api, j.project_id, sv?.output_name ?? j.output?.name ?? j.output_name)}
-                            >
+                            <button className="linkBtn small" aria-label={`Unduh ${namaOf(j.project_id)}`} onClick={() => void unduhVideo(api, j.project_id, sv?.output_name ?? j.output?.name ?? j.output_name)}>
                               Unduh
                             </button>
                           )}
@@ -1017,15 +1342,6 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
 
         {(jobs.length > 0 || tersembunyi.size > 0 || lihatTersembunyi || !!riwayatNote || !!riwayatError) && (
           <section className="card" aria-label="Batch sebelumnya">
-            <div className="row" style={{ alignItems: 'center', gap: 8 }}>
-              <h2 style={{ margin: 0 }}>{lihatTersembunyi ? 'Batch yang disembunyikan' : 'Batch sebelumnya'}</h2>
-              <div className="spacer" style={{ flex: 1 }} />
-              {(tersembunyi.size > 0 || lihatTersembunyi) && (
-                <button className="linkBtn small" onClick={() => setLihatTersembunyi((x) => !x)}>
-                  {lihatTersembunyi ? '← kembali ke daftar biasa' : `lihat yang disembunyikan (${tersembunyi.size})`}
-                </button>
-              )}
-            </div>
             {riwayatNote && (
               <div className="notice small ok" role="status" aria-label="Hasil ubah riwayat">
                 {riwayatNote.text}{' '}
@@ -1037,58 +1353,72 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
               </div>
             )}
             {!!riwayatError && <Galat error={riwayatError} />}
-            {!jobs.length && <div className="muted small">{lihatTersembunyi ? 'Tidak ada batch yang disembunyikan.' : tersembunyi.size ? 'Semua batch lama sedang disembunyikan.' : 'Belum ada batch.'}</div>}
-            <div className="tableScroll">
-              <table className="list riwayatTable">
-                <thead>
-                  <tr>
-                    <th>Tanggal</th>
-                    <th>Merek</th>
-                    <th>Batch</th>
-                    <th>Hasil</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {jobs.map((j) => {
-                    const p = projects.find((x) => x.project_id === j.project_id);
-                    const merek = brands.find((b) => b.brand_id === (p?.brand_id || defaultBrandId))?.name ?? '–';
-                    return (
-                      <tr key={`${j.project_id}/${j.job_id}`}>
-                        <td data-label="Tanggal">{tanggalRiwayat(j.created_at)}</td>
-                        <td data-label="Merek">{merek}</td>
-                        <td data-label="Batch">{p?.name ?? j.project_id}</td>
-                        <td data-label="Hasil">{j.state === 'siap' ? ketRingkasRiwayat(ringkas[`${j.project_id}/${j.job_id}`]) : '–'}</td>
-                        <td data-label="Status">{labelStatusSusun(j)}</td>
-                        <td data-label="">
-                          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                            <button className="btn small" onClick={() => bukaRiwayat(j)}>
-                              Buka
-                            </button>
-                            {lihatTersembunyi ? (
-                              <button className="btn small" disabled={busy} aria-label="Tampilkan lagi" onClick={() => void ubahRiwayat(j.project_id, 'tampil')}>
-                                Tampilkan lagi
+            <details className="lipatan riwayatLipat">
+              <summary>
+                <b>{lihatTersembunyi ? 'Batch yang disembunyikan' : 'Batch sebelumnya'}</b> <span className="muted small">({jobs.length})</span>
+              </summary>
+              <div className="row" style={{ alignItems: 'center', gap: 8 }}>
+                <div className="spacer" style={{ flex: 1 }} />
+                {(tersembunyi.size > 0 || lihatTersembunyi) && (
+                  <button className="linkBtn small" onClick={() => setLihatTersembunyi((x) => !x)}>
+                    {lihatTersembunyi ? '← kembali ke daftar biasa' : `lihat yang disembunyikan (${tersembunyi.size})`}
+                  </button>
+                )}
+              </div>
+              {!jobs.length && <div className="muted small">{lihatTersembunyi ? 'Tidak ada batch yang disembunyikan.' : tersembunyi.size ? 'Semua batch lama sedang disembunyikan.' : 'Belum ada batch.'}</div>}
+              <div className="tableScroll">
+                <table className="list riwayatTable">
+                  <thead>
+                    <tr>
+                      <th>Tanggal</th>
+                      <th>Merek</th>
+                      <th>Batch</th>
+                      <th>Hasil</th>
+                      <th>Status</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {jobs.map((j) => {
+                      const p = projects.find((x) => x.project_id === j.project_id);
+                      const merek = brands.find((b) => b.brand_id === (p?.brand_id || defaultBrandId))?.name ?? '–';
+                      return (
+                        <tr key={`${j.project_id}/${j.job_id}`}>
+                          <td data-label="Tanggal">{tanggalRiwayat(j.created_at)}</td>
+                          <td data-label="Merek">{merek}</td>
+                          <td data-label="Batch">{p?.name ?? j.project_id}</td>
+                          <td data-label="Hasil">{j.state === 'siap' ? ketRingkasRiwayat(ringkas[`${j.project_id}/${j.job_id}`]) : '–'}</td>
+                          <td data-label="Status">{labelStatusSusun(j)}</td>
+                          <td data-label="">
+                            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                              <button className="btn small" onClick={() => bukaRiwayat(j)}>
+                                Buka
                               </button>
-                            ) : (
-                              <button className="btn small" disabled={busy} aria-label="Sembunyikan" title="Sembunyikan dari daftar ini (bisa ditampilkan lagi)" onClick={() => void ubahRiwayat(j.project_id, 'sembunyi')}>
-                                Sembunyikan
+                              {lihatTersembunyi ? (
+                                <button className="btn small" disabled={busy} aria-label="Tampilkan lagi" onClick={() => void ubahRiwayat(j.project_id, 'tampil')}>
+                                  Tampilkan lagi
+                                </button>
+                              ) : (
+                                <button className="btn small" disabled={busy} aria-label="Sembunyikan" title="Sembunyikan dari daftar ini (bisa ditampilkan lagi)" onClick={() => void ubahRiwayat(j.project_id, 'sembunyi')}>
+                                  Sembunyikan
+                                </button>
+                              )}
+                              <button className="btn small" disabled={busy} aria-label="Hapus" title="Pindah ke Sampah (bisa dikembalikan)" onClick={() => void ubahRiwayat(j.project_id, 'hapus')}>
+                                🗑 Hapus
                               </button>
-                            )}
-                            <button className="btn small" disabled={busy} aria-label="Hapus" title="Pindah ke Sampah (bisa dikembalikan)" onClick={() => void ubahRiwayat(j.project_id, 'hapus')}>
-                              🗑 Hapus
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className="muted small" style={{ marginTop: 6 }}>
-              Satu baris = satu kali Susun. Sembunyikan atau Hapus berlaku untuk seluruh proyek batch itu. Bahan yang sudah dipakai merek ini tetap terhitung terpakai walaupun batch disembunyikan atau dihapus, supaya video baru tidak mengulang bahan lama.
-            </div>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="muted small" style={{ marginTop: 6 }}>
+                Satu baris = satu kali Susun. Sembunyikan atau Hapus berlaku untuk seluruh proyek batch itu. Bahan yang sudah dipakai merek ini tetap terhitung terpakai walaupun batch disembunyikan atau dihapus, supaya video baru tidak
+                mengulang bahan lama.
+              </div>
+            </details>
           </section>
         )}
       </div>
