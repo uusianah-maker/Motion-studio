@@ -8,6 +8,8 @@ import { onlyKeys } from '../routes.js';
 import {
   KUNCI_ADEGAN_RE,
   MT2_GAMBAR_KOSONG,
+  MT2_MAKS_PERBAIKI,
+  MT2_MAKS_PERINTAH,
   type Mt2AdeganPilihan,
   type Mt2Berkas,
   type Mt2Deps,
@@ -70,7 +72,7 @@ const labelTugas = (item: Mt2ItemAdegan, adegan: string) => `${item.variasi_id.t
 
 // ------------------------------------------------------------------ references + prompt (pure parts are exported for tests)
 
-export type GrupAcuan = 'muka' | 'badan' | 'produk' | 'lokasi' | 'pose';
+export type GrupAcuan = 'dasar' | 'muka' | 'badan' | 'produk' | 'lokasi' | 'pose';
 export interface CalonAcuan {
   grup: GrupAcuan;
   /** Short Indonesian words for the prompt ("muka depan"). */
@@ -78,17 +80,18 @@ export interface CalonAcuan {
   /** Stored file (muka / badan / produk / lokasi). The pose frame has none: it is read from the transfer job. */
   file: string | null;
 }
-const URUT_GRUP: GrupAcuan[] = ['muka', 'badan', 'produk', 'lokasi', 'pose'];
+const URUT_GRUP: GrupAcuan[] = ['dasar', 'muka', 'badan', 'produk', 'lokasi', 'pose'];
 
 /**
  * Which references go to the engine, within what it can take. Most important first when space is
  * short: face, then every product, the pose frame, the location, the body; the rest fill what is left.
  * The answer keeps the fixed order face → body → product → location → pose.
+ * "Perbaiki": the current picture ('dasar') always goes, first.
  */
 export function pilihAcuan(calon: readonly CalonAcuan[], batas: number): CalonAcuan[] {
   const pilih = new Set<CalonAcuan>();
   const per = (g: GrupAcuan) => calon.filter((c) => c.grup === g);
-  for (const g of ['muka', 'produk', 'pose', 'lokasi', 'badan'] as GrupAcuan[]) {
+  for (const g of ['dasar', 'muka', 'produk', 'pose', 'lokasi', 'badan'] as GrupAcuan[]) {
     const isi = per(g);
     for (const c of g === 'produk' ? isi : isi.slice(0, 1)) if (pilih.size < batas) pilih.add(c);
   }
@@ -96,10 +99,29 @@ export function pilihAcuan(calon: readonly CalonAcuan[], batas: number): CalonAc
   return URUT_GRUP.flatMap((g) => per(g).filter((c) => pilih.has(c)));
 }
 
+/**
+ * Words the team typed for the engine → clean text: control characters out, spaces tidied, at most `maks` letters.
+ * '' when nothing is left. Throws 400 when too long (the screen shows the limit).
+ */
+export function rapikanPerintah(x: unknown, maks: number, nama: string): string {
+  if (typeof x !== 'string') throw bad(`${nama} harus teks`);
+  const t = x
+    .replace(/\r\n?/g, '\n')
+    // eslint-disable-next-line no-control-regex -- removing control characters is the point
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')
+    .split('\n')
+    .map((b) => b.replace(/[ \t]+/g, ' ').trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (t.length > maks) throw bad(`${nama} terlalu panjang (maksimal ${maks} huruf)`);
+  return t;
+}
+
 const RAMBUT_KATA: Record<(typeof RAMBUT)[number], string> = { panjang_lurus: 'rambut panjang lurus', panjang_ikal: 'rambut panjang ikal', sebahu: 'rambut sebahu', pendek: 'rambut pendek', hijab: 'berhijab' };
 
 /** The prompt of one scene picture: the engine's scene text plus the locks (face, product, place, pose). */
-export function susunPrompt(i: { scene: Pick<TransferScene, 'prompt_gambar'>; karakter: Pick<Mt2Karakter, 'nama' | 'atribut'>; produk: readonly Pick<Mt2Produk, 'nama' | 'jenis'>[]; lokasi: Pick<Mt2Lokasi, 'nama'>; acuan: readonly Pick<CalonAcuan, 'label'>[]; tanpaWajah?: boolean }): string {
+export function susunPrompt(i: { scene: Pick<TransferScene, 'prompt_gambar'>; karakter: Pick<Mt2Karakter, 'nama' | 'atribut'>; produk: readonly Pick<Mt2Produk, 'nama' | 'jenis'>[]; lokasi: Pick<Mt2Lokasi, 'nama'>; acuan: readonly Pick<CalonAcuan, 'label'>[]; tanpaWajah?: boolean; tambahan?: string | null }): string {
   const at = i.karakter.atribut;
   const ciri = [`bentuk badan ${at.bentuk}`, `tinggi sekitar ${at.tinggi_cm} cm`, RAMBUT_KATA[at.rambut], at.catatan.trim()].filter(Boolean).join(', ');
   const pakaian = i.produk.length ? i.produk.map((p) => p.nama).join(' + ') : 'pakaian dari foto produk';
@@ -108,6 +130,7 @@ export function susunPrompt(i: { scene: Pick<TransferScene, 'prompt_gambar'>; ka
     '',
     `ADEGAN: ${i.scene.prompt_gambar.trim() || 'ikuti gambar pose adegan'}`,
     '',
+    ...(i.tambahan?.trim() ? ['PERINTAH TAMBAHAN DARI TIM (wajib diikuti):', i.tambahan.trim(), ''] : []),
     'GAMBAR ACUAN (sesuai urutan yang dikirim):',
     ...i.acuan.map((a, n) => `${n + 1}. ${a.label}`),
     '',
@@ -125,6 +148,17 @@ export function susunPrompt(i: { scene: Pick<TransferScene, 'prompt_gambar'>; ka
     `- Lokasi: ${i.lokasi.nama}, sama dengan gambar acuan lokasi.`,
     '- Pose, gerakan, dan sudut kamera: ikuti gambar pose adegan.',
     i.tanpaWajah ? '- Tanpa teks, logo, atau watermark. Tangan dan jari normal. Kepala tetap di luar bingkai.' : '- Tanpa teks, logo, atau watermark. Tangan dan jari normal. Wajah tidak berubah bentuk.',
+  ].join('\n');
+}
+
+/** "Perbaiki gambar ini": the current picture is the base, only the team's words change it. */
+export function tambahPerbaikan(prompt: string, perbaiki: string): string {
+  return [
+    prompt,
+    '',
+    'PERBAIKAN (paling penting): gambar acuan "gambar hasil sebelumnya" sudah hampir benar.',
+    'Pertahankan semua yang ada di gambar itu (orang, pakaian, lokasi, cahaya, ukuran), hanya ubah ini:',
+    perbaiki,
   ].join('\n');
 }
 
@@ -208,7 +242,7 @@ async function tentukanItem(ws: Workspace, deps: Mt2Deps, k: Konteks, p: Mt2Adeg
       if (!kunciScene.has(it.kunci)) throw new ApiError(404, 'NOT_FOUND', `Adegan ${it.kunci} tidak ada di video contoh`);
       const s = sasaranItem(it.variasi_id, it.kunci);
       if (sedangDibuatDi(deps, k.inti.project_id, s)) throw new ApiError(409, 'CONFLICT', pesanSedangDibuat(it.variasi_id, it.kunci));
-      out.set(s, { variasi_id: it.variasi_id, kunci: it.kunci });
+      out.set(s, { ...it });
     }
   } else {
     const ids = p.variasi_ids ?? [...aktifIds];
@@ -236,8 +270,15 @@ function bacaPilihan(body: Record<string, unknown>, bolehToken = false): Mt2Adeg
     out.item = (body.item as unknown[]).map((x) => {
       const o = (x ?? {}) as Record<string, unknown>;
       if (typeof o.variasi_id !== 'string' || !VARIASI_ID_RE.test(o.variasi_id) || typeof o.kunci !== 'string' || !KUNCI_ADEGAN_RE.test(o.kunci)) throw bad('item tidak valid');
-      return { variasi_id: o.variasi_id, kunci: o.kunci };
+      const it: Mt2ItemAdegan = { variasi_id: o.variasi_id, kunci: o.kunci };
+      if (o.perintah !== undefined) it.perintah = o.perintah === null ? null : rapikanPerintah(o.perintah, MT2_MAKS_PERINTAH, 'Perintah') || null;
+      if (o.perbaiki !== undefined) {
+        const t = rapikanPerintah(o.perbaiki, MT2_MAKS_PERBAIKI, 'Perbaikan');
+        if (t) it.perbaiki = t;
+      }
+      return it;
     });
+    if (out.item.length > 1 && out.item.some((x) => x.perintah !== undefined || x.perbaiki !== undefined)) throw bad('Perintah sendiri dan perbaikan hanya untuk satu gambar sekali kirim');
   }
   if (out.item && out.variasi_ids) throw bad('Pilih salah satu: variasi_ids atau item');
   if (body.mesin !== undefined) {
@@ -350,12 +391,19 @@ export const adeganRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
             if (p.mesin !== mesin) throw new ApiError(428, 'NOT_APPROVED', 'Mesin gambar berubah sejak perkiraan dibuat. Minta perkiraan baru.');
 
             const sceneDari = new Map(k.adegan.map((a) => [kunciAdegan(a.id), a]));
+            const barisLama = await bacaAdegan(ws, pid);
             const rencana = items.map((it) => {
               const scene = sceneDari.get(it.kunci)!;
               const bh = bahan.get(it.variasi_id)!;
+              const lama = barisLama.find((x) => x.variasi_id === it.variasi_id && x.kunci === it.kunci);
+              if (it.perbaiki && lama?.gambar.status !== 'siap') throw pre('Gambar ini belum ada. Buat dulu, baru bisa diperbaiki.');
               const calon = [...bh.calon, { grup: 'pose', label: 'gambar pose adegan (ikuti pose, gerak, dan sudut kamera ini)', file: null } as CalonAcuan];
+              if (it.perbaiki) calon.push({ grup: 'dasar', label: 'gambar hasil sebelumnya (perbaiki gambar ini)', file: gambarAdeganPath(ws, pid, it.variasi_id, it.kunci) });
               const acuan = pilihAcuan(calon, BATAS_ACUAN[mesin]);
-              const prompt = susunPrompt({ scene, karakter: bh.karakter, produk: bh.produk, lokasi: bh.lokasi, acuan, tanpaWajah: (k.inti.wajah ?? 'pakai') === 'tanpa' });
+              // The team's own prompt (sent now, or saved earlier for this picture) replaces the automatic one.
+              const sendiri = it.perintah !== undefined ? it.perintah : (lama?.perintah_sendiri ?? null);
+              const dasar = sendiri ?? susunPrompt({ scene, karakter: bh.karakter, produk: bh.produk, lokasi: bh.lokasi, acuan, tanpaWajah: (k.inti.wajah ?? 'pakai') === 'tanpa', tambahan: k.inti.perintah_tambahan });
+              const prompt = it.perbaiki ? tambahPerbaikan(dasar, it.perbaiki) : dasar;
               return { it, scene, acuan, prompt };
             });
 
@@ -367,6 +415,7 @@ export const adeganRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
                 if (row.gambar.status === 'siap') dahuluSiap.push(structuredClone(row));
                 row.adegan_id = r.scene.id;
                 row.prompt = r.prompt;
+                if (r.it.perintah !== undefined) row.perintah_sendiri = r.it.perintah;
                 row.gambar.status = 'antre'; // the old decision stays until a new picture really arrives (a cancelled or failed redo keeps it)
                 row.gambar.alasan = null;
                 row.gambar.diubah_at = deps.now();

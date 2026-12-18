@@ -5,8 +5,8 @@ import { type Workspace, createProject, engineJobDir, isJobId, listProjectIds, r
 import { ApiError } from '../errors.js';
 import { readJsonBody } from '../http.js';
 import { onlyKeys } from '../routes.js';
-import { MT2_DURASI_MAX, MT2_DURASI_MIN, MT2_MAKS_LOKASI_PUSTAKA, type Mt2AturProyek, type Mt2CatatanKeputusan, type Mt2Deps, type Mt2MesinGambar, type Mt2ProyekInti, type Mt2ProyekRingkas, type Mt2Ref } from './kontrak.js';
-import { perbaikiAdeganTerhenti } from './adegan.js';
+import { MT2_DURASI_MAX, MT2_DURASI_MIN, MT2_MAKS_LOKASI_PUSTAKA, MT2_MAKS_TAMBAHAN, type Mt2AturProyek, type Mt2CatatanKeputusan, type Mt2Deps, type Mt2MesinGambar, type Mt2ProyekInti, type Mt2ProyekRingkas, type Mt2Ref } from './kontrak.js';
+import { perbaikiAdeganTerhenti, rapikanPerintah } from './adegan.js';
 import { mulaiAmbilMusik, perbaikiMusikTerhenti } from './musik.js';
 import { bacaInti, bacaKarakter, bacaPustakaLokasi, baruId, catatKeputusan, cekId, dirProyek, fileProyek, ubahJson } from './simpan.js';
 import { bacaRef, bungkusStorage, muatInti, olehDari, ringkasProyek, susunProyekView } from './tampilan.js';
@@ -21,7 +21,7 @@ import { bacaRef, bungkusStorage, muatInti, olehDari, ringkasProyek, susunProyek
  */
 
 const MESIN: readonly Mt2MesinGambar[] = ['gpt_image', 'nano_banana'];
-const ATUR_KEYS = ['expected_revision', 'transfer_job_id', 'karakter_id', 'lokasi_ids', 'mesin_gambar', 'mesin_gerak', 'wajah', 'durasi_target'];
+const ATUR_KEYS = ['expected_revision', 'transfer_job_id', 'karakter_id', 'lokasi_ids', 'mesin_gambar', 'mesin_gerak', 'wajah', 'perintah_tambahan', 'durasi_target'];
 const bad = (m: string) => new ApiError(400, 'BAD_REQUEST', m);
 
 /** The reference video of an engine job (`$sumber` in refs.json), or null. */
@@ -191,6 +191,12 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           ubah.wajah = body.wajah;
           const dulu = inti.wajah ?? 'pakai';
           if (ubah.wajah !== dulu) log.push({ apa: 'proyek.wajah', sasaran: 'proyek', dari: dulu, jadi: ubah.wajah, skor: null });
+        }
+        if ('perintah_tambahan' in body) {
+          const t = body.perintah_tambahan === null ? null : rapikanPerintah(body.perintah_tambahan, MT2_MAKS_TAMBAHAN, 'Perintah tambahan') || null;
+          ubah.perintah_tambahan = t;
+          const dulu = inti.perintah_tambahan ?? null;
+          if (t !== dulu) log.push({ apa: 'proyek.perintah_tambahan', sasaran: 'proyek', dari: dulu, jadi: t, skor: null });
         }
         if ('durasi_target' in body) {
           const d = body.durasi_target;

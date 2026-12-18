@@ -1,9 +1,17 @@
-import { useState } from 'react';
-import { MT2_MESIN_GAMBAR_LABEL, kunciAdegan } from '../../../../../packages/core/dist/storage/mt2.js';
+import { useEffect, useState } from 'react';
+import { MT2_MAKS_PERBAIKI, MT2_MAKS_PERINTAH, MT2_MAKS_TAMBAHAN, MT2_MESIN_GAMBAR_LABEL, kunciAdegan } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Mt2GambarAdegan, Mt2ItemAdegan, Mt2MesinGambar } from '../../mt2Api';
 import { DaftarTugas, GambarBlob, Kaki, PerkiraanBox, TombolBerkas, salinTeks } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { detik, jumlahAktif, nomorVariasi, statusAdegan } from './helpers';
+
+/** The prompt the team starts editing from: their own one, else the last one sent without a "perbaiki" part. */
+export function perintahAwal(a: Pick<Mt2GambarAdegan, 'prompt' | 'perintah_sendiri'> | undefined): string {
+  if (a?.perintah_sendiri) return a.perintah_sendiri;
+  const p = a?.prompt ?? '';
+  const i = p.indexOf('\n\nPERBAIKAN (paling penting)');
+  return i >= 0 ? p.slice(0, i) : p;
+}
 
 /** Step 5: one picture per scene per variation (estimate + engine choice first, then ✓ / ↻ / ⬆ per picture). */
 export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
@@ -13,6 +21,25 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
   const [vidPilih, setVid] = useState('');
   const vid = aktifV.some((x) => x.variasi_id === vidPilih) ? vidPilih : (aktifV[0]?.variasi_id ?? '');
   const [ulang, setUlang] = useState<Mt2ItemAdegan | null>(null);
+  // The open "buat ulang / perbaiki / perintah" box: what the team typed for that one picture.
+  const [perbaiki, setPerbaiki] = useState('');
+  const [perintah, setPerintah] = useState('');
+  const [ubahPerintah, setUbahPerintah] = useState(false);
+  const [tambahan, setTambahan] = useState(proyek.inti.perintah_tambahan ?? '');
+  useEffect(() => setTambahan(proyek.inti.perintah_tambahan ?? ''), [proyek.inti.perintah_tambahan]);
+  const bukaUlang = (it: Mt2ItemAdegan, a: Mt2GambarAdegan | undefined, mode: 'ulang' | 'perbaiki' | 'perintah') => {
+    setUlang(it);
+    setPerbaiki('');
+    setPerintah(perintahAwal(a));
+    setUbahPerintah(mode === 'perintah');
+  };
+  const simpanTambahan = () =>
+    void jalankan(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, perintah_tambahan: tambahan.trim() || null })).then((p) => {
+      if (p) {
+        ctx.setProyek(p);
+        ctx.catat(tambahan.trim() ? 'Perintah tambahan disimpan ✓ Berlaku untuk gambar yang dibuat berikutnya.' : 'Perintah tambahan dihapus.');
+      }
+    });
   const mesin = proyek.inti.mesin_gambar;
   const belumSiap = proyek.adegan.filter((a) => a.gambar.status !== 'siap').length;
   const kunciEstimasi = `${mesin}:${aktifV.map((v) => v.variasi_id).join(',')}:${proyek.adegan.filter((a) => a.gambar.status === 'siap').length}:${transfer?.adegan.length ?? 0}`;
@@ -56,6 +83,34 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
           </PerkiraanBox>
         )
       )}
+      {aktifV.length > 0 && (
+        <div className="card mt2Gap" data-perintah-tambahan>
+          <label className="mt2Inline" style={{ display: 'block' }}>
+            <b>Perintah tambahan untuk semua gambar</b>
+            <span className="mt2Meta"> · berlaku untuk semua adegan di proyek ini, dikirim ke AI bersama perintah otomatis</span>
+            <textarea
+              aria-label="Perintah tambahan untuk semua gambar"
+              rows={3}
+              style={{ width: '100%', marginTop: 6 }}
+              maxLength={MT2_MAKS_TAMBAHAN}
+              placeholder="Contoh: badan selalu menghadap kamera, kemeja dimasukkan ke celana, cahaya terang seperti siang hari."
+              value={tambahan}
+              disabled={busy || readOnly}
+              onChange={(e) => setTambahan(e.target.value)}
+            />
+          </label>
+          {!readOnly && (
+            <div className="row" style={{ gap: 8, marginTop: 4 }}>
+              <button className="btn small primary" disabled={busy || tambahan.trim() === (proyek.inti.perintah_tambahan ?? '')} onClick={simpanTambahan}>
+                Simpan perintah tambahan
+              </button>
+              <span className="mt2Meta">
+                {tambahan.length}/{MT2_MAKS_TAMBAHAN} huruf. Gambar yang sudah jadi tidak berubah; buat ulang gambar yang mau ikut perintah ini.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
       <DaftarTugas tugas={tugas} judul="Proses gambar adegan" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.adeganBatal(pid)).then((r) => r && ctx.setProyek(r.proyek))} />
 
       {aktifV.length > 0 && (
@@ -96,6 +151,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
                     <span className={`mt2Tag ${st.kelas}`}>{st.teks}</span>
                     {a?.gambar.alasan && (a.gambar.status === 'gagal' || a.gambar.status === 'siap') && <div className="mt2Meta mt2Warn">{a.gambar.alasan}</div>}
                     {a?.gambar.sumber === 'manual' && <span className="mt2Meta"> · diganti manual</span>}
+                    {a?.perintah_sendiri && <div className="mt2Meta">✎ memakai perintah sendiri</div>}
                     {a?.prompt && (
                       <details className="small">
                         <summary>Lihat perintah AI</summary>
@@ -106,12 +162,18 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
                       </details>
                     )}
                     {!readOnly && (
-                      <div className="row" style={{ marginTop: 8, gap: 4 }}>
+                      <div className="row" style={{ marginTop: 8, gap: 4, flexWrap: 'wrap' }}>
                         <button className="btn small" title="Setujui / batalkan setuju" aria-label={`Setujui adegan ${i + 1}`} disabled={busy || a?.gambar.status !== 'siap'} onClick={() => a && putuskan(a, a.keputusan !== 'setuju')}>
                           ✓
                         </button>
-                        <button className="btn small" title="Buat ulang gambar ini" aria-label={`Buat ulang adegan ${i + 1}`} disabled={busy || !a || a.gambar.status === 'antre' || a.gambar.status === 'membuat'} onClick={() => setUlang({ variasi_id: vid, kunci: s.kunci })}>
+                        <button className="btn small" title="Buat ulang gambar ini" aria-label={`Buat ulang adegan ${i + 1}`} disabled={busy || !a || a.gambar.status === 'antre' || a.gambar.status === 'membuat'} onClick={() => bukaUlang({ variasi_id: vid, kunci: s.kunci }, a, 'ulang')}>
                           ↻
+                        </button>
+                        <button className="btn small" title="Perbaiki gambar ini (gambar sekarang jadi dasar)" aria-label={`Perbaiki adegan ${i + 1}`} disabled={busy || a?.gambar.status !== 'siap'} onClick={() => bukaUlang({ variasi_id: vid, kunci: s.kunci }, a, 'perbaiki')}>
+                          ✎ Perbaiki
+                        </button>
+                        <button className="btn small" title="Tulis sendiri perintah ke AI untuk gambar ini" aria-label={`Perintah adegan ${i + 1}`} disabled={busy || !a || a.gambar.status === 'antre' || a.gambar.status === 'membuat'} onClick={() => bukaUlang({ variasi_id: vid, kunci: s.kunci }, a, 'perintah')}>
+                          ✎ Perintah
                         </button>
                         <TombolBerkas teks="⬆ Ganti" aria={`Ganti gambar adegan ${i + 1} dengan file sendiri`} disabled={busy || !a || a.gambar.status === 'antre' || a.gambar.status === 'membuat'} onPilih={(f) => void jalankan(() => mt2.adeganGanti(pid, vid, s.kunci, f)).then((p) => p && ctx.setProyek(p))} />
                       </div>
@@ -122,22 +184,71 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
             })}
             {sceneList.length === 0 && <p className="mt2Meta">Adegan video contoh belum terbaca. Selesaikan langkah 1 dulu.</p>}
           </div>
-          {v && ulang && !readOnly && (
-            <PerkiraanBox
-              otomatis
-              judul={`Buat ulang ${nomorVariasi(ulang.variasi_id)} · adegan ${ulang.kunci.slice(1)}`}
-              kunci={`${ulang.variasi_id}/${ulang.kunci}:${mesin}`}
-              ambil={() => mt2.adeganPerkiraan(pid, { item: [ulang] })}
-              setuju={async (token) => {
-                const r = await mt2.adeganBuat(pid, { item: [ulang] }, token);
-                ctx.setProyek(r.proyek);
-                setUlang(null);
-              }}
-              labelSetuju="Setuju, buat ulang"
-              gulir
-              onBatal={() => setUlang(null)}
-            />
-          )}
+          {v && ulang && !readOnly && (() => {
+            const a = proyek.adegan.find((x) => x.variasi_id === ulang.variasi_id && x.kunci === ulang.kunci);
+            const bisaPerbaiki = a?.gambar.status === 'siap';
+            const awal = perintahAwal(a);
+            const berubah = ubahPerintah && perintah.trim() !== awal.trim();
+            const kirim: Mt2ItemAdegan = { variasi_id: ulang.variasi_id, kunci: ulang.kunci };
+            if (berubah) kirim.perintah = perintah.trim() || null;
+            if (bisaPerbaiki && perbaiki.trim()) kirim.perbaiki = perbaiki.trim();
+            return (
+              <PerkiraanBox
+                otomatis
+                judul={`${perbaiki.trim() ? 'Perbaiki' : 'Buat ulang'} ${nomorVariasi(ulang.variasi_id)} · adegan ${ulang.kunci.slice(1)}`}
+                kunci={`${ulang.variasi_id}/${ulang.kunci}:${mesin}`}
+                ambil={() => mt2.adeganPerkiraan(pid, { item: [{ variasi_id: ulang.variasi_id, kunci: ulang.kunci }] })}
+                setuju={async (token) => {
+                  const r = await mt2.adeganBuat(pid, { item: [kirim] }, token);
+                  ctx.setProyek(r.proyek);
+                  setUlang(null);
+                }}
+                labelSetuju={perbaiki.trim() ? 'Setuju, perbaiki gambar' : 'Setuju, buat ulang'}
+                gulir
+                onBatal={() => setUlang(null)}
+              >
+                <div style={{ width: '100%' }} data-kotak-perintah>
+                  {bisaPerbaiki && (
+                    <label style={{ display: 'block', marginBottom: 8 }}>
+                      <b>Perbaiki gambar ini</b>
+                      <span className="mt2Meta"> · gambar sekarang jadi dasar, AI hanya mengubah yang kamu tulis. Kosongkan untuk membuat dari nol.</span>
+                      <textarea
+                        aria-label="Yang perlu diperbaiki"
+                        rows={2}
+                        style={{ width: '100%', marginTop: 4 }}
+                        maxLength={MT2_MAKS_PERBAIKI}
+                        placeholder="Contoh: tangan kiri di pinggang seperti video contoh, badan agak menyamping ke kanan."
+                        value={perbaiki}
+                        onChange={(e) => setPerbaiki(e.target.value)}
+                      />
+                    </label>
+                  )}
+                  {!ubahPerintah ? (
+                    <button className="btn small" onClick={() => setUbahPerintah(true)}>
+                      ✎ Ubah perintah lengkap ke AI
+                    </button>
+                  ) : (
+                    <label style={{ display: 'block' }}>
+                      <b>Perintah lengkap ke AI</b>
+                      <span className="mt2Meta"> · tulis sendiri bebas. Disimpan untuk gambar ini, dipakai lagi kalau dibuat ulang.</span>
+                      <textarea aria-label="Perintah lengkap ke AI" rows={10} style={{ width: '100%', marginTop: 4, fontSize: 12 }} maxLength={MT2_MAKS_PERINTAH} value={perintah} onChange={(e) => setPerintah(e.target.value)} />
+                      <div className="row" style={{ gap: 8 }}>
+                        <span className="mt2Meta">
+                          {perintah.length}/{MT2_MAKS_PERINTAH} huruf{berubah ? ' · diubah' : ''}
+                        </span>
+                        {a?.perintah_sendiri && (
+                          <button className="btn small" title="Hapus perintah sendiri, kembali ke perintah buatan mesin" onClick={() => setPerintah('')}>
+                            ↺ Kembalikan perintah otomatis
+                          </button>
+                        )}
+                      </div>
+                      {a?.perintah_sendiri && !perintah.trim() && <div className="mt2Meta">Perintah otomatis dipakai lagi waktu gambar ini dibuat ulang.</div>}
+                    </label>
+                  )}
+                </div>
+              </PerkiraanBox>
+            );
+          })()}
         </>
       )}
       <Kaki nomor={5} pindah={ctx.pindah} lanjut="Lanjut: Gerakkan" />

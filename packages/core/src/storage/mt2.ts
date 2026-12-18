@@ -12,6 +12,10 @@
 
 /** Owner (PRD §4.6 / §11): at most 12 result videos per run. */
 export const MT2_MAKS_VARIASI = 12;
+/** Longest prompt words the team may write (step 5). */
+export const MT2_MAKS_PERINTAH = 4000;
+export const MT2_MAKS_TAMBAHAN = 1000;
+export const MT2_MAKS_PERBAIKI = 600;
 /** AI calls running at once for the whole server (PC server rule: max 2 heavy workers). */
 export const MT2_MAKS_PARALEL_AI = 2;
 /** Local heavy work (FFmpeg for music / QC / joining) at once. */
@@ -360,6 +364,8 @@ export interface Mt2GambarAdegan {
   keputusan: Mt2Keputusan;
   /** Prompt sent to the picture engine (shown under "Lihat prompt", copyable). */
   prompt: string;
+  /** The team's own full prompt for this scene (replaces the automatic one); missing/null = automatic. */
+  perintah_sendiri?: string | null;
 }
 
 /** Step 7: score 0–100 from five values (PRD §6). */
@@ -478,6 +484,8 @@ export interface Mt2ProyekInti {
   mesin_gerak?: Mt2MesinGerak;
   /** Face in the video; missing = 'pakai' (projects made before 16 Des). */
   wajah?: Mt2Wajah;
+  /** Step 5: the team's extra prompt words for every scene picture of this project (missing/null = none). */
+  perintah_tambahan?: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -559,6 +567,7 @@ export interface Mt2AturProyek {
   mesin_gambar?: Mt2MesinGambar;
   mesin_gerak?: Mt2MesinGerak;
   wajah?: Mt2Wajah;
+  perintah_tambahan?: string | null;
   durasi_target?: number | null;
 }
 
@@ -588,6 +597,10 @@ export interface Mt2LokasiPilihan {
 export interface Mt2ItemAdegan {
   variasi_id: string;
   kunci: string;
+  /** Only with /buat of one picture: the team's full prompt for it (saved); null or '' = back to the automatic prompt. */
+  perintah?: string | null;
+  /** Only with /buat: "fix this picture" — the current picture goes along as the base and only this is changed. */
+  perbaiki?: string;
 }
 /** POST /api/mt2/proyek/:id/adegan/perkiraan (and /buat with `token`). Omitted = every active variation's scenes not 'siap'. */
 export interface Mt2AdeganPilihan {

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { engineJobDir } from '../src/core.js';
 import { ARAH_BADAN, MT2_GAMBAR_KOSONG, type Mt2CatatanKeputusan, type Mt2GambarAdegan, type Mt2Karakter, type Mt2MesinAi, type Mt2Perkiraan, type Mt2Produk, type Mt2ProyekView, type Mt2Tugas, Mt2MesinError, SUDUT_MUKA } from '../src/mt2/kontrak.js';
 import { PUSTAKA_KOSONG, fileKarakter, fileLokasi, fileProyek, gambarKarakterPath, gambarLokasiPath, gambarProdukPath, simpanBerkas, tulisJson } from '../src/mt2/simpan.js';
-import { pilihAcuan, susunPrompt } from '../src/mt2/adegan.js';
+import { pilihAcuan, rapikanPerintah, susunPrompt } from '../src/mt2/adegan.js';
 import { mesinPalsu, siapkanMt2 } from './mt2/bantu.js';
 
 const JOB = 'TR-20261215-002';
@@ -27,7 +27,7 @@ function mesinMerekam(o: { gagalKe?: number[]; tunggu?: boolean } = {}) {
     buatGambar: async (i) => {
       dimulai++;
       const no = rekam.length + 1;
-      rekam.push({ mesin: i.mesin, prompt: i.prompt, ukuran: i.ukuran, tags: i.acuan.map((a) => /(MUKA-\w+|BADAN-\w+|PRODUK-\w+|LOKASI-\w+|POSE\d)/.exec(a.bytes.toString('latin1'))?.[1] ?? '?'), mime: i.acuan.map((a) => a.mime) });
+      rekam.push({ mesin: i.mesin, prompt: i.prompt, ukuran: i.ukuran, tags: i.acuan.map((a) => /(MUKA-\w+|BADAN-\w+|PRODUK-\w+|LOKASI-\w+|POSE\d|HASIL\d+)/.exec(a.bytes.toString('latin1'))?.[1] ?? '?'), mime: i.acuan.map((a) => a.mime) });
       if (o.tunggu)
         await new Promise<void>((_, tolak) => {
           if (i.signal?.aborted) tolak(new Mt2MesinError('Dibatalkan', 'batal'));
@@ -538,5 +538,71 @@ describe('MT2 tanpa muka (kepala terpotong di atas bingkai)', () => {
     expect(teks).toContain('BINGKAI');
     expect(teks).toContain('warna kulit sama persis');
     expect(teks).not.toContain('wajah dan badan sama persis');
+  });
+});
+
+describe('MT2 gambar adegan: perintah sendiri, perintah tambahan, perbaiki', () => {
+  it('perintah tambahan proyek masuk ke semua perintah gambar, tercatat, bisa dihapus; terlalu panjang ditolak', async () => {
+    const rek = mesinMerekam();
+    const { t, pid, lihat, jalankan } = await siapkan(rek.mesin);
+    const rev = (await lihat()).inti.revision;
+    await expect(t.panggil('POST', `/api/mt2/proyek/${pid}/atur`, { expected_revision: rev, perintah_tambahan: 'x'.repeat(1001) })).rejects.toMatchObject({ status: 400 });
+    await expect(t.panggil('POST', `/api/mt2/proyek/${pid}/atur`, { expected_revision: rev, perintah_tambahan: 5 })).rejects.toMatchObject({ status: 400 });
+    const p = (await t.panggil<{ proyek: Mt2ProyekView }>('POST', `/api/mt2/proyek/${pid}/atur`, { expected_revision: rev, perintah_tambahan: '  badan menghadap kamera\u0007  ' })).proyek;
+    expect(p.inti.perintah_tambahan).toBe('badan menghadap kamera');
+    await jalankan({ variasi_ids: ['v1'] });
+    expect(rek.rekam).toHaveLength(3);
+    for (const r of rek.rekam) {
+      expect(r.prompt).toContain('PERINTAH TAMBAHAN DARI TIM (wajib diikuti):\nbadan menghadap kamera');
+      expect(r.prompt).toContain('KUNCI (wajib sama persis'); // the locks stay
+    }
+    const log = await fsp.readFile(path.join(path.dirname(fileProyek(t.ws, pid, 'produk')), 'keputusan.jsonl'), 'utf8');
+    expect(log).toContain('proyek.perintah_tambahan');
+    const kosong = (await t.panggil<{ proyek: Mt2ProyekView }>('POST', `/api/mt2/proyek/${pid}/atur`, { expected_revision: (await lihat()).inti.revision, perintah_tambahan: '   ' })).proyek;
+    expect(kosong.inti.perintah_tambahan).toBeNull();
+    await jalankan({ variasi_ids: ['v2'] });
+    expect(rek.rekam.slice(3).every((r) => !r.prompt.includes('PERINTAH TAMBAHAN'))).toBe(true);
+  });
+
+  it('perintah sendiri untuk satu gambar: dipakai apa adanya, disimpan untuk ulang berikutnya, bisa dikembalikan ke otomatis', async () => {
+    const rek = mesinMerekam();
+    const { jalankan, lihat } = await siapkan(rek.mesin);
+    await jalankan({ variasi_ids: ['v1'] });
+    const it1 = { variasi_id: 'v1', kunci: 'a2' };
+    await jalankan({ item: [{ ...it1, perintah: 'Foto model berdiri, tangan di pinggang.' }] });
+    expect(rek.rekam[3]!.prompt).toBe('Foto model berdiri, tangan di pinggang.');
+    expect(baris(await lihat(), 'v1', 'a2')).toMatchObject({ perintah_sendiri: 'Foto model berdiri, tangan di pinggang.', prompt: 'Foto model berdiri, tangan di pinggang.' });
+    // a plain redo keeps using it
+    await jalankan({ item: [it1] });
+    expect(rek.rekam[4]!.prompt).toBe('Foto model berdiri, tangan di pinggang.');
+    // null = back to the automatic prompt
+    await jalankan({ item: [{ ...it1, perintah: null }] });
+    expect(rek.rekam[5]!.prompt).toContain('KUNCI (wajib sama persis');
+    expect(baris(await lihat(), 'v1', 'a2').perintah_sendiri).toBeNull();
+  });
+
+  it('perbaiki: gambar sekarang ikut sebagai acuan pertama, perintahnya hanya mengubah yang ditulis; belum ada gambar = 422', async () => {
+    const rek = mesinMerekam();
+    const { perkiraan, buat, jalankan } = await siapkan(rek.mesin);
+    // not made yet → cannot fix
+    const belum = { item: [{ variasi_id: 'v1', kunci: 'a1', perbaiki: 'tangan kiri di pinggang' }] };
+    await expect(buat(belum, (await perkiraan(belum)).token)).rejects.toMatchObject({ status: 422 });
+    await jalankan({ variasi_ids: ['v1'] });
+    await jalankan({ item: [{ variasi_id: 'v1', kunci: 'a1', perbaiki: 'tangan kiri di pinggang' }] });
+    const r = rek.rekam.at(-1)!;
+    expect(r.tags[0]).toMatch(/^HASIL\d+$/); // the current picture is the base
+    expect(r.tags).toContain('MUKA-depan');
+    expect(r.prompt).toContain('PERBAIKAN (paling penting)');
+    expect(r.prompt).toContain('hanya ubah ini:\ntangan kiri di pinggang');
+    expect(r.prompt).toContain('1. gambar hasil sebelumnya (perbaiki gambar ini)');
+    // fixing / own prompt is for one picture at a time; too long is refused
+    await expect(perkiraan({ item: [{ variasi_id: 'v1', kunci: 'a1', perbaiki: 'x' }, { variasi_id: 'v1', kunci: 'a2' }] })).rejects.toMatchObject({ status: 400 });
+    await expect(perkiraan({ item: [{ variasi_id: 'v1', kunci: 'a1', perintah: 'x'.repeat(4001) }] })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('rapikanPerintah: buang huruf kendali, rapikan spasi dan baris kosong', () => {
+    expect(rapikanPerintah('  a\u0000b   c\r\n\n\n\nd  ', 100, 'x')).toBe('a b c\n\nd');
+    expect(() => rapikanPerintah('abc', 2, 'Perintah')).toThrow(/maksimal 2/);
+    expect(() => rapikanPerintah(3, 9, 'Perintah')).toThrow(/teks/);
   });
 });

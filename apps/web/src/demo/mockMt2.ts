@@ -679,6 +679,7 @@ export function createDemoMt2(): Mt2Api {
       if (a.mesin_gambar) p.inti.mesin_gambar = a.mesin_gambar;
       if (a.mesin_gerak) p.inti.mesin_gerak = a.mesin_gerak;
       if (a.wajah) p.inti.wajah = a.wajah;
+      if (a.perintah_tambahan !== undefined) p.inti.perintah_tambahan = a.perintah_tambahan?.trim() || null;
       if (a.durasi_target !== undefined) {
         if (a.durasi_target !== null && (a.durasi_target < 3 || a.durasi_target > 180)) throw new ApiError(422, 'VALIDATION', 'Durasi harus antara 3 dan 180 detik.');
         p.inti.durasi_target = a.durasi_target;
