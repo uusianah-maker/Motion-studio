@@ -169,7 +169,7 @@ async function createLock(lockPath: string, info: LockInfo): Promise<boolean> {
  * Re-entrant only for the call chain that currently holds it; work that outlives
  * the critical section does NOT inherit the lock.
  */
-export async function withLock<T>(lockPath: string, owner: string, fn: () => Promise<T>, timeoutMs = 5000): Promise<T> {
+export async function withLock<T>(lockPath: string, owner: string, fn: () => Promise<T>, timeoutMs = 20_000): Promise<T> {
   const key = path.resolve(lockPath).toLowerCase();
   const ctx = held.getStore();
   const myToken = ctx?.get(key);
