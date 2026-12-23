@@ -3,6 +3,7 @@ import path from 'node:path';
 import { audit } from './audit.js';
 import { type Holder, buildIndex, holdersOf } from './deps.js';
 import { isBatchName } from './engine.js';
+import { withFsRetry } from './jsonStore.js';
 import { StorageError } from './errors.js';
 import { guard } from './guard.js';
 import { isSafeId } from './ids.js';
@@ -173,7 +174,7 @@ export async function purgeProjects(ws: Workspace, input: { project_ids: string[
       const parkir = await resolveInside(ws.root, PARKIR, { allowMissing: true });
       await fsp.mkdir(parkir, { recursive: true });
       try {
-        await fsp.rename(from, path.join(parkir, id));
+        await withFsRetry(() => fsp.rename(from, path.join(parkir, id)));
       } catch {
         tolak(id, m.name, 'Filenya sedang dibuka program lain. Coba lagi sebentar lagi.');
         await audit(ws, { op: 'purge.project', actor: input.actor, outcome: 'blocked', project_id: id, reason: 'IN_USE' });

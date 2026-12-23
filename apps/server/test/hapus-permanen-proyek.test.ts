@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HOST, createApp } from '../src/app.js';
 import { buildIndex } from '../../../packages/core/dist/storage/deps.js';
+import { withFsRetry } from '../../../packages/core/dist/storage/jsonStore.js';
 import { initWorkspace } from '../src/core.js';
 import { allowedRoles } from '../src/roles.js';
 import { createProxyQueue } from '../src/proxy.js';
@@ -153,7 +154,7 @@ describe('Hapus permanen proyek (owner 23 Des)', () => {
     await s.buat('q');
     const milik = await s.unggah('p');
     await fsp.mkdir(path.join(s.ws.root, '.trash', '_proyek'), { recursive: true });
-    await fsp.rename(s.folder('p'), path.join(s.ws.root, '.trash', '_proyek', 'p'));
+    await withFsRetry(() => fsp.rename(s.folder('p'), path.join(s.ws.root, '.trash', '_proyek', 'p')));
     await s.keTrash('q');
     expect((await s.purge(['q'])).body.result.dihapus).toEqual(['q']);
     expect(await ada(path.join(s.ws.root, '.trash', '_proyek', 'p'))).toBe(false);
