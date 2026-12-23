@@ -809,8 +809,8 @@ export interface TtsVoice {
   gender: string;
   backend: string;
 }
-/** §28 readers: andika (Windows) | chatterbox | zonos; `gaya` = the reader understands speaking styles. */
-export type TtsModelId = 'andika' | 'chatterbox' | 'zonos';
+/** §28 readers: andika (Windows) | chatterbox; `gaya` = the reader understands speaking styles. */
+export type TtsModelId = 'andika' | 'chatterbox';
 export interface TtsModelInfo {
   id: TtsModelId;
   nama: string;

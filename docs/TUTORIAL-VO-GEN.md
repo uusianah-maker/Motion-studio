@@ -73,7 +73,7 @@ Naskah panjang dipecah **otomatis** jadi beberapa bagian, dibuat satu per satu, 
 - Layar menampilkan perkiraan lama dan kemajuan tiap bagian.
 - Kalau satu bagian gagal, tekan **Coba lagi bagian N**. Bagian lain tidak diulang.
 - Biarkan halaman tetap terbuka sampai selesai. Kalau halaman ditutup, bagian yang belum dibuat tidak lanjut.
-- Suara ekspresif (Chatterbox/ZONOS) lambat di PC kantor: sekitar 4 menit untuk 30 detik suara. Untuk cerita panjang, kerjakan di luar jam ramai.
+- Suara ekspresif (Chatterbox) lambat di PC kantor: sekitar 4 menit untuk 30 detik suara. Untuk cerita panjang, kerjakan di luar jam ramai.
 - **Batas pemakaian di video:** suara lebih dari **60 kalimat** bisa dibuat dan didengar, tapi belum bisa dipakai di Video iklan atau Batch Remix. Pecah jadi beberapa naskah. Layar memberi peringatan.
 
 ---
@@ -103,7 +103,7 @@ Naskah panjang dipecah **otomatis** jadi beberapa bagian, dibuat satu per satu, 
 3. **Kamus pelafalan Brand.** Kata yang lo daftarkan di Brand menang atas aturan otomatis.
 4. **Memilih pembaca.**
    - Andika (bawaan Windows): cepat, nada kaku, tanpa pilihan gaya.
-   - Chatterbox atau ZONOS: lebih hidup, punya gaya bicara, tapi lambat. Memilih gaya otomatis memakai pembaca ini.
+   - Chatterbox: lebih hidup, punya gaya bicara, tapi lambat. Suara karakter otomatis memakai pembaca ini.
 5. **Membaca per kalimat.** Tiap kalimat jadi satu file suara. Kalimat sangat panjang dipotong ±250 huruf lalu disambung.
 6. **Mengganti warna suara.** Hasil bacaan dasar diubah ke warna suara karakter (Ayu, Grace, atau Julia) oleh model suara yang sudah dilatih dari rekaman orangnya. Perlu dipahami: model ini hanya mengubah warna suara. Nada dan jeda datang dari pembaca dasar di langkah 4.
 7. **Menggabung.** Kalimat disambung dengan jeda sesuai gaya, kecepatan dan volume disamakan, lalu disimpan sebagai satu suara lengkap beserta waktu tiap kata.

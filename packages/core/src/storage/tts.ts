@@ -30,7 +30,7 @@ export interface TtsSettings {
   suara: string;
   kecepatan: number;
   jeda_ms: number;
-  /** §28 reader: andika (Windows, default) | chatterbox | zonos (neural, copy the profile's own recording). */
+  /** §28 reader: andika (Windows, default) | chatterbox (neural, copies the profile's own recording). */
   model?: TtsModel;
   /** §28 speaking style (neural readers only). */
   gaya?: TtsGaya;
@@ -45,7 +45,7 @@ export interface TtsSettings {
   /** §36 one part of a long story (or a redone sentence): not added to the brand library by itself. */
   bagian?: boolean;
 }
-export const TTS_MODELS = ['andika', 'chatterbox', 'zonos'] as const;
+export const TTS_MODELS = ['andika', 'chatterbox'] as const;
 export type TtsModel = (typeof TTS_MODELS)[number];
 export const TTS_GAYA = ['natural', 'jualan', 'ramah', 'cerita', 'tegas', 'heboh'] as const;
 export type TtsGaya = (typeof TTS_GAYA)[number];
@@ -118,7 +118,7 @@ export interface TtsView {
   kecepatan: number;
   jeda_ms: number;
   total_durasi: number;
-  /** §28: reader used (`andika`, `chatterbox`, `zonos`, `ubah_suara`); word times are estimates for neural readers. */
+  /** §28: reader used (`andika`, `chatterbox`, `ubah_suara`; old jobs may say `zonos`); word times are estimates for neural readers. */
   model: string;
   gaya: string | null;
   kata_perkiraan: boolean;

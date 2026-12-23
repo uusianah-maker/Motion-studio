@@ -10,7 +10,7 @@ job.json (engine-job/1) bagian "tts":
   {"tts": {"daftar_suara": true}}                           # hanya daftar suara terpasang (+ "model", "gaya")
 
 §28 pembaca & gaya (owner 24 Nov: tim tinggal pilih):
-  "model": "andika" (bawaan: TTS Windows, lalu diubah ke profil bila suara = profil) | "chatterbox" | "zonos"
+  "model": "andika" (bawaan: TTS Windows, lalu diubah ke profil bila suara = profil) | "chatterbox"
            model neural meniru langsung contoh rekaman profil (suara wajib profil: owner/grace/julia/niar)
   "gaya":  natural | jualan | ramah | cerita | tegas | heboh  -> parameter model (GAYA); Andika tidak punya gaya
   "perkuat_warna": true -> hasil model neural diubah lagi oleh model Applio profil (warna suara lebih mirip)
@@ -62,24 +62,24 @@ IDLE = 0x40  # IDLE_PRIORITY_CLASS: PC kantor = server live
 BAWAAN_SUARA = "windows:Andika"
 MAKS_HURUF_NEURAL = 250  # §36: Chatterbox memotong suara ±40 dtk per panggilan; kalimat panjang dibacakan per potongan
 THREAD_AI = max(1, min(os.cpu_count() or 2, int(os.environ.get("MOTION_PEKERJA") or 2)))  # §36: PC kantor = server live: bawaan 2
-MODEL = ("andika", "chatterbox", "zonos")
+MODEL = ("andika", "chatterbox")
 MAKS_UBAH_DTK = 600
 MAKS_KALIMAT_NEURAL = 25  # job mesin dibatasi 30 menit oleh server
 # §28 gaya bicara -> parameter model. Chatterbox: exaggeration (ekspresi), cfg_weight (rendah = tempo lebih santai),
-# temperature (variasi). ZONOS: speaking_rate (huruf UTF-8 per detik), loudness (LUFS) sebagai kondisi model.
+# temperature (variasi). ZONOS3 dihapus (owner 23 Des): semua suara profil memakai Chatterbox.
 GAYA = {
     "natural": {"label": "Natural (ngobrol biasa)", "chatterbox": {"exaggeration": 0.5, "cfg_weight": 0.5, "temperature": 0.8},
-                "zonos": {}, "jeda_ms": 300},
+                "jeda_ms": 300},
     "jualan": {"label": "Semangat jualan", "chatterbox": {"exaggeration": 0.75, "cfg_weight": 0.4, "temperature": 0.8},
-               "zonos": {"speaking_rate": 17, "loudness": -14}, "jeda_ms": 200},
+               "jeda_ms": 200},
     "ramah": {"label": "Ramah & hangat (review)", "chatterbox": {"exaggeration": 0.6, "cfg_weight": 0.45, "temperature": 0.75},
-              "zonos": {"speaking_rate": 14}, "jeda_ms": 350},
+              "jeda_ms": 350},
     "cerita": {"label": "Bercerita (pelan, banyak jeda)", "chatterbox": {"exaggeration": 0.55, "cfg_weight": 0.3, "temperature": 0.75},
-               "zonos": {"speaking_rate": 12}, "jeda_ms": 500},
+               "jeda_ms": 500},
     "tegas": {"label": "Tegas & jelas (promo, harga)", "chatterbox": {"exaggeration": 0.4, "cfg_weight": 0.6, "temperature": 0.6},
-              "zonos": {"speaking_rate": 15, "loudness": -14}, "jeda_ms": 250},
+              "jeda_ms": 250},
     "heboh": {"label": "Heboh / lebay", "chatterbox": {"exaggeration": 0.95, "cfg_weight": 0.3, "temperature": 0.9},
-              "zonos": {"speaking_rate": 18, "loudness": -13}, "jeda_ms": 150},
+              "jeda_ms": 150},
 }
 
 
@@ -270,15 +270,14 @@ BACKEND = {"windows": Windows(), **{p: Owner(p) for p in ("owner", "grace", "jul
 def _alat() -> tuple[Path, dict]:
     sys.path.insert(0, str(Path(__file__).resolve().parent / "batch"))
     from jalur import TOOLS, venv_py
-    return TOOLS / "models" / "tts-uji", {"chatterbox": venv_py(TOOLS / "chatterbox-venv"), "zonos": venv_py(TOOLS / "zonos-venv")}
+    return TOOLS / "models" / "tts-uji", {"chatterbox": venv_py(TOOLS / "chatterbox-venv")}
 
 
 def daftar_model() -> list[dict]:
     m, py = _alat()
-    bobot = {"chatterbox": m / "chatterbox-id" / "t3_cfg.safetensors", "zonos": m / "zonos3-mini-hf" / "model.safetensors"}
+    bobot = {"chatterbox": m / "chatterbox-id" / "t3_cfg.safetensors"}
     return [{"id": "andika", "nama": "Andika (cepat, kaku)", "siap": os.name == "nt", "gaya": False},
-            {"id": "chatterbox", "nama": "Chatterbox (ekspresif, GPU)", "siap": py["chatterbox"].exists() and bobot["chatterbox"].exists(), "gaya": True},
-            {"id": "zonos", "nama": "ZONOS3-Mini (CPU)", "siap": py["zonos"].exists() and bobot["zonos"].exists(), "gaya": True}]
+            {"id": "chatterbox", "nama": "Chatterbox (natural, meniru rekaman asli)", "siap": py["chatterbox"].exists() and bobot["chatterbox"].exists(), "gaya": True}]
 
 
 def contoh_ref(profil: str, keluar: Path) -> None:

@@ -1,5 +1,5 @@
 """§28 pembaca neural, gaya, ubah suara: .venv/Scripts/python -m unittest pipeline/tests/test_tts_gaya.py
-Model asli (Chatterbox/ZONOS/Applio) diganti tiruan: yang diuji alur, validasi, cap waktu, dan laporan."""
+Model asli (Chatterbox/Applio) diganti tiruan: yang diuji alur, validasi, cap waktu, dan laporan."""
 
 import json
 import math
@@ -67,16 +67,17 @@ class TesGaya(unittest.TestCase):
         self.assertTrue((self.d / "out" / "vo" / "gabungan.wav").exists())
 
     def test_kecepatan_memendekkan(self):
-        _, a = self.jalan({"teks": "Satu kalimat yang cukup panjang untuk diuji.", "suara": "owner:x", "model": "zonos"})
-        _, b = self.jalan({"teks": "Satu kalimat yang cukup panjang untuk diuji.", "suara": "owner:x", "model": "zonos", "kecepatan": 1.5})
+        _, a = self.jalan({"teks": "Satu kalimat yang cukup panjang untuk diuji.", "suara": "owner:x", "model": "chatterbox"})
+        _, b = self.jalan({"teks": "Satu kalimat yang cukup panjang untuk diuji.", "suara": "owner:x", "model": "chatterbox", "kecepatan": 1.5})
         self.assertLess(b["total_durasi"], a["total_durasi"] * 0.8)
 
     def test_penolakan(self):
         for cfg, pesan in [({"teks": "halo", "model": "chatterbox", "suara": "windows:Andika"}, "profil"),
                            ({"teks": "halo", "model": "elevenlabs", "suara": "grace:x"}, "tidak dikenal"),
-                           ({"teks": "halo", "model": "zonos", "suara": "grace:x", "gaya": "marah"}, "gaya"),
+                           ({"teks": "halo", "model": "zonos", "suara": "grace:x"}, "tidak dikenal"),  # dihapus 23 Des
+                           ({"teks": "halo", "model": "chatterbox", "suara": "grace:x", "gaya": "marah"}, "gaya"),
                            ({"audio": "$media:x", "suara": "grace:x"}, "job.sumber"),
-                           ({"kalimat": ["a."] * 26, "model": "zonos", "suara": "grace:x"}, "maksimal 25"),
+                           ({"kalimat": ["a."] * 26, "model": "chatterbox", "suara": "grace:x"}, "maksimal 25"),
                            ({"audio": "$media:x", "suara": "windows:Andika"}, "profil")]:
             k, lap = self.jalan(cfg)
             self.assertEqual(k, 2, cfg)
@@ -175,10 +176,10 @@ class TesGaya(unittest.TestCase):
     def test_daftar_berisi_model_dan_gaya(self):
         k, lap = self.jalan({"daftar_suara": True})
         self.assertEqual(k, 0)
-        self.assertEqual([m["id"] for m in lap["model"]], ["andika", "chatterbox", "zonos"])
+        self.assertEqual([m["id"] for m in lap["model"]], ["andika", "chatterbox"])
         self.assertEqual([g["id"] for g in lap["gaya"]], list(tts.GAYA))
         for g in tts.GAYA.values():
-            self.assertEqual(set(g), {"label", "chatterbox", "zonos", "jeda_ms"})
+            self.assertEqual(set(g), {"label", "chatterbox", "jeda_ms"})
 
 
 if __name__ == "__main__":

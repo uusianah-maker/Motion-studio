@@ -218,10 +218,10 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
   const daftar = tab === 'rekaman' ? profil : [...profil, ...komputer];
   const suara = daftar.some((v) => v.id === karakter) ? karakter : (daftar[0]?.id ?? '');
   const pakaiProfil = !!suara && !suara.startsWith('windows:');
-  /** The expressive reader a style switches to by itself. */
-  const hidup = models.find((m) => m.id === 'chatterbox' && m.siap) ?? models.find((m) => m.id === 'zonos' && m.siap);
+  /** Trained voices are read by Chatterbox (owner, 23 Dec); Andika only when it is not installed or chosen by hand. */
+  const hidup = models.find((m) => m.id === 'chatterbox' && m.siap);
   const gayaBaru = tab === 'rekaman' && caraRekaman === 'baru';
-  const model: TtsModelId = !pakaiProfil ? 'andika' : pembaca !== 'auto' && !(gayaBaru && pembaca === 'andika') ? pembaca : gaya || gayaBaru ? (hidup?.id ?? 'andika') : 'andika';
+  const model: TtsModelId = !pakaiProfil ? 'andika' : pembaca !== 'auto' && !(gayaBaru && pembaca === 'andika') ? pembaca : (hidup?.id ?? 'andika');
   const neural = model !== 'andika';
   const siapModel = !neural || !!models.find((m) => m.id === model)?.siap;
   const gayaPilihan = gayaList.length ? gayaList : GAYA_BAWAAN;
@@ -301,7 +301,7 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
       // Sent as one sentence, so there is exactly one new file to put in its place.
       const j = await api.engineTts(pid, { ...rencana.req, kalimat: [r.text.trim()], bagian: true, seed: Math.floor(Math.random() * 1_000_000) });
       setRedo((x) => ({ ...x, [no]: { ...r, job: { project_id: pid, job_id: j.job_id } } }));
-      // Chatterbox / ZONOS take minutes per sentence (more when the engine queue is busy): wait up to 20 minutes.
+      // Chatterbox takes minutes per sentence (more when the engine queue is busy): wait up to 20 minutes.
       for (let i = 0; i < 800; i++) {
         const s = (await api.engineJob(pid, j.job_id)).job;
         if (s.state === 'siap') {
@@ -440,8 +440,8 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
         <label>
           Pembaca
           <select aria-label="Pembaca" value={pembaca} onChange={(e) => setPembaca(e.target.value as 'auto' | TtsModelId)}>
-            <option value="auto">Otomatis (ikut gaya)</option>
-            {(models.length ? models : [{ id: 'andika' as const, nama: 'Andika (cepat, kaku)', siap: true, gaya: false }]).map((m) => (
+            <option value="auto">Otomatis (Chatterbox)</option>
+            {(models.length ? models : [{ id: 'andika' as const, nama: 'Andika (cepat, kaku)', siap: true, gaya: false }]).filter((m) => m.siap || m.id !== 'andika').map((m) => (
               <option key={m.id} value={m.id} disabled={!m.siap}>
                 {m.nama}
                 {m.siap ? '' : ' — belum terpasang'}

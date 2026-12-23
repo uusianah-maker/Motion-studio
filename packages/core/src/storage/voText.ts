@@ -67,12 +67,12 @@ export function bagiCerita(kalimat: string[], neural: boolean): string[][] {
 }
 
 /**
- * Rough making time in seconds (and the length of the speech). Neural: about 4 minutes per 30 s of
- * speech (measured on the office PC, can be much longer when busy); Andika is quick.
+ * Rough making time in seconds (and the length of the speech). Neural (Chatterbox, VPS without GPU,
+ * 23 Dec): about 10 minutes per 30 s of speech, longer when busy; Andika is quick.
  */
 export function perkiraanSuara(parts: string[][], cara: 'neural' | 'profil' | 'andika', kecepatan = 1): { suara: number; proses: number } {
   const suara = parts.flat().reduce((n, k) => n + k.length, 0) / 14 / (kecepatan || 1);
-  const [perBagian, perDetik] = cara === 'neural' ? [60, 8] : cara === 'profil' ? [40, 1] : [5, 0.1];
+  const [perBagian, perDetik] = cara === 'neural' ? [45, 20] : cara === 'profil' ? [40, 1] : [5, 0.1];
   return { suara, proses: parts.length * perBagian + suara * perDetik };
 }
 

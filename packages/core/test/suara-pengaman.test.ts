@@ -70,7 +70,7 @@ fs.writeFileSync(path.join(jdir, 'out', '${mode}.json'), '{}');
   }
   const lewat = { lama: 2000, timeout: 900 };
 
-  it('latihan suara dan Chatterbox/ZONOS yang masih maju tidak dihentikan', async () => {
+  it('latihan suara dan Chatterbox yang masih maju tidak dihentikan', async () => {
     expect((await jalankan('suara_profil', {}, lewat)).state).toBe('siap');
     expect((await jalankan('tts', { tts: { model: 'chatterbox' } }, lewat)).state).toBe('siap');
   }, 30_000);

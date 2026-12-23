@@ -1165,7 +1165,7 @@ export async function runEngineJob(
   let terlalu_lama = false;
   let kena_mutlak = false; // batas mutlak Pisah (6 jam) tercapai walau kemajuan masih ada
   // Latihan suara dan pembaca ekspresif sering lebih lama dari batas biasa: batasnya juga dari kemajuan.
-  const suaraLama = mode === 'suara_profil' || (mode === 'tts' && ['chatterbox', 'zonos'].includes((await readJson<{ tts?: { model?: string } }>(path.join(jdir, 'job.json')).catch(() => null))?.tts?.model ?? ''));
+  const suaraLama = mode === 'suara_profil' || (mode === 'tts' && ['chatterbox'].includes((await readJson<{ tts?: { model?: string } }>(path.join(jdir, 'job.json')).catch(() => null))?.tts?.model ?? ''));
   let code = await new Promise<number>((resolve) => {
     if (opts.signal?.aborted) {
       log += '[Motion Studio] dibatalkan sebelum mesin mulai';

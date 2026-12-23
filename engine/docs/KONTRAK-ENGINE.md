@@ -1506,3 +1506,6 @@ Tambahan aditif pada `job.tts` (§21, §28) dan `tts.json`:
 - `seed` (0..1e9, bawaan 0): angka acak model neural, dipakai "Buat ulang" supaya hasilnya berbeda. Andika selalu sama.
 - `bagian: true`: potongan cerita panjang; dikembalikan di laporan. App memecah teks jadi beberapa job lalu menggabung hasilnya sendiri.
 - VO dari Library (§22): index boleh sampai 600 kalimat (dulu 60).
+## 37. ZONOS3 dihapus (23 Des 2026, keputusan owner: "untuk audio pakai Chatterbox, hapus ZONOS3")
+- `tts.model` sekarang `andika` | `chatterbox`; `zonos` ditolak kode 2 ("tidak dikenal"). Menggantikan penyebutan ZONOS di §28 dan §36. Hasil lama (`tts.json` dengan `model: "zonos"`) tetap bisa dibuka.
+- App: suara karakter (Ayu/Grace/Julia/Niar) otomatis dibaca Chatterbox walau gaya tidak dipilih; Andika hanya tampil bila terpasang (Windows).
