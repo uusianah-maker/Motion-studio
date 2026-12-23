@@ -89,6 +89,16 @@ export function MotionPanel({ clip, playhead, submit, api = null }: { clip: Clip
               <input aria-label="Kecepatan (×)" inputMode="decimal" style={{ width: 64 }} value={speedText} onChange={(e) => setSpeedText(e.target.value)} onBlur={() => commitSpeed(speedText)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commitSpeed(speedText))} title={`${fmt(SPEED_RANGE[0])}×–${fmt(SPEED_RANGE[1])}×. Durasi klip ikut berubah; klip sesudahnya di lajur ini ikut bergeser.`} />
             </span>
           </label>
+          {speed < 1 && (
+            <label className="inline" style={{ gridColumn: '1 / -1' }} title="Gambar di antara dua gambar asli dihitung dari arah geraknya, jadi gerak lambat tidak patah-patah.">
+              <input type="checkbox" aria-label="Gerak lambat halus" checked={!!clip.gerak_halus} onChange={(e) => set({ gerak_halus: e.target.checked })} /> Gerak lambat halus
+            </label>
+          )}
+          {speed < 1 && clip.gerak_halus && (
+            <p className="muted small" style={{ gridColumn: '1 / -1', margin: 0 }}>
+              Halusnya terlihat di hasil render, bukan di pratinjau. Render klip ini lebih lama.
+            </p>
+          )}
           {(extreme || clip.volume === 0) && (
             <label className="inline" title="Suara pada kecepatan ekstrem terdengar aneh">
               <input type="checkbox" aria-label="Tanpa suara" checked={clip.volume === 0} onChange={(e) => submit([{ op: 'set_volume', clip_id: clip.clip_id, volume: e.target.checked ? 0 : 1 }])} /> Tanpa suara

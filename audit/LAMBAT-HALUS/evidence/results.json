@@ -1,0 +1,37 @@
+[
+  {
+    "id": "LH-01 Kecepatan 1×: pilihan tidak tampil",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "LH-02 Kecepatan 0,5×: pilihan tampil, belum dicentang",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "LH-03 Centang tersimpan di klip",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "LH-04 Undo melepas centang (satu langkah)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "LH-05 Render biasa mengulang gambar",
+    "ok": true,
+    "detail": "38 dari 90 gambar, 1.6 dtk"
+  },
+  {
+    "id": "LH-06 Render halus: panjang sama, tidak ada gambar diulang",
+    "ok": true,
+    "detail": "0 dari 90 gambar, 32.5 dtk"
+  },
+  {
+    "id": "LH-99 0 error JS",
+    "ok": true,
+    "detail": ""
+  }
+]

@@ -33,3 +33,12 @@ describe('ClipLookPanel: zoom-through peak lands on the cut', () => {
     expect(zoomThroughStart(100, ZOOM_THROUGH_MS)).toBe(0);
   });
 });
+
+describe('MotionPanel: gerak lambat halus (owner 23 Des)', () => {
+  it('is offered only for slowed clips and says it shows in the render', () => {
+    const panel = src('MotionPanel.tsx');
+    expect(panel).toMatch(/speed < 1 && \(\s*<label[\s\S]{0,700}aria-label="Gerak lambat halus"/);
+    expect(panel).toContain('set({ gerak_halus: e.target.checked })');
+    expect(panel).toContain('terlihat di hasil render, bukan di pratinjau');
+  });
+});

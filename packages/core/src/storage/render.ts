@@ -5,7 +5,7 @@ import { DEFAULT_DUCK, JOIN_FADE_MS, type LookId, denoiseFilter, duckFilter, edg
 import { transitionHalves, visualSegments } from './segments.js';
 export { speechRanges } from './clipLook.js';
 import { cornerArgs, kfCorners, kfExpr, kfRotates, keyframeFilters, supersampleOf } from './keyframes.js';
-import { atempoChain, orientFilters, vdenoiseFilter } from './clipMotion.js';
+import { HALUS_EKOR, atempoChain, gerakHalusFilters, orientFilters, perluGerakHalus, vdenoiseFilter } from './clipMotion.js';
 import { stabilPath, stabilReady } from './stabil.js';
 import { chromaFilter } from './chroma.js';
 import { audioFxFilters } from './clipAudio.js';
@@ -284,6 +284,17 @@ export function buildRenderPlan(t: Timeline, inputs: ReadonlyMap<string, PlanInp
     }
     const moving = !!c0 && (sp !== 1 || !!c0.reverse || !!c0.freeze);
     let idx = -1;
+    // 23 Des: the interpolation needs a few source frames past the piece (backwards for a reversed one);
+    // picture and sound are both trimmed to the exact length below.
+    const halus = !!c0 && hasV && perluGerakHalus(c0, src?.probe.fps, fps);
+    if (halus) {
+      const ekor = (HALUS_EKOR * 1000) / (src!.probe.fps || 24);
+      if (c0!.reverse) {
+        const dari = Math.max(0, srcFrom - ekor);
+        srcDur += srcFrom - dari;
+        srcFrom = dari;
+      } else srcDur += ekor;
+    }
     if (src && seg.clip && (hasV || hasA)) idx = input(src, srcFrom, srcDur);
     // U3d: blur areas + crop of the source before it is fitted onto the canvas.
     const framing =
@@ -302,7 +313,6 @@ export function buildRenderPlan(t: Timeline, inputs: ReadonlyMap<string, PlanInp
       // R23a: direction (after crop/blur, which are in source coordinates), reverse, speed, still, picture noise.
       const motion = [...orientFilters(c), ...(c.reverse ? ['reverse', 'setpts=PTS-STARTPTS'] : []), ...(sp !== 1 ? [`setpts=PTS/${s6(sp)}`] : [])].map((f) => `${f},`).join('');
       const vden = vdenoiseFilter(c.vdenoise);
-      const head = `${framing ? `[fo${k}]` : `[${idx}:v:0]setpts=PTS-STARTPTS,`}${motion}fps=${fps}${c.freeze ? ',trim=end_frame=1' : ''}${vden ? `,${vden}` : ''}${look ? `,${look}` : ''}`;
       const tail = `setsar=1,format=yuv420p${holdStart ? `,tpad=start_mode=clone:start=${holdStart}` : ''},tpad=stop_mode=clone:stop=${total},trim=end_frame=${total},setpts=PTS-STARTPTS[v${k}]`;
       // Malam 15 Nov: keyframes move/scale/fade the fitted canvas picture (clip time at t = 0: srcFrom − in).
       // Des 2026: a clip that zooms in by keyframes is fitted + moved at ss × the canvas (supersampleOf),
@@ -312,6 +322,8 @@ export function buildRenderPlan(t: Timeline, inputs: ReadonlyMap<string, PlanInp
       const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
       const FW = ss > 1 ? even(W * ss) : W;
       const FH = ss > 1 ? even(H * ss) : H;
+      const laju = halus ? gerakHalusFilters(fps, { w: FW, h: FH, cover: c.fit === 'isi' }, HALUS_EKOR / (src!.probe.fps || 24) / sp).join(',') : `fps=${fps}`;
+      const head = `${framing ? `[fo${k}]` : `[${idx}:v:0]setpts=PTS-STARTPTS,`}${motion}${laju}${c.freeze ? ',trim=end_frame=1' : ''}${vden ? `,${vden}` : ''}${look ? `,${look}` : ''}`;
       const down = ss > 1 ? `scale=${W}:${H}:flags=lanczos,` : '';
       const kf = c.keyframes?.length ? keyframeFilters(c.keyframes, { W: FW, H: FH, fps, frames: total - holdStart, offMs: relStart - ((pre - holdStart) * 1000) / fps, id: `s${k}`, inLabel: `kp${k}`, outLabel: `kq${k}` }) : null;
       const fitted = (label: string) => (kf ? [`[${label}]setsar=1[kp${k}]`, ...kf, `[kq${k}]${down}${tail}`] : [`[${label}]${tail}`]);
