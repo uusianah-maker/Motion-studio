@@ -39,7 +39,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "batch"))
 from jalur import (BATCH_PY as DEMUCS_PY, KONTEN, ROOT, batasi_beban, dengan_akhiran, ffmpeg_hemat,  # noqa: E402  (Demucs + OpenCV; Windows/Linux)
                    kw_proses_ringan, nama_aman, nama_unik)
-MODEL = "htdemucs_ft"
+# htdemucs_ft = 4 model (rapi, cocok dengan kartu grafis). Server tanpa kartu grafis: MOTION_DEMUCS_MODEL=htdemucs (1 model, ±4x lebih cepat).
+MODEL = "htdemucs" if os.environ.get("MOTION_DEMUCS_MODEL") == "htdemucs" else "htdemucs_ft"
 EXT = {".mp4", ".mov"}
 NAMA_BATCH = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
 

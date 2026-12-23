@@ -61,7 +61,7 @@ SR = 48000
 IDLE = 0x40  # IDLE_PRIORITY_CLASS: PC kantor = server live
 BAWAAN_SUARA = "windows:Andika"
 MAKS_HURUF_NEURAL = 250  # §36: Chatterbox memotong suara ±40 dtk per panggilan; kalimat panjang dibacakan per potongan
-THREAD_AI = 2  # §36: PC kantor = server live
+THREAD_AI = max(1, min(os.cpu_count() or 2, int(os.environ.get("MOTION_PEKERJA") or 2)))  # §36: PC kantor = server live: bawaan 2
 MODEL = ("andika", "chatterbox", "zonos")
 MAKS_UBAH_DTK = 600
 MAKS_KALIMAT_NEURAL = 25  # job mesin dibatasi 30 menit oleh server

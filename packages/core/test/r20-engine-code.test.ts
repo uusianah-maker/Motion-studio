@@ -47,6 +47,10 @@ describe('R20 engine code folder apart from its data', () => {
     expect((await fsp.stat(path.join(MOTION_STUDIO_CORE, 'storage', 'timeline.js'))).isFile()).toBe(true);
     // Without a config (older callers): no new variables.
     expect(engineEnv({ PATH: 'p' })).not.toHaveProperty('MOTION_ENGINE_DATA');
+    // Server khusus (VPS): pengaturan alat yang bukan rahasia sampai ke mesin; kunci tetap dibuang.
+    const vps = engineEnv({ MOTION_PEKERJA: '6', MOTION_DEMUCS_MODEL: 'htdemucs', MOTION_FONT: '/f.ttf', MOTION_TOOLS_DIR: '/t', MOTION_SECRET_KEY: 'k', MOTION_OWNER_EMAILS: 'e' });
+    expect(vps).toMatchObject({ MOTION_PEKERJA: '6', MOTION_DEMUCS_MODEL: 'htdemucs', MOTION_FONT: '/f.ttf', MOTION_TOOLS_DIR: '/t' });
+    expect(Object.keys(vps).some((k) => /SECRET|EMAIL/.test(k))).toBe(false);
   });
 
   it('the engine query runs the code folder script in the data folder (cwd), with the new env', async () => {
