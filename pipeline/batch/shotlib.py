@@ -83,9 +83,12 @@ def analyse_video(path: Path):
     hog = cv2.HOGDescriptor()
     hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
     rows, prev_hist, prev_mouth = [], None, None
+    pos = 0  # dibaca berurutan: melompat per sampel mendekode ulang dari keyframe terdekat tiap kali (sangat lambat)
     for i in range(0, n, step):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, i)
-        ok, frame = cap.read()
+        while pos < i and cap.grab():
+            pos += 1
+        ok, frame = cap.read() if pos == i else (False, None)
+        pos += 1
         if not ok:
             break
         small = cv2.resize(frame, (AW, AH))

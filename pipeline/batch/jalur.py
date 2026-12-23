@@ -78,7 +78,15 @@ def nama_unik(stems: list[str], maks: int = 40) -> dict[str, str]:
     return hasil
 
 
-PEKERJA_MAKS = 2  # aturan PC server: maks 2 pekerja untuk proses berat
+def _pekerja() -> int:
+    """Batas thread kerja berat. Bawaan 2 (aturan PC server); server khusus boleh lebih lewat MOTION_PEKERJA."""
+    try:
+        return max(1, min(os.cpu_count() or 2, int(os.environ.get("MOTION_PEKERJA") or 2)))
+    except ValueError:
+        return 2
+
+
+PEKERJA_MAKS = _pekerja()
 
 
 def buka_video(cv2, path):
