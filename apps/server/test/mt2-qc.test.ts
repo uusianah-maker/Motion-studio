@@ -129,7 +129,7 @@ describe('MT2 qc (langkah 7)', () => {
 
   it('the optional text judge lifts the result to lokal+ai and its reason is kept', async () => {
     const mesin = mesinPalsu({
-      status: async () => ({ gpt_image: true, nano_banana: true, omni: true, motion_control: false, penilai: true, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }),
+      status: async () => ({ gpt_image: true, nano_9router: false, nano_banana: true, omni: true, motion_control: false, penilai: true, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }),
       penilai: async (i) => ({ skor: i.frames.length === 3 ? 20 : 99, alasan: 'tangan terlihat cacat' }),
     });
     const t = await siapkanMt2({ mesin });
@@ -145,7 +145,7 @@ describe('MT2 qc (langkah 7)', () => {
 
   it('a judge that fails is ignored (stays local)', async () => {
     const mesin = mesinPalsu({
-      status: async () => ({ gpt_image: true, nano_banana: true, omni: true, motion_control: false, penilai: true, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }),
+      status: async () => ({ gpt_image: true, nano_9router: false, nano_banana: true, omni: true, motion_control: false, penilai: true, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }),
       penilai: async () => {
         throw new Error('jaringan putus');
       },

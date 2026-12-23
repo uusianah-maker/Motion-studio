@@ -185,8 +185,8 @@ describe('MT2 mesin AI (fetch palsu, tanpa biaya)', () => {
     await slots.atur('nano_banana', { harga: 300 });
     await slots.atur('omni', { harga: 2500, catatan: 'Paket unlimited s/d 24 Des 2026' });
     await slots.setBatas(40000);
-    expect(await mesin.harga()).toEqual({ per_gambar: { gpt_image: 700, nano_banana: 300 }, per_potongan: 2500, per_potongan_mc: 0, batas_harian: 40000, catatan_video: 'Paket unlimited s/d 24 Des 2026' });
-    expect(await mesin.status()).toEqual({ gpt_image: true, nano_banana: true, omni: true, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: 40000, mata_uang: 'IDR' } });
+    expect(await mesin.harga()).toEqual({ per_gambar: { gpt_image: 700, nano_9router: 0, nano_banana: 300 }, per_potongan: 2500, per_potongan_mc: 0, batas_harian: 40000, catatan_video: 'Paket unlimited s/d 24 Des 2026' });
+    expect(await mesin.status()).toEqual({ gpt_image: true, nano_9router: false, nano_banana: true, omni: true, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: 40000, mata_uang: 'IDR' } });
     await slots.setKunci('gpt_image', null);
     expect((await mesin.status()).gpt_image).toBe(false);
   });
@@ -220,7 +220,7 @@ describe('MT2 konfirmasi biaya + catatan pemakaian', () => {
     await expect(k.pakai(p.token, 'adegan', lingkup)).resolves.toMatchObject({ token: p.token });
     await expect(k.pakai(p.token, 'adegan', lingkup)).rejects.toMatchObject({ status: 428, message: expect.stringMatching(/sudah dipakai/) });
     // price unknown → biaya null with a note (never a made-up number)
-    const tanpaHarga = await siapkanMt2({ mesin: mesinPalsu({ harga: async () => ({ per_gambar: { gpt_image: null, nano_banana: null }, per_potongan: null, per_potongan_mc: null, batas_harian: null, catatan_video: null }) }) });
+    const tanpaHarga = await siapkanMt2({ mesin: mesinPalsu({ harga: async () => ({ per_gambar: { gpt_image: null, nano_9router: null, nano_banana: null }, per_potongan: null, per_potongan_mc: null, batas_harian: null, catatan_video: null }) }) });
     const q = await tanpaHarga.mt2.deps.konfirmasi.terbit({ jenis: 'muka', lingkup: 1, jumlah: 8, rincian: '8 sudut', mesin: 'gpt_image' });
     expect(q.biaya).toBeNull();
     expect(q.catatan).toMatch(/belum diisi/);

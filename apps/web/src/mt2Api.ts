@@ -42,6 +42,11 @@ export interface Mt2Transport {
 
 const e = encodeURIComponent;
 /** 'kecil' = small preview for the screen; 'asli' = the full picture ("lihat ukuran asli"). */
+/** A link `<video>` can stream. `gambar` = the demo build answers with a picture instead of a clip. */
+export interface Mt2Putar {
+  url: string;
+  gambar?: boolean;
+}
 export type UkuranGambar = 'kecil' | 'asli';
 const uk = (ukuran: UkuranGambar) => (ukuran === 'kecil' ? '?kecil=1' : '');
 const fileHeaders = (f: File | Blob): Record<string, string> => ({ 'content-type': 'application/octet-stream', 'x-file-name': e(f instanceof File ? f.name : 'berkas') });
@@ -136,7 +141,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
     gerakPerkiraan: (projectId: string, pilihan: Mt2GerakPilihan = {}) => call<{ perkiraan: Mt2Perkiraan }>('POST', `${pp(projectId)}/gerak/perkiraan`, { json: pilihan }).then((r) => r.perkiraan),
     gerakBuat: (projectId: string, pilihan: Mt2GerakPilihan, token: string) => call<PT>('POST', `${pp(projectId)}/gerak/buat`, { json: { ...pilihan, token } }),
     gerakBatal: (projectId: string, hanyaUlang = false) => call<P & { dibatalkan: number }>('POST', `${pp(projectId)}/gerak/batal`, { json: hanyaUlang ? { hanya_ulang: true } : {} }),
-    gerakVideo: (projectId: string, variasiId: string, kunci: string) => blob(`${pp(projectId)}/gerak/${e(variasiId)}/${e(kunci)}/video`),
+    gerakPutar: (projectId: string, variasiId: string, kunci: string) => call<Mt2Putar>('GET', `${pp(projectId)}/gerak/${e(variasiId)}/${e(kunci)}/putar`),
     gerakGanti: (projectId: string, variasiId: string, kunci: string, f: File) => up<P>(`${pp(projectId)}/gerak/${e(variasiId)}/${e(kunci)}/video`, f).then((r) => r.proyek),
 
     // ---- step 7: quality check
@@ -147,6 +152,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
     // ---- step 8: join + download
     gabung: (projectId: string, variasi_ids?: string[]) => call<PT & { ditolak?: { variasi_id: string; alasan: string }[] }>('POST', `${pp(projectId)}/gabung`, { json: variasi_ids ? { variasi_ids } : {} }),
     hasilUnduh: (projectId: string, variasiId: string) => blob(`${pp(projectId)}/hasil/${e(variasiId)}/unduh`),
+    hasilPutar: (projectId: string, variasiId: string) => call<Mt2Putar>('GET', `${pp(projectId)}/hasil/${e(variasiId)}/putar`),
     hasilZip: (projectId: string) => blob(`${pp(projectId)}/hasil/zip`),
   };
 }

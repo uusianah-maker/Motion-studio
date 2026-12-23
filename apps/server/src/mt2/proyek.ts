@@ -20,7 +20,7 @@ import { bacaRef, bungkusStorage, muatInti, olehDari, ringkasProyek, susunProyek
  * Every answer with a project returns susunProyekView (tampilan.ts). Writes ONLY proyek.json.
  */
 
-const MESIN: readonly Mt2MesinGambar[] = ['gpt_image', 'nano_banana'];
+const MESIN: readonly Mt2MesinGambar[] = ['gpt_image', 'nano_9router', 'nano_banana'];
 const ATUR_KEYS = ['expected_revision', 'transfer_job_id', 'karakter_id', 'lokasi_ids', 'mesin_gambar', 'mesin_gerak', 'wajah', 'perintah_tambahan', 'durasi_target'];
 const bad = (m: string) => new ApiError(400, 'BAD_REQUEST', m);
 
@@ -176,7 +176,7 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           ubah.lokasi_ids = ids;
         }
         if ('mesin_gambar' in body) {
-          if (!MESIN.includes(body.mesin_gambar as Mt2MesinGambar)) throw bad('mesin_gambar: gpt_image atau nano_banana');
+          if (!MESIN.includes(body.mesin_gambar as Mt2MesinGambar)) throw bad(`mesin_gambar: ${MESIN.join(', ')}`);
           ubah.mesin_gambar = body.mesin_gambar as Mt2MesinGambar;
           if (ubah.mesin_gambar !== inti.mesin_gambar) log.push({ apa: 'proyek.mesin_gambar', sasaran: 'proyek', dari: inti.mesin_gambar, jadi: ubah.mesin_gambar, skor: null });
         }

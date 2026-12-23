@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Mt2ItemAdegan, Mt2Potongan } from '../../mt2Api';
-import { DaftarTugas, Kaki, PerkiraanBox, SkorQc, TombolBerkas, VideoBlob } from './pieces';
+import { DaftarTugas, Kaki, PerkiraanBox, SkorQc, TombolBerkas, VideoPutar } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { KEPUTUSAN_TEKS, nomorVariasi, potonganUsang, tugasUlangPotongan } from './helpers';
 
@@ -76,7 +76,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
               <div className="mt2Pair">
                 <div className="mt2Frame ref">{frame ? <img className="mt2Img" src={frame} alt={`Contoh adegan ${nomor}`} /> : <span>contoh {nomor}</span>}</div>
                 <div className="mt2Frame ai">
-                  <VideoBlob muat={() => mt2.gerakVideo(pid, p.variasi_id, p.kunci)} versi={p.versi} label={`hasil ${nomorVariasi(p.variasi_id)} potongan ${nomor}`} />
+                  <VideoPutar tautan={() => mt2.gerakPutar(pid, p.variasi_id, p.kunci)} versi={p.versi} label={`hasil ${nomorVariasi(p.variasi_id)} potongan ${nomor}`} />
                 </div>
               </div>
               <div className="mt2SceneBody">

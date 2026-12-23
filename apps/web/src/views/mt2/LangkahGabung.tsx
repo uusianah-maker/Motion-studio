@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DaftarTugas, Kaki, VideoBlob, simpanBerkas } from './pieces';
+import { DaftarTugas, Kaki, VideoPutar, simpanBerkas } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { detik, hambatanVariasi, hasilUsang, nomorVariasi, potonganUsang, skorRataVariasi } from './helpers';
 
@@ -92,7 +92,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
           <div className="mt2Grid mt2Side2 mt2Gap">
             <div>
               <div className="mt2Player">
-                {h?.status === 'siap' ? <VideoBlob muat={() => mt2.hasilUnduh(pid, vid)} versi={String(h.dibuat_at ?? 0)} label={`hasil ${nomorVariasi(vid)}`} /> : <span>{h?.status === 'menggabung' ? 'menggabung…' : h?.status === 'gagal' ? 'gagal' : '▶'}</span>}
+                {h?.status === 'siap' ? <VideoPutar tautan={() => mt2.hasilPutar(pid, vid)} versi={String(h.dibuat_at ?? 0)} label={`hasil ${nomorVariasi(vid)}`} /> : <span>{h?.status === 'menggabung' ? 'menggabung…' : h?.status === 'gagal' ? 'gagal' : '▶'}</span>}
               </div>
             </div>
             <div className="card">

@@ -29,6 +29,7 @@ import type {
   Mt2JenisTugas,
   Mt2Karakter,
   Mt2Lokasi,
+  Mt2MesinGambar,
   Mt2Musik,
   Mt2Perkiraan,
   Mt2Potongan,
@@ -89,7 +90,7 @@ function wavSunyi(): Blob {
   return new Blob([buf], { type: 'audio/wav' });
 }
 
-const siapGambar = (mesin: 'gpt_image' | 'nano_banana' = 'gpt_image', versi = 1): Mt2Gambar => ({ status: 'siap', sumber: 'mesin', mesin, model: mesin === 'gpt_image' ? 'gpt-image-1' : 'nano-banana-2.1', versi, alasan: null, diubah_at: now() });
+const siapGambar = (mesin: Mt2MesinGambar = 'gpt_image', versi = 1): Mt2Gambar => ({ status: 'siap', sumber: 'mesin', mesin, model: mesin === 'gpt_image' ? 'gpt-image-1' : 'nano-banana-2.1', versi, alasan: null, diubah_at: now() });
 const manualGambar = (versi: number): Mt2Gambar => ({ status: 'siap', sumber: 'manual', mesin: null, model: null, versi, alasan: null, diubah_at: now() });
 const kosong = (): Mt2Gambar => ({ ...MT2_GAMBAR_KOSONG });
 
@@ -253,6 +254,7 @@ function nilaiQc(v: string, a: string, rendah: boolean | 'merah'): Mt2Qc {
 
 const slotAwal = (): Mt2SlotView[] => [
   { slot: 'gpt_image', penyedia: 'openai', model: 'gpt-image-1', key_hint: '3fA9', asal_kunci: 'sendiri', status: 'tersambung', pesan: 'Tes berhasil (demo)', dites_at: now() - 3_600_000, harga: 1300, catatan: null },
+  { slot: 'nano_9router', penyedia: '9router', model: 'ag/gemini-nano-banana-3', key_hint: '3fA9', asal_kunci: 'pinjam', status: 'tersambung', pesan: 'Tes berhasil (demo)', dites_at: now() - 3_600_000, harga: 0, catatan: null, alamat: 'http://127.0.0.1:20128' },
   { slot: 'nano_banana', penyedia: 'beliapi', model: 'nano-banana-2.1', key_hint: 'Qx2k', asal_kunci: 'sendiri', status: 'tersambung', pesan: 'Tes berhasil (demo)', dites_at: now() - 3_600_000, harga: 900, catatan: null },
   { slot: 'omni', penyedia: 'beliapi', model: 'omni-1.2', key_hint: null, asal_kunci: 'pinjam', status: 'tersambung', pesan: 'Memakai kunci beliapi dari slot Nano Banana', dites_at: now() - 3_600_000, harga: 0, catatan: 'Paket unlimited s/d 24 Des 2026' },
   { slot: 'motion_control', penyedia: 'alatkreator', model: 'motion-control', key_hint: null, asal_kunci: 'tidak_ada', status: 'belum_diisi', pesan: null, dites_at: null, harga: null, catatan: null, alamat: 'https://api.alatkreator.com' },
@@ -429,7 +431,7 @@ export function createDemoMt2(): Mt2Api {
   const mesinOk = (id: Mt2SlotId) => slotView(id).status === 'tersambung';
 
   const api: Mt2Api = {
-    mesin: async () => ({ gpt_image: mesinOk('gpt_image'), nano_banana: mesinOk('nano_banana'), omni: mesinOk('omni'), motion_control: mesinOk('motion_control'), penilai: mesinOk('penilai'), biaya_hari_ini: { terpakai, batas: batasHarian, mata_uang: 'IDR' } }),
+    mesin: async () => ({ gpt_image: mesinOk('gpt_image'), nano_9router: mesinOk('nano_9router'), nano_banana: mesinOk('nano_banana'), omni: mesinOk('omni'), motion_control: mesinOk('motion_control'), penilai: mesinOk('penilai'), biaya_hari_ini: { terpakai, batas: batasHarian, mata_uang: 'IDR' } }),
     slot: async () => daftarSlot(),
     slotBatas: async (b, p) => {
       if (b !== null && (!Number.isFinite(b) || b < 0)) throw new ApiError(422, 'VALIDATION', 'Batas biaya harus angka 0 atau lebih.');
@@ -442,7 +444,7 @@ export function createDemoMt2(): Mt2Api {
       const s = slotView(slot);
       if (key === null) {
         s.key_hint = null;
-        s.asal_kunci = slot === 'omni' || slot === 'nano_banana' ? 'pinjam' : 'tidak_ada';
+        s.asal_kunci = slot === 'omni' || slot === 'nano_banana' || slot === 'nano_9router' ? 'pinjam' : 'tidak_ada';
         s.status = s.asal_kunci === 'pinjam' ? 'tersambung' : 'belum_diisi';
         s.pesan = null;
         return clone(s);
@@ -865,9 +867,9 @@ export function createDemoMt2(): Mt2Api {
       const n = batalKerja((t) => t.project_id === id && t.jenis === 'gerak' && (!hanyaUlang || lama.has(t.sasaran)));
       return { proyek: tampil(getP(id)), dibatalkan: n };
     },
-    gerakVideo: async (id, vid, kunci) => {
+    gerakPutar: async (id, vid, kunci) => {
       const x = must(getP(id).potongan.find((q) => q.variasi_id === vid && q.kunci === kunci && q.status === 'siap'), 'Potongan belum jadi');
-      return gambarSvg(`${vid.toUpperCase()} · potongan ${kunci.slice(1)}`, 'cuplikan (demo)', Math.round(hash(vid + kunci) * 360), '🎬', 270, 480 + 0 * x.versi);
+      return { url: URL.createObjectURL(gambarSvg(`${vid.toUpperCase()} · potongan ${kunci.slice(1)}`, 'cuplikan (demo)', Math.round(hash(vid + kunci) * 360), '🎬', 270, 480 + 0 * x.versi)), gambar: true };
     },
     gerakGanti: async (id, vid, kunci, f) => {
       const p = getP(id);
@@ -923,6 +925,10 @@ export function createDemoMt2(): Mt2Api {
     hasilUnduh: async (id, vid) => {
       const h = must(getP(id).hasil.find((q) => q.variasi_id === vid && q.status === 'siap'), 'Hasil belum jadi');
       return gambarSvg(`Hasil ${vid.toUpperCase()}`, `${(h.durasi ?? 0).toFixed(1)} dtk · demo`, Math.round(hash(vid) * 360), '▶', 270, 480);
+    },
+    hasilPutar: async (id, vid) => {
+      const h = must(getP(id).hasil.find((q) => q.variasi_id === vid && q.status === 'siap'), 'Hasil belum jadi');
+      return { url: URL.createObjectURL(gambarSvg(`Hasil ${vid.toUpperCase()}`, `${(h.durasi ?? 0).toFixed(1)} dtk · demo`, Math.round(hash(vid) * 360), '▶', 270, 480)), gambar: true };
     },
     hasilZip: async (id) => new Blob([`demo zip ${id}`], { type: 'application/zip' }),
   };

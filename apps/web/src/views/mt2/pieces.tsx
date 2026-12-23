@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ErrorNotice, Modal } from '../../ui';
 import { MT2_NILAI_QC, MT2_NILAI_QC_LABEL } from '../../../../../packages/core/dist/storage/mt2.js';
-import type { Mt2Perkiraan, Mt2Qc, Mt2Tugas } from '../../mt2Api';
+import type { Mt2Perkiraan, Mt2Putar, Mt2Qc, Mt2Tugas } from '../../mt2Api';
 import { PESAN_BELUM_TERSEDIA, belumTersedia, bolehSetuju, pesanTenang, kelasSkor, lebarBar, perkiraanKedaluwarsa, ringkasTugas, STATE_TUGAS, teksHariIni, teksPerkiraan, tugasAktif, warnaNilai } from './helpers';
 
 /** An error notice; a route the server has not built yet shows a friendly "belum tersedia" instead. */
@@ -111,17 +111,47 @@ export function LihatAsli({ muat, versi, alt, onClose }: { muat: () => Promise<B
   );
 }
 
-/** A clip loads only after the team presses play (30 clips would be 30 downloads). */
-export function VideoBlob({ muat, versi, label }: { muat: () => Promise<Blob>; versi: string | number; label: string }) {
-  const [mulai, setMulai] = useState(false);
-  useEffect(() => setMulai(false), [versi]);
-  const { url, gagal, tipe } = useBlobUrl(muat, versi, mulai);
-  // The demo build answers with a picture instead of a clip.
-  if (url && tipe.startsWith('image/')) return <img className="mt2Img" src={url} alt={label} />;
-  if (url) return <video className="mt2Img" src={url} controls autoPlay playsInline aria-label={label} />;
+/**
+ * A clip loads only after the team presses play. It streams from a short signed link (22 Des: downloading
+ * 7 MB clips whole before the first frame took up to a minute). `versi` changes = a new clip: back to ▶.
+ */
+export function VideoPutar({ tautan, versi, label }: { tautan: () => Promise<Mt2Putar>; versi: string | number; label: string }) {
+  const [v, setV] = useState<Mt2Putar | null>(null);
+  const [status, setStatus] = useState<'diam' | 'memuat' | 'gagal'>('diam');
+  const giliran = useRef(0);
+  useEffect(() => {
+    giliran.current++;
+    setV(null);
+    setStatus('diam');
+  }, [versi]);
+  const putar = () => {
+    const g = ++giliran.current;
+    setV(null);
+    setStatus('memuat');
+    tautan().then(
+      (x) => g === giliran.current && setV(x),
+      () => g === giliran.current && setStatus('gagal'),
+    );
+  };
+  if (v?.gambar) return <img className="mt2Img" src={v.url} alt={label} />;
+  if (v)
+    return (
+      <video
+        className="mt2Img"
+        src={v.url}
+        controls
+        autoPlay
+        playsInline
+        aria-label={label}
+        onError={() => {
+          setV(null);
+          setStatus('gagal');
+        }}
+      />
+    );
   return (
-    <button className="mt2Img mt2ImgKosong mt2Putar" onClick={() => setMulai(true)} aria-label={`Putar ${label}`}>
-      {gagal ? 'video tidak bisa dimuat · coba lagi' : mulai ? 'memuat…' : '▶ putar'}
+    <button className="mt2Img mt2ImgKosong mt2Putar" disabled={status === 'memuat'} onClick={putar} aria-label={`Putar ${label}`}>
+      {status === 'gagal' ? 'video tidak bisa dimuat · coba lagi' : status === 'memuat' ? 'memuat…' : '▶ putar'}
     </button>
   );
 }

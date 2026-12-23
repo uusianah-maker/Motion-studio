@@ -45,6 +45,14 @@ export function createStreamSigner(now: () => number = Date.now) {
     verifyStabil(versionId: string, level: string, expRaw: string | null, sig: string | null): void {
       check(`stabil:${versionId}:${level}`, expRaw, sig, 'pemutaran');
     },
+    /** Any other subject (Motion Transfer clips): the caller builds the link and puts exp + sig in it. */
+    signSubjek(subject: string, ttlMs = STREAM_TTL_MS): { exp: number; sig: string } {
+      const exp = now() + ttlMs;
+      return { exp, sig: mac(subject, exp) };
+    },
+    verifySubjek(subject: string, expRaw: string | null, sig: string | null): void {
+      check(subject, expRaw, sig, 'pemutaran');
+    },
     /** Render output link (W08): bound to one project + file name (+ download flag). */
     signOutput(projectId: string, name: string, download: boolean, ttlMs = STREAM_TTL_MS): { url: string; expires_at: number } {
       const exp = now() + ttlMs;

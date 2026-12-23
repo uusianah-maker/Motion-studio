@@ -259,6 +259,8 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
   const [applied, setApplied] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   // Hasil pemeriksaan ketepatan potong disimpan: rencana edit hilang sesudah disetujui, tapi ringkasan harus tetap sama.
+  /** Jumlah klip lama di Edit yang diganti draf ini (proyek Beat Spot dibuat ulang). */
+  const [gantiKlip, setGantiKlip] = useState(0);
   const [qcPotong, setQcPotong] = useState<{ rakit: string; lulus: boolean } | null>(null);
 
   const brandRev = useBrandRev();
@@ -669,6 +671,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
       (r) => {
         if (stale || !r.plan) return;
         setPlan({ plan: r.plan, diff: r.diff, rencana: r.rencana, qc: r.qc });
+        setGantiKlip(r.ganti_klip ?? 0);
         const k = r.qc?.butir.find((b) => b.butir === 'potong_di_ketukan');
         if (k) setQcPotong({ rakit: rakitId, lulus: k.lulus });
       },
@@ -1448,6 +1451,9 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                   </div>
                 </div>
                 {!plan && !applied && <div className="notice info" role="status">Menyusun rencana edit…</div>}
+                {plan && !applied && gantiKlip > 0 && (
+                  <div className="notice warn" role="status">Proyek ini sudah berisi draf di Edit ({gantiKlip} klip). Kalau disetujui, isi lama diganti draf ini. Bisa dibatalkan 1 langkah di Edit.</div>
+                )}
                 {plan?.rencana?.hook && null}
                 {applied ? (
                   <div className="notice ok" role="status">

@@ -351,26 +351,39 @@ const kecilSlot = async (): Promise<() => void> => {
 const kecilSedang = new Map<string, Promise<string | null>>();
 
 export async function gambarKecil(file: string, st: { size: number; mtimeMs: number }, buat: (masuk: string, keluar: string) => Promise<boolean> = buatKecilFfmpeg, dir = KECIL_DIR): Promise<string | null> {
+  return salinanSementara(
+    file,
+    st,
+    'jpg',
+    async (masuk, keluar) => {
+      const lepas = await kecilSlot();
+      try {
+        return await buat(masuk, keluar);
+      } finally {
+        lepas();
+      }
+    },
+    dir,
+  );
+}
+
+/** A derived copy made once and kept in the temp folder, keyed by path + size + time; null = could not be made. */
+export async function salinanSementara(file: string, st: { size: number; mtimeMs: number }, akhiran: string, buat: (masuk: string, keluar: string) => Promise<boolean>, dir = KECIL_DIR): Promise<string | null> {
   const kunci = createHash('sha1').update(`${path.resolve(file)}|${st.size}|${Math.round(st.mtimeMs)}`).digest('hex');
-  const keluar = path.join(dir, `${kunci}.jpg`);
+  const keluar = path.join(dir, `${kunci}.${akhiran}`);
   if ((await fsp.stat(keluar).catch(() => null))?.isFile()) return keluar;
   const lagi = kecilSedang.get(keluar);
   if (lagi) return lagi;
   const kerja = (async () => {
-    const lepas = await kecilSlot();
-    try {
-      await fsp.mkdir(dir, { recursive: true });
-      const tmp = `${keluar}.${randomBytes(4).toString('hex')}.tmp`;
-      const ok = await buat(file, tmp).catch(() => false);
-      if (!ok || !(await fsp.stat(tmp).catch(() => null))?.size) {
-        await fsp.rm(tmp, { force: true }).catch(() => undefined);
-        return null;
-      }
-      await fsp.rename(tmp, keluar).catch(async () => fsp.rm(tmp, { force: true }).catch(() => undefined));
-      return (await fsp.stat(keluar).catch(() => null))?.isFile() ? keluar : null;
-    } finally {
-      lepas();
+    await fsp.mkdir(dir, { recursive: true });
+    const tmp = `${keluar}.${randomBytes(4).toString('hex')}.tmp`;
+    const ok = await buat(file, tmp).catch(() => false);
+    if (!ok || !(await fsp.stat(tmp).catch(() => null))?.size) {
+      await fsp.rm(tmp, { force: true }).catch(() => undefined);
+      return null;
     }
+    await fsp.rename(tmp, keluar).catch(async () => fsp.rm(tmp, { force: true }).catch(() => undefined));
+    return (await fsp.stat(keluar).catch(() => null))?.isFile() ? keluar : null;
   })();
   kecilSedang.set(keluar, kerja);
   try {

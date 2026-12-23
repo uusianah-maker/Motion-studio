@@ -19,6 +19,7 @@ import { adeganRoutes } from './adegan.js';
 import { gerakRoutes } from './gerak.js';
 import { qcRoutes } from './qc.js';
 import { gabungRoutes } from './gabung.js';
+import { putarRoutes } from './putar.js';
 import { createTautanPublik } from './tautan.js';
 
 /**
@@ -90,6 +91,7 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
     ...gerakRoutes(ws, deps),
     ...qcRoutes(ws, deps),
     ...gabungRoutes(ws, deps),
+    ...putarRoutes(ws, deps),
   ];
 
   return {

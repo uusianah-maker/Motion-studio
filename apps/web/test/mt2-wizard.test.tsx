@@ -72,8 +72,8 @@ describe('step list', () => {
     expect(tandaLangkah(undefined, 3).tanda).toBe('3');
   });
   it('shows an engine pill per engine, connected or not', () => {
-    const p = pilMesin({ gpt_image: true, nano_banana: false, omni: true, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } });
-    expect(p.map((x) => x.ok)).toEqual([true, false, true, false, false]);
+    const p = pilMesin({ gpt_image: true, nano_9router: false, nano_banana: false, omni: true, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } });
+    expect(p.map((x) => x.ok)).toEqual([true, false, false, true, false, false]);
     expect(p[0]?.teks).toBe('● GPT Image tersambung');
     expect(p[1]?.teks).toContain('belum tersambung');
     expect(pilMesin(null).every((x) => !x.ok)).toBe(true);

@@ -40,6 +40,8 @@ export function RencanaBanner({
     run(async (p) => {
       const plan = await api.enginePlan(p.project_id, pending.job_id);
       if (!plan.plan) throw new Error('Rencana mesin kosong; buka "Lihat rencana" untuk detailnya.');
+      // Beat Spot dibuat ulang: draf baru mengganti isi Edit, jadi tanya dulu.
+      if (plan.ganti_klip && !window.confirm(`Isi Edit sekarang (${plan.ganti_klip} klip) akan diganti draf baru. Bisa dibatalkan 1 langkah. Lanjut?`)) return p;
       const r = await api.copilotApply(p.project_id, plan.plan.plan_id, p.revision);
       return r.project;
     });

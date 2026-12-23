@@ -85,14 +85,14 @@ export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotV
             </select>
           </label>
         )}
-        {s.slot === 'gpt_image' && s.penyedia === '9router' && <Sembilan s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
+        {(s.slot === 'nano_9router' || (s.slot === 'gpt_image' && s.penyedia === '9router')) && <Sembilan s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
         {s.slot === 'motion_control' && <AlamatMc s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
         <input
           type="password"
           autoComplete="off"
           spellCheck={false}
           aria-label={`Tempel kunci untuk ${label.judul}`}
-          placeholder={s.penyedia === '9router' && s.slot === 'gpt_image' ? 'tempel kunci API 9router di sini, otomatis dites' : s.slot === 'motion_control' ? 'tempel kunci Motion Control (sk_…) di sini, otomatis dites' : s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci yang sudah ada' : s.slot === 'penilai' ? 'kosong = cek mutu cara lokal' : 'tempel kunci di sini, otomatis dites'}
+          placeholder={s.slot === 'nano_9router' ? (s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci 9router yang sudah ada' : 'tempel kunci API 9router di sini, otomatis dites') : s.penyedia === '9router' && s.slot === 'gpt_image' ? 'tempel kunci API 9router di sini, otomatis dites' : s.slot === 'motion_control' ? 'tempel kunci Motion Control (sk_…) di sini, otomatis dites' : s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci yang sudah ada' : s.slot === 'penilai' ? 'kosong = cek mutu cara lokal' : 'tempel kunci di sini, otomatis dites'}
           value={kunci}
           disabled={sibuk || readOnly}
           onChange={(e) => setKunci(e.target.value)}
@@ -174,7 +174,7 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
       {d && (
         <>
           <div>
-            {(['gpt_image', 'nano_banana', 'omni', 'motion_control', 'penilai'] as Mt2SlotId[]).map((id) => {
+            {(['gpt_image', 'nano_9router', 'nano_banana', 'omni', 'motion_control', 'penilai'] as Mt2SlotId[]).map((id) => {
               const s = d.slot.find((x) => x.slot === id);
               return s ? <SlotBaris key={id} api={api} s={s} onGanti={ganti} readOnly={readOnly} /> : null;
             })}
@@ -183,7 +183,7 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
             <summary className="small">Pengaturan lanjutan (model)</summary>
             <div className="mt2AdvBody">
               {d.slot
-                .filter((s) => s.slot !== 'penilai' && s.slot !== 'motion_control')
+                .filter((s) => s.slot !== 'penilai' && s.slot !== 'motion_control' && s.slot !== 'nano_9router')
                 .map((s) => (
                   <ModelBaris key={s.slot} s={s} readOnly={readOnly} onSimpan={(model) => void api.mt2.slotAtur(s.slot, { model }).then(ganti, setError)} />
                 ))}
@@ -195,10 +195,11 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
   );
 }
 
-/** GPT Image through 9router: the three things the owner fills — address (URL), key (the box above), model name. */
+/** A picture slot through 9router: the three things the owner fills — address (URL), key (the box above), model name. */
 function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean; readOnly: boolean; atur: (a: Mt2SlotAtur) => void }) {
   const [alamat, setAlamat] = useState(s.alamat ?? '');
   const [model, setModel] = useState(s.model ?? '');
+  const google = s.slot === 'nano_9router';
   useEffect(() => setAlamat(s.alamat ?? ''), [s.alamat]);
   useEffect(() => setModel(s.model ?? ''), [s.model]);
   return (
@@ -206,7 +207,7 @@ function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean
       <label className="mt2Inline">
         Alamat 9router (URL)
         <input
-          aria-label="Alamat 9router"
+          aria-label={`Alamat 9router${google ? ' Nano Banana 3' : ''}`}
           value={alamat}
           placeholder="http://127.0.0.1:20128"
           spellCheck={false}
@@ -219,9 +220,9 @@ function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean
       <label className="mt2Inline">
         Nama model
         <input
-          aria-label="Nama model 9router"
+          aria-label={`Nama model 9router${google ? ' Nano Banana 3' : ''}`}
           value={model}
-          placeholder="cx/gpt-image-2"
+          placeholder={google ? 'ag/gemini-nano-banana-3' : 'cx/gpt-image-2'}
           spellCheck={false}
           disabled={sibuk || readOnly}
           onChange={(e) => setModel(e.target.value)}
@@ -229,7 +230,7 @@ function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean
           style={{ width: 180 }}
         />
       </label>
-      <div className="mt2Meta">Kunci API 9router ditempel di kotak kunci di bawah.</div>
+      <div className="mt2Meta">{google ? 'Akun Google harus sudah tersambung di halaman 9router. ' : ''}Kunci API 9router ditempel di kotak kunci di bawah.</div>
     </div>
   );
 }

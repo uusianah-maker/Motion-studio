@@ -45,7 +45,7 @@ async function setup() {
   await fsp.mkdir(root, { recursive: true });
   await svc.createBrand({ kit: { name: 'Aysilla Factory', kode: 'AYS' }, actor: 'user' });
   const kit = await readBrandFor(ws, undefined);
-  await createProject(ws, { project_id: 'b', name: 'Ganti Outfit' });
+  await createProject(ws, { project_id: 'b', name: 'Ganti Outfit', fitur: 'beatspot' });
   const imp = async (name: string, args: string[] | Buffer, scope: 'project' | 'shared' = 'project') => {
     const f = path.join(dir, name);
     if (Buffer.isBuffer(args)) await fsp.writeFile(f, args);
@@ -249,6 +249,25 @@ describe('PK-4 Ganti Outfit membaca pola (sisi app)', () => {
     const klipVideo = p.timeline.tracks.find((x) => x.kind === 'video')!.clips;
     const semuaDiam = v2.items.reduce((n: number, i: { diam_ketukan: number | null }) => n + (i.diam_ketukan ? 2 : 1), 0);
     expect(klipVideo.length).toBe(semuaDiam + 1); // jalan (+ diam bila ganti baju) per adegan + penutup
+    expect(plan.json.ganti_klip).toBe(0); // Edit masih kosong: tidak ada yang diganti
+
+    // Kejadian 22 Des: klip video dihapus di Edit, lagu tertinggal -> draf berikutnya bertabrakan (EDIT_INVALID).
+    const batal = klipVideo.map((c) => c.clip_id);
+    const hps = await t.call('/api/projects/b/edit', { ops: [{ op: 'delete_clips', clip_ids: batal }], expected_revision: p.revision });
+    expect([hps.status, hps.json.error?.message]).toEqual([200, undefined]);
+    const sisa = (await readProject(t.ws, 'b')).timeline.tracks.flatMap((x) => x.clips).length;
+    expect(sisa).toBeGreaterThan(0);
+    const plan2 = await t.call(`/api/projects/b/engine/jobs/${v2.rakit.job_id}/plan`, {});
+    expect([plan2.status, plan2.json.error?.message]).toEqual([200, undefined]);
+    expect(plan2.json.ganti_klip).toBe(sisa);
+    expect(plan2.json.plan.warnings[0]).toContain('diganti draf ini');
+    const ap2 = await t.call(`/api/projects/b/copilot/plans/${plan2.json.plan.plan_id}/apply`, { expected_revision: (await readProject(t.ws, 'b')).revision });
+    expect([ap2.status, ap2.json.error?.message]).toEqual([200, undefined]);
+    const p2 = await readProject(t.ws, 'b');
+    expect(p2.timeline.tracks.find((x) => x.kind === 'video')!.clips).toHaveLength(semuaDiam + 1);
+    expect(p2.timeline.tracks.find((x) => x.kind === 'music')!.clips).toHaveLength(1); // lagu tidak dobel
+    // Isi lama tetap bisa dikembalikan: titik batal terakhir berisi isi sebelum draf baru.
+    expect(p2.snapshots.at(-1)!.timeline!.tracks.flatMap((x) => x.clips)).toHaveLength(sisa);
   }, 180_000);
 
   it.skipIf(!hasFfmpeg)('buat gambar dengan isi beda -> job siapkan baru; adegan terkunci memakai look tim; tanpa kunci AI ditolak', async () => {

@@ -38,9 +38,9 @@ export const MT2_MAKS_KARAKTER = 50;
 // ------------------------------------------------------------------ shared small types
 
 export type Mt2Ref = { media_id: string; version_id: string };
-/** Picture engines. gpt_image = GPT Image via OpenAI / apimart (main); nano_banana = beliapi (backup). */
-export type Mt2MesinGambar = 'gpt_image' | 'nano_banana';
-export const MT2_MESIN_GAMBAR_LABEL: Record<Mt2MesinGambar, string> = { gpt_image: 'GPT Image (Codex)', nano_banana: 'Nano Banana (cadangan)' };
+/** Picture engines. gpt_image = GPT Image via OpenAI / apimart (main); nano_banana = beliapi (backup); nano_9router = Google's Nano Banana through 9router (22 Des). */
+export type Mt2MesinGambar = 'gpt_image' | 'nano_9router' | 'nano_banana';
+export const MT2_MESIN_GAMBAR_LABEL: Record<Mt2MesinGambar, string> = { gpt_image: 'GPT Image (Codex)', nano_9router: 'Nano Banana 3 (9router)', nano_banana: 'Nano Banana (beliapi)' };
 
 /**
  * Motion engines (step 6). omni = Omni Flash 1.2 (picture + motion sentence); motion_control = the scene
@@ -79,11 +79,12 @@ export const MT2_GAMBAR_KOSONG: Mt2Gambar = { status: 'kosong', sumber: null, me
 // ------------------------------------------------------------------ AI key slots (Pengaturan AI)
 
 /** PRD §7: four separate slots, each "tempel kunci, otomatis dites". */
-export const MT2_SLOT = ['gpt_image', 'nano_banana', 'omni', 'motion_control', 'penilai'] as const;
+export const MT2_SLOT = ['gpt_image', 'nano_9router', 'nano_banana', 'omni', 'motion_control', 'penilai'] as const;
 export type Mt2SlotId = (typeof MT2_SLOT)[number];
 export const MT2_SLOT_LABEL: Record<Mt2SlotId, { judul: string; guna: string }> = {
   gpt_image: { judul: 'Gambar — GPT Image (Codex)', guna: 'Utama: muka, badan, lokasi, gambar adegan' },
-  nano_banana: { judul: 'Gambar — Nano Banana', guna: 'Cadangan (kunci beliapi)' },
+  nano_9router: { judul: 'Gambar — Nano Banana 3 (9router)', guna: 'Pilihan gambar adegan (akun Google di 9router)' },
+  nano_banana: { judul: 'Gambar — Nano Banana (beliapi)', guna: 'Cadangan (kunci beliapi)' },
   omni: { judul: 'Video — Omni Flash 1.2', guna: 'Menggerakkan gambar (kunci beliapi)' },
   motion_control: { judul: 'Video — Motion Control', guna: 'Gerak persis video contoh (kunci alatkreator / Aden Studio)' },
   penilai: { judul: 'Penilai mutu (opsional)', guna: 'Cek mutu lebih tajam pakai AI teks' },
@@ -116,6 +117,7 @@ export interface Mt2SlotView {
 /** For every team member (header pills): is each engine ready? No hints, no prices. */
 export interface Mt2MesinStatus {
   gpt_image: boolean;
+  nano_9router: boolean;
   nano_banana: boolean;
   omni: boolean;
   motion_control: boolean;

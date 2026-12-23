@@ -6,7 +6,7 @@ import { openAiStore } from '../src/ai/store.js';
 import { openImageAiStore } from '../src/ai/imageAi.js';
 import type { Mt2Berkas } from '../src/mt2/kontrak.js';
 import { createMt2Mesin } from '../src/mt2/mesin.js';
-import { ALAMAT_9ROUTER, MODEL_9ROUTER, openMt2Slot, rapikanAlamat } from '../src/mt2/slot.js';
+import { ALAMAT_9ROUTER, MODEL_9ROUTER, MODEL_NANO_9ROUTER, openMt2Slot, rapikanAlamat } from '../src/mt2/slot.js';
 import { fetchPalsu, jawabJson, polosPng, wajahPng } from './mt2/gambar-uji.js';
 
 const KUNCI = 'sk-9router-RAHASIA-abcdefgh4444';
@@ -76,7 +76,7 @@ describe('MT2 GPT Image lewat 9router (fetch palsu, tanpa biaya)', () => {
   it('harga tidak perlu diisi: kosong dihitung Rp 0, tidak memblokir', async () => {
     const { mesin } = await siapkan(fetchPalsu(() => jawabJson({}, 400)).fetch);
     const h = await mesin.harga();
-    expect(h.per_gambar).toEqual({ gpt_image: 0, nano_banana: 0 });
+    expect(h.per_gambar).toEqual({ gpt_image: 0, nano_9router: 0, nano_banana: 0 });
     expect(h.per_potongan).toBe(0);
   });
 
@@ -105,5 +105,43 @@ describe('MT2 GPT Image lewat 9router (fetch palsu, tanpa biaya)', () => {
     const e = (await mesin.buatGambar({ mesin: 'gpt_image', prompt: 'p', acuan: [], ukuran: '1024x1024' }).then(() => new Error('tidak gagal'), (x: unknown) => x)) as Error;
     expect(e.message).toContain('9router');
     expect(e.message).not.toContain('RAHASIA');
+  });
+});
+
+describe('MT2 Nano Banana 3 lewat 9router (22 Des, fetch palsu)', () => {
+  it('tanpa kunci sendiri memakai kunci + alamat 9router dari slot GPT Image; belum dites = belum dianggap siap', async () => {
+    const { slots, mesin } = await siapkan(fetchPalsu(() => jawabJson({}, 400)).fetch);
+    await slots.atur('gpt_image', { alamat: 'http://192.168.1.20:20128' });
+    expect(await slots.view('nano_9router')).toMatchObject({ penyedia: '9router', model: MODEL_NANO_9ROUTER, alamat: 'http://192.168.1.20:20128', asal_kunci: 'pinjam', status: 'belum_dites' });
+    expect((await mesin.status()).nano_9router).toBe(false);
+    await slots.atur('gpt_image', { penyedia: 'openai' });
+    expect(await slots.view('nano_9router')).toMatchObject({ asal_kunci: 'tidak_ada', status: 'belum_diisi' });
+  });
+
+  it('tes: akun Google belum ada di 9router = gagal dengan pesan jelas; sudah ada = tersambung', async () => {
+    const jawab = (ids: string[]) => fetchPalsu((c) => (c.url.endsWith('/v1/models/image') ? jawabJson({ data: ids.map((id) => ({ id })) }) : jawabJson({ error: 'missing prompt' }, 400)));
+    const { slots, mesin } = await siapkan(jawab([]).fetch);
+    const v = await slots.tes('nano_9router', { fetchImpl: jawab(['cx/gpt-image-2']).fetch });
+    expect(v.status).toBe('gagal');
+    expect(v.pesan).toContain('akun Google (ag) belum tersambung');
+    expect((await slots.tes('nano_9router', { fetchImpl: jawab(['cx/gpt-image-2', 'ag/gemini-3.1-flash-image']).fetch })).status).toBe('tersambung');
+    expect((await mesin.status()).nano_9router).toBe(true);
+  });
+
+  it('buat gambar: model Google, semua acuan terkirim, bentuk 9:16; GPT Image tidak berubah', async () => {
+    const f = fetchPalsu(() => jawabJson({ data: [{ b64_json: polosPng(5, 6, 7).toString('base64') }] }));
+    const { mesin } = await siapkan(f.fetch);
+    const r = await mesin.buatGambar({ mesin: 'nano_9router', prompt: 'p', acuan: acuan(8), ukuran: '1024x1536' });
+    expect(r.model).toBe(MODEL_NANO_9ROUTER);
+    expect(f.calls.at(-1)!.json).toMatchObject({ model: MODEL_NANO_9ROUTER, prompt: 'p', aspect_ratio: '9:16' });
+    expect((f.calls.at(-1)!.json!.images as string[]).length).toBe(8);
+    await mesin.buatGambar({ mesin: 'gpt_image', prompt: 'p', acuan: [], ukuran: '1024x1536' });
+    expect(f.calls.at(-1)!.json).toMatchObject({ model: MODEL_9ROUTER, quality: 'high' });
+    expect(f.calls.at(-1)!.json).not.toHaveProperty('aspect_ratio');
+  });
+
+  it('akun Google belum tersambung saat membuat → pesan Indonesia yang bisa ditindaklanjuti', async () => {
+    const { mesin } = await siapkan(fetchPalsu(() => jawabJson({ error: { message: 'No credentials for provider: antigravity' } }, 400)).fetch);
+    await expect(mesin.buatGambar({ mesin: 'nano_9router', prompt: 'p', acuan: [], ukuran: '1024x1024' })).rejects.toThrow('Akun Google belum tersambung di 9router');
   });
 });

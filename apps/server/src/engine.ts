@@ -485,9 +485,15 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
         const variant = body.variant === undefined ? undefined : typeof body.variant === 'string' ? body.variant : undefined;
         const p = await loadEnginePlan(ws, opts.config, params.project_id!, job, variant);
         proxyMedia(p.ops);
+        // Beat Spot dibuat ulang di proyek yang sama: draf baru MENGGANTI isi Edit yang lama. Dulu hanya ditambahkan, jadi
+        // lagu/klip lama bertabrakan (EDIT_INVALID). Penerapannya tetap satu langkah batal; tim diberi tahu lebih dulu.
+        const proyek = await readProject(ws, params.project_id!);
+        const klipLama = proyek.fitur === 'beatspot' && (s.mode === 'outfit' || s.mode === 'beatspot') ? proyek.timeline.tracks.flatMap((t) => t.clips.map((c) => c.clip_id)) : [];
+        const ops = klipLama.length ? [{ op: 'delete_clips', clip_ids: klipLama }, ...p.ops] : p.ops;
         const r = p.rencana as { hook?: { teks?: unknown }; durasi?: { akhir?: unknown }; peringatan?: unknown; ragu?: unknown; menunggu_u3?: unknown };
         const list = (x: unknown) => (Array.isArray(x) ? x : []);
         const warnings = [
+          ...(klipLama.length ? [`Isi Edit yang lama (${klipLama.length} klip) diganti draf ini. Bisa dibatalkan 1 langkah di Edit.`] : []),
           // Kontrak §34.2: `pesan` sudah kalimat biasa dan memuat saran; kode lama hanya untuk mesin lama.
           ...list(r.peringatan).map((w) => {
             const pesan = (w as { pesan?: unknown }).pesan;
@@ -502,12 +508,12 @@ export function createEngine(ws: Workspace, opts: { copilot: Copilot; config: En
           project_id: params.project_id!,
           source: 'engine',
           prompt: `Draf ${await labelDrafMesin(ws, params.project_id!, job, s.mode)} ${job}${variant ? ` ${variant}` : ''}`,
-          ops: p.ops,
+          ops,
           rationale: `${hook}${dur}. Disusun mesin; render ditahan sampai disetujui.`,
           warnings,
         });
         await audit(ws, { op: 'engine.plan', actor, outcome: 'ok', project_id: params.project_id!, job_id: job, plan_id: out.plan.plan_id, imported: p.imported.length });
-        return { ...out, rencana: p.rencana, qc: p.qc };
+        return { ...out, rencana: p.rencana, qc: p.qc, ganti_klip: klipLama.length };
       },
     },
     {

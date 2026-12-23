@@ -22,8 +22,8 @@ export function mesinPalsu(ubah: Partial<Mt2MesinAi> = {}): Mt2MesinAi & { pangg
   const panggilan: string[] = [];
   return {
     panggilan,
-    status: async () => ({ gpt_image: true, nano_banana: true, omni: true, motion_control: true, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }),
-    harga: async () => ({ per_gambar: { gpt_image: 700, nano_banana: 300 }, per_potongan: 2500, per_potongan_mc: 1000, batas_harian: null, catatan_video: null }),
+    status: async () => ({ gpt_image: true, nano_9router: false, nano_banana: true, omni: true, motion_control: true, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }),
+    harga: async () => ({ per_gambar: { gpt_image: 700, nano_9router: 0, nano_banana: 300 }, per_potongan: 2500, per_potongan_mc: 1000, batas_harian: null, catatan_video: null }),
     buatGambar: async (i) => {
       panggilan.push(`gambar:${i.mesin}`);
       return { bytes: PNG_KECIL, mime: 'image/png', model: i.mesin === 'gpt_image' ? 'gpt-image-1' : 'nano-banana-2.1' };

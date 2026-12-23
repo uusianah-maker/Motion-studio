@@ -77,6 +77,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
               {(Object.keys(MT2_MESIN_GAMBAR_LABEL) as Mt2MesinGambar[]).map((m) => (
                 <option key={m} value={m}>
                   Mesin: {MT2_MESIN_GAMBAR_LABEL[m]}
+                  {ctx.mesin && !ctx.mesin[m] ? ' · belum tersambung' : ''}
                 </option>
               ))}
             </select>

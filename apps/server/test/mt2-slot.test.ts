@@ -22,10 +22,10 @@ const penyediaPalsu = (ubah: Record<string, string[] | number> = {}) =>
   });
 
 describe('MT2 slot kunci API', () => {
-  it('starts empty: four slots, nothing connected, header pills all off', async () => {
+  it('starts empty: every slot, nothing connected, header pills all off', async () => {
     const t = await siapkanMt2();
     const d = await t.panggil<Mt2SlotDaftar>('GET', '/api/ai/mt2-slot');
-    expect(d.slot.map((s) => s.slot)).toEqual(['gpt_image', 'nano_banana', 'omni', 'motion_control', 'penilai']);
+    expect(d.slot.map((s) => s.slot)).toEqual(['gpt_image', 'nano_9router', 'nano_banana', 'omni', 'motion_control', 'penilai']);
     expect(d.slot.every((s) => s.asal_kunci === 'tidak_ada' && s.status === 'belum_diisi' && s.key_hint === null)).toBe(true);
     expect(d.batas_harian).toBeNull();
     expect(d.hari_ini).toEqual({ terpakai: 0, batas: null });
