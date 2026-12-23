@@ -875,6 +875,52 @@ class LambatSebelumBerhenti(unittest.TestCase):
             self.assertAlmostEqual(d_pelan / d_cepat, 0.5, delta=0.1, msg=lambat)
             self.assertAlmostEqual(sumber, sumber_harus, delta=0.07, msg=lambat)
 
+    def test_fase_pelan_gambar_terakhir_jatuh_di_gambar_asli(self):
+        for fps in (24, 25, 29.97, 30):
+            for n in (12, 15, 24, 29, 30, 45):
+                for t1 in (0.4, 0.5, 1.0, 47 / 30):
+                    mulai, buang = outfit.fase_pelan(t1, n, 0.5, fps)
+                    akhir = mulai + (n - 1 + buang) * 0.5 * fps / 30
+                    self.assertAlmostEqual(akhir, round(akhir), delta=0.051, msg=(fps, n, t1))
+                    geser = (mulai + buang * 0.5 * fps / 30) / fps - t1  # awal bagian pelan tidak mundur melewati gambar cepat terakhir
+                    self.assertGreater(geser, -1 / 30, (fps, n, t1))
+                    self.assertLess(geser, 0.025, (fps, n, t1))
+
+    def test_gerak_lambat_halus_tanpa_bayangan_dan_gambar_diam_asli(self):
+        """Kotak bertekstur bergeser: gambar pelan tidak diulang, tidak berbayang, dan gambar diam = gambar asli footage."""
+        import cv2
+        import numpy as np
+        vid = self.tmp / "geser.mp4"
+        rng = np.random.default_rng(3)
+        tekstur = cv2.resize(rng.integers(0, 255, (24, 64, 3), dtype=np.uint8), (2560, 960), interpolation=cv2.INTER_CUBIC)
+        w = cv2.VideoWriter(str(self.tmp / "geser_mentah.avi"), cv2.VideoWriter_fourcc(*"MJPG"), 30, (540, 960))
+        for i in range(60):
+            w.write(tekstur[:, i * 12:i * 12 + 540])
+        w.release()
+        ff("-i", str(self.tmp / "geser_mentah.avi"), "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", str(vid))
+        rj = {"mulai": 0.0, "detik": 1.0, "crop": {"x_awal": 0, "x_akhir": 0, "y": 0, "w": 540, "h": 960},
+              "lambat": {"ketukan": 1, "kecepatan": 0.5, "detik": 0.5, "detik_sumber": 0.75}}
+        klip, png = self.tmp / "geser_jalan.mp4", self.tmp / "geser_diam.png"
+        outfit.render_jalan(vid, rj, 30, klip, png)
+        self.assertEqual(outfit.jumlah_frame(klip)[0], 31)
+        cap, g = cv2.VideoCapture(str(klip)), []
+        while True:
+            ok, fr = cap.read()
+            if not ok:
+                break
+            g.append(cv2.resize(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY), (540, 960), interpolation=cv2.INTER_AREA).astype(np.float32))
+        cap.release()
+        abu = cv2.cvtColor(tekstur, cv2.COLOR_BGR2GRAY).astype(np.float32)
+
+        def posisi(im):  # geseran (px footage) yang paling cocok + sisa bedanya; gambar berbayang = sisa besar
+            nilai = [(float(np.abs(im[200:760, 60:480] - abu[200:760, x + 60:x + 480]).mean()), x) for x in range(0, 720, 2)]
+            return min(nilai)
+        pos = [posisi(im) for im in g[15:30]]
+        langkah = np.diff([p[1] for p in pos])
+        self.assertTrue(all(4 <= d <= 8 for d in langkah), [p for p in pos])  # 12 px per gambar x 50 % = 6 px, rata
+        self.assertLess(max(p[0] for p in pos), 12, pos)
+        self.assertEqual(pos[-1][1] % 12, 0, pos[-1])  # gambar terakhir (= gambar diam) tepat di gambar asli
+
     def test_footage_60_fps_tanpa_campuran_frame(self):
         j, kode = self.siapkan_tanjakan("l_60", [(4, 2)], 2, fps60=True)
         self.assertEqual(kode, 0)

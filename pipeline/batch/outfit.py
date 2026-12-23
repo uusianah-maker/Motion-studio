@@ -544,6 +544,31 @@ def detik_sumber(rj: dict) -> float:
     return float((rj.get("lambat") or {}).get("detik_sumber") or rj["detik"])
 
 
+def fase_pelan(t1: float, n: int, v: float, fps: float) -> tuple[int, int]:
+    """Gerak lambat halus (§33.10a): (frame sumber tempat bagian pelan mulai dibaca, jumlah gambar awal yang dibuang) supaya gambar
+    pelan TERAKHIR (ke-n) jatuh tepat di gambar ASLI footage, bukan gambar hitungan: gambar itu jadi gambar diam dan sumber AI.
+    Titik mulai bergeser paling banyak setengah frame sumber. Tidak ada yang pas -> mulai di t1, tanpa buangan."""
+    langkah = v * fps / FPS  # frame sumber per gambar keluaran
+    akhir = math.ceil(t1 * fps + (n - 1) * langkah - 0.5 - 1e-6)
+    for buang in range(25):
+        jarak = (n - 1 + buang) * langkah
+        if abs(jarak - round(jarak)) <= 0.05 and akhir - round(jarak) >= 0:
+            return akhir - round(jarak), buang
+    return round(t1 * fps), 0
+
+
+def filter_pelan(t1: float, n: int, v: float, fps: float) -> str:
+    """Cabang pelan. Footage dengan gambar cukup (mis. 60 fps di 50 %) memakai gambar aslinya; selain itu gambar antaranya dihitung
+    dari arah gerak (optical flow, minterpolate) - campuran 50/50 yang dulu membuat orang berbayang."""
+    if fps * v >= FPS - 0.1:
+        return f"trim=start={t1:.6f},setpts=(PTS-STARTPTS)/{v:.4f},framerate=fps={FPS}"
+    mulai, buang = fase_pelan(t1, n, v, fps)
+    # Sumber dibatasi (+4 frame): minterpolate melihat ke depan; tpad menahan gambar akhir bila footage habis di situ.
+    baca = math.ceil((n + 1 + buang) * v * fps / FPS) + 4
+    return (f"trim=start_frame={mulai}:end_frame={mulai + baca},setpts=(PTS-STARTPTS)/{v:.4f},tpad=stop_mode=clone:stop_duration={4 / fps / v:.3f},"
+            f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=obmc:me_mode=bidir:scd=fdiff,trim=start_frame={buang},setpts=PTS-STARTPTS")
+
+
 def render_jalan(video: Path, rj: dict, frames: int, keluar: Path, frame_png: Path) -> None:
     c = rj["crop"]
     dx = c["x_akhir"] - c["x_awal"]
@@ -556,14 +581,13 @@ def render_jalan(video: Path, rj: dict, frames: int, keluar: Path, frame_png: Pa
     # +1 frame cadangan: durasi klip (ms dibulatkan) tidak pernah melebihi panjang file; frame itu tidak tampil.
     if lb:
         # Bagian pelan = `n_pelan` frame TERAKHIR klip; bagian cepat sebelumnya `frames - n_pelan` frame. Bagian pelan memakai footage
-        # sumber 1/kecepatan kali lebih sedikit. Dua cabang dari satu masukan, disambung: cepat apa adanya (fps), pelan = setpts lalu
-        # pencampuran frame (framerate) - cabang pelan dari footage 60 fps langsung 30 fps tanpa campuran, dari 30 fps dicampur 50/50.
+        # sumber 1/kecepatan kali lebih sedikit. Dua cabang dari satu masukan, disambung: cepat apa adanya (fps), pelan = filter_pelan.
         n_pelan = max(1, min(round(float(lb["detik"]) * FPS), frames - 1))
         t1 = (frames - n_pelan) / FPS
         v = float(lb["kecepatan"])
         graf = (f"[0:v:0]{pangkal},setsar=1,split=2[a][b];"
                 f"[a]trim=start=0:end={t1:.6f},setpts=PTS-STARTPTS,fps={FPS}[a1];"
-                f"[b]trim=start={t1:.6f},setpts=(PTS-STARTPTS)/{v:.4f},framerate=fps={FPS}[b1];"
+                f"[b]{filter_pelan(t1, n_pelan, v, probe(video)['fps'])}[b1];"
                 f"[a1][b1]concat=n=2:v=1:a=0,setsar=1[v]")
         ffmpeg(["-ss", f"{rj['mulai']:.3f}", "-i", str(video), "-dn", "-map_metadata", "-1", "-an", "-filter_complex", graf, "-map", "[v]",
                 "-frames:v", str(frames + 1), *sarana])
