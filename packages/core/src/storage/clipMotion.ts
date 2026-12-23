@@ -5,7 +5,9 @@
  *  - kecepatan `speed` 0,1×–10× (gambar + suara; durasi klip di linimasa ikut berubah);
  *  - `reverse` (gambar + suara diputar mundur; sumber maks MAX_REVERSE_MS);
  *  - `freeze`: potongan diam (satu frame sumber di `in_ms`, tanpa suara);
- *  - `vdenoise`: reduksi noise gambar (ringan | sedang, hqdn3d).
+ *  - `vdenoise`: reduksi noise gambar (ringan | sedang, hqdn3d);
+ *  - `gerak_halus` (owner 23 Des, optical flow): klip yang dilambatkan mendapat gambar antara yang
+ *    dihitung dari arah gerak (FFmpeg minterpolate), bukan gambar yang diulang. Hanya di render.
  * Source mapping: a media clip always uses the source span [in_ms, in_ms + length × speed); a
  * reversed clip shows that span backwards; a frozen clip shows the frame at in_ms.
  */
@@ -35,8 +37,10 @@ export interface MotionFields {
   vdenoise?: VDenoise;
   /** R23f: play/render the stabilised copy of the media (made in the background). */
   stabil?: StabilLevel;
+  /** 23 Des: motion-interpolated slow motion; only acts while speed < 1. */
+  gerak_halus?: boolean;
 }
-export const MOTION_FIELDS = ['rotate', 'flip_h', 'flip_v', 'speed', 'reverse', 'freeze', 'vdenoise', 'stabil'] as const;
+export const MOTION_FIELDS = ['rotate', 'flip_h', 'flip_v', 'speed', 'reverse', 'freeze', 'vdenoise', 'stabil', 'gerak_halus'] as const;
 
 const bad = (msg: string): never => {
   throw new StorageError('EDIT_INVALID', msg);
@@ -57,7 +61,7 @@ export function readMotion(o: Record<string, unknown>, where: string, visualMedi
     const r = validateRotate(o.rotate, `${where}.rotate`);
     if (r) out.rotate = r;
   }
-  for (const k of ['flip_h', 'flip_v', 'reverse', 'freeze'] as const) if (o[k] !== undefined && validateBool(o[k], `${where}.${k}`)) out[k] = true;
+  for (const k of ['flip_h', 'flip_v', 'reverse', 'freeze', 'gerak_halus'] as const) if (o[k] !== undefined && validateBool(o[k], `${where}.${k}`)) out[k] = true;
   if (o.speed !== undefined) {
     const s = validateSpeed(o.speed, `${where}.speed`);
     if (s !== 1) out.speed = s;
@@ -124,6 +128,35 @@ export function vdenoiseFilter(d: VDenoise | undefined): string {
   return '';
 }
 
+/** Extra source frames read (or held at the end of the media) per slow clip: minterpolate looks ahead
+ * and drops the last frames of its input, which would otherwise freeze the end of the clip. */
+export const HALUS_EKOR = 3;
+
+/**
+ * Does this clip need in-between frames? Only when slowed down, and only when the source has too few
+ * frames for the output (a 60 fps source at 0.5x already fills 30 fps with real frames).
+ */
+export function perluGerakHalus(c: Pick<MotionFields, 'speed' | 'freeze' | 'gerak_halus'>, sourceFps: number | null | undefined, fps: number): boolean {
+  const sp = c.speed ?? 1;
+  return !!c.gerak_halus && !c.freeze && sp < 1 && !(sourceFps && sourceFps * sp >= fps - 0.1);
+}
+
+/**
+ * 23 Des (owner: "optical flow agar lebih smooth"): replaces the plain `fps=` of a slowed clip. The
+ * picture is first brought down to the size it is shown at (never enlarged): the cost grows with the
+ * number of pixels. `cover` = the clip fills the box (fit "isi"), else it fits inside it.
+ * `ekorDetik` = held picture (output time) after the last source frame, see HALUS_EKOR.
+ * scd = a real cut inside the clip is not morphed.
+ */
+export function gerakHalusFilters(fps: number, box: { w: number; h: number; cover: boolean }, ekorDetik: number): string[] {
+  const k = `min(1\\,${box.cover ? 'max' : 'min'}(${box.w}/iw\\,${box.h}/ih))`;
+  return [
+    `scale=w=trunc(iw*${k}/2)*2:h=trunc(ih*${k}/2)*2:flags=lanczos`,
+    `tpad=stop_mode=clone:stop_duration=${ekorDetik.toFixed(3)}`,
+    `minterpolate=fps=${fps}:mi_mode=mci:mc_mode=obmc:me_mode=bidir:scd=fdiff`,
+  ];
+}
+
 /** atempo chain for a speed (each step 0.5–2, so every FFmpeg build accepts it). */
 export function atempoChain(speed: number): string[] {
   const out: string[] = [];
@@ -156,6 +189,7 @@ export function motionSummary(c: MotionFields): string {
   return [
     c.freeze ? 'diam' : '',
     c.speed && c.speed !== 1 ? `${String(c.speed).replace('.', ',')}×` : '',
+    c.gerak_halus && (c.speed ?? 1) < 1 ? 'gerak halus' : '',
     c.reverse ? 'mundur' : '',
     c.rotate ? `putar ${c.rotate}°` : '',
     c.flip_h ? 'balik kiri-kanan' : '',

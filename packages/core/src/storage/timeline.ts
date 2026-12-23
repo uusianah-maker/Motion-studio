@@ -66,7 +66,7 @@ export type EditOp =
   | { op: 'set_keyframes'; clip_id: string; keyframes: Keyframe[] }
   /** R23a: direction / speed / reverse / picture noise of a video/b-roll clip. A new speed changes the
    * clip's length; later clips on the same track move with it. 0 / false / 'off' / 1 = off. */
-  | { op: 'set_motion'; clip_id: string; rotate?: Rotation | 0; flip_h?: boolean; flip_v?: boolean; speed?: number; reverse?: boolean; vdenoise?: VDenoise | 'off'; stabil?: StabilLevel | 'off' }
+  | { op: 'set_motion'; clip_id: string; rotate?: Rotation | 0; flip_h?: boolean; flip_v?: boolean; speed?: number; reverse?: boolean; vdenoise?: VDenoise | 'off'; stabil?: StabilLevel | 'off'; gerak_halus?: boolean }
   /** R23a: insert a still of the frame at `at_ms` for `duration_ms`; later clips on that track move right. */
   | { op: 'freeze_frame'; clip_id: string; at_ms: number; duration_ms: number }
   /** R33 multi-select: several clips at once — one op, one undo step. */
@@ -259,7 +259,7 @@ export function validateOps(x: unknown, max = MAX_EDIT_OPS): EditOp[] {
         keys(['op', 'clip_id', 'keyframes']);
         return { op: 'set_keyframes', clip_id: clipId(o.clip_id), keyframes: validateKeyframes(o.keyframes, `ops[${i}].keyframes`) };
       case 'set_motion': {
-        const fields = ['rotate', 'flip_h', 'flip_v', 'speed', 'reverse', 'vdenoise', 'stabil'] as const;
+        const fields = ['rotate', 'flip_h', 'flip_v', 'speed', 'reverse', 'vdenoise', 'stabil', 'gerak_halus'] as const;
         keys(['op', 'clip_id', ...fields]);
         if (fields.every((k) => o[k] === undefined)) bad(`ops[${i}]: isi minimal satu dari ${fields.join(', ')}`);
         const w = (k: string) => `ops[${i}].${k}`;
@@ -273,6 +273,7 @@ export function validateOps(x: unknown, max = MAX_EDIT_OPS): EditOp[] {
           ...(o.reverse !== undefined ? { reverse: validateBool(o.reverse, w('reverse')) } : {}),
           ...(o.vdenoise !== undefined ? { vdenoise: validateVDenoise(o.vdenoise, w('vdenoise')) } : {}),
           ...(o.stabil !== undefined ? { stabil: validateStabil(o.stabil, w('stabil')) } : {}),
+          ...(o.gerak_halus !== undefined ? { gerak_halus: validateBool(o.gerak_halus, w('gerak_halus')) } : {}),
         };
       }
       case 'freeze_frame': {
@@ -744,14 +745,14 @@ export function applyOps(timeline: Timeline, ops: EditOp[], newClipId: () => str
         const { track, clip } = locate(t, op.clip_id);
         const visual = track.kind === 'video' || track.kind === 'broll';
         // R23b: a sound clip (audio / music / sfx) only has a speed.
-        const onlySpeed = op.rotate === undefined && op.flip_h === undefined && op.flip_v === undefined && op.reverse === undefined && op.vdenoise === undefined && op.stabil === undefined;
+        const onlySpeed = op.rotate === undefined && op.flip_h === undefined && op.flip_v === undefined && op.reverse === undefined && op.vdenoise === undefined && op.stabil === undefined && op.gerak_halus === undefined;
         if (!clip.media || (!visual && !(SOUND_TRACKS.includes(track.kind) && onlySpeed))) bad(visual || !clip.media ? 'Putar, balik, kecepatan dan mundur hanya untuk klip video/b-roll' : 'Klip suara hanya bisa diubah kecepatannya', { clip_id: op.clip_id });
-        if (clip.freeze && (op.speed !== undefined || op.reverse !== undefined)) bad('Potongan diam tidak punya kecepatan/mundur', { clip_id: op.clip_id });
+        if (clip.freeze && (op.speed !== undefined || op.reverse !== undefined || op.gerak_halus !== undefined)) bad('Potongan diam tidak punya kecepatan/mundur', { clip_id: op.clip_id });
         if (op.rotate !== undefined) {
           if (op.rotate) clip.rotate = op.rotate;
           else delete clip.rotate;
         }
-        for (const k of ['flip_h', 'flip_v', 'reverse'] as const) {
+        for (const k of ['flip_h', 'flip_v', 'reverse', 'gerak_halus'] as const) {
           if (op[k] === undefined) continue;
           if (op[k]) clip[k] = true;
           else delete clip[k];

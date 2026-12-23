@@ -323,7 +323,7 @@ export type EditOp =
   | { op: 'set_ducking'; on: boolean; level?: number }
   | { op: 'set_keyframes'; clip_id: string; keyframes: Keyframe[] }
   | { op: 'set_depan'; clip_id: string; depan: Depan | null }
-  | { op: 'set_motion'; clip_id: string; rotate?: 0 | 90 | 180 | 270; flip_h?: boolean; flip_v?: boolean; speed?: number; reverse?: boolean; vdenoise?: 'off' | 'ringan' | 'sedang'; stabil?: 'off' | 'ringan' | 'kuat' }
+  | { op: 'set_motion'; clip_id: string; rotate?: 0 | 90 | 180 | 270; flip_h?: boolean; flip_v?: boolean; speed?: number; reverse?: boolean; vdenoise?: 'off' | 'ringan' | 'sedang'; stabil?: 'off' | 'ringan' | 'kuat'; gerak_halus?: boolean }
   | { op: 'freeze_frame'; clip_id: string; at_ms: number; duration_ms: number }
   | { op: 'delete_clips'; clip_ids: string[] }
   | { op: 'shift_clips'; clip_ids: string[]; delta_ms: number }
