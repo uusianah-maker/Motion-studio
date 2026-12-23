@@ -142,7 +142,7 @@ export function ProjectMenu({
             className="btn small danger"
             disabled={busy || working}
             onClick={() =>
-              window.confirm(`Hapus proyek "${project.name}" dari daftar? Proyek pindah ke Trash dan bisa dipulihkan dari sana. Media dan hasil render tidak ikut terhapus.`) &&
+              window.confirm(`Hapus proyek "${project.name}" dari daftar? Proyek pindah ke Trash dan bisa dipulihkan dari sana. File baru benar-benar hilang setelah Hapus permanen di halaman Trash.`) &&
               void side(async () => {
                 await api.deleteProject(project.project_id, project.revision);
                 onDeleted();

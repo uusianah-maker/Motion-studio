@@ -16,6 +16,7 @@ import { StorageError } from './errors.js';
 import { guard } from './guard.js';
 import { newId } from './ids.js';
 import * as admin from './projectAdmin.js';
+import { purgeProjects } from './purgeProject.js';
 import * as brand from './brand.js';
 import * as variants from './variants.js';
 import * as engine from './engine.js';
@@ -239,6 +240,10 @@ export class StorageService {
   }
 
   /** Step 2: token + typed phrase + fresh locked dependency audit. Never automatic. */
+  purgeProjects(input: Parameters<typeof purgeProjects>[1]) {
+    return mutate(this.ws, 'svc.purgeProjects', input.actor, () => purgeProjects(this.ws, input));
+  }
+
   executePurge(input: Parameters<typeof executePurge>[1]) {
     return executePurge(this.ws, input);
   }

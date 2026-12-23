@@ -155,6 +155,7 @@ export {
   readBrandFor,
   readBrandKit,
 } from './storage/brand.js';
+export { type PurgeProjectsResult, projectSize } from './storage/purgeProject.js';
 export { EXPORT_FORMAT, MAX_PROJECT_NAME, type ProjectExport, assertEditable, cleanName } from './storage/projectAdmin.js';
 export { COLOR_WORDS, type PresetId, TEXT_PRESETS, TONES, type TextPreset, presetById } from './storage/textPresets.js';
 export {

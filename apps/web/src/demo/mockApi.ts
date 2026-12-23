@@ -483,7 +483,11 @@ export function createDemoApi(): Api {
       deletedProjects.set(id, { s, at: now() });
       return view(s);
     },
-    trashedProjects: async () => [...deletedProjects.values()].map(({ s, at }) => ({ project_id: s.p.project_id, name: s.p.name, dihapus_at: at, updated_at: s.p.updated_at })).sort((a, b) => b.dihapus_at - a.dihapus_at),
+    purgeProjects: async (ids) => {
+      for (const id of ids) deletedProjects.delete(id);
+      return { dihapus: ids, ditolak: [], bahan_dihapus: [], freed_bytes: ids.length * 48_000_000 };
+    },
+    trashedProjects: async () => [...deletedProjects.values()].map(({ s, at }) => ({ project_id: s.p.project_id, name: s.p.name, dihapus_at: at, updated_at: s.p.updated_at, ukuran: 48_000_000 })).sort((a, b) => b.dihapus_at - a.dihapus_at),
     restoreProject: async (id) => {
       const d = deletedProjects.get(id) ?? fail(409, 'CONFLICT', 'Proyek tidak ada di Trash');
       deletedProjects.delete(id);

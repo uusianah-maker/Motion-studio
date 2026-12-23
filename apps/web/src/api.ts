@@ -217,6 +217,15 @@ export interface TrashedProject {
   name: string;
   dihapus_at: number;
   updated_at: number;
+  /** Bytes on disk (folder proyek). */
+  ukuran?: number;
+}
+
+export interface PurgeProjectsResult {
+  dihapus: string[];
+  ditolak: { project_id: string; name: string; alasan: string }[];
+  bahan_dihapus: string[];
+  freed_bytes: number;
 }
 
 export interface ProjectSummary {
@@ -1316,6 +1325,7 @@ export function createApi(token: string | null, base = '') {
     trash: () => call<{ items: TrashItem[] }>('GET', '/api/trash').then((r) => r.items),
     restore: (versionId: string, opts: { on_conflict?: 'ask' | 'alternate' } = {}) =>
       call<{ result: { status: 'restored' | 'conflict' | 'failed'; reason?: string; wanted?: string; suggested?: string } }>('POST', `/api/trash/${encodeURIComponent(versionId)}/restore`, { json: opts }).then((r) => r.result),
+    purgeProjects: (ids: string[], typedPhrase: string) => call<{ result: PurgeProjectsResult }>('POST', '/api/purge/projects', { json: { project_ids: ids, typed_phrase: typedPhrase } }).then((r) => r.result),
     preparePurge: (versionIds: string[]) => call<{ plan: PurgePlan }>('POST', '/api/purge/prepare', { json: { version_ids: versionIds } }).then((r) => r.plan),
     executePurge: (plan: PurgePlan, typedPhrase: string) =>
       call<{ result: { purged: string[]; blocked: { version_id: string; reasons: string[] }[]; freed_bytes: number } }>('POST', '/api/purge/execute', {

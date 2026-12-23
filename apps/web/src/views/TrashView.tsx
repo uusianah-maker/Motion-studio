@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { type Api, type PurgePlan, type Role, type TrashItem, type TrashedProject } from '../api';
+import { type Api, type PurgePlan, type PurgeProjectsResult, type Role, type TrashItem, type TrashedProject } from '../api';
 import { blockerText, formatBytes, formatDate } from '../lib';
 import { ErrorNotice, Modal } from '../ui';
 
@@ -11,6 +11,8 @@ export function TrashView({ api, role = 'owner', onProjectsChanged }: { api: Api
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{ item: TrashItem; wanted: string; suggested: string } | null>(null);
+  const [pilihProyek, setPilihProyek] = useState<Set<string>>(new Set());
+  const [hapusProyek, setHapusProyek] = useState<TrashedProject[] | null>(null);
   const [purgeFor, setPurgeFor] = useState<string[] | null>(null);
 
   const load = useCallback(async () => {
@@ -18,6 +20,7 @@ export function TrashView({ api, role = 'owner', onProjectsChanged }: { api: Api
       const [list, proj] = await Promise.all([api.trash(), api.trashedProjects()]);
       setItems(list);
       setProjects(proj);
+      setPilihProyek((s) => new Set([...s].filter((id) => proj.some((p) => p.project_id === id))));
       setSelected((s) => new Set([...s].filter((id) => list.some((i) => i.version_id === id))));
       setError(null);
     } catch (e) {
@@ -94,11 +97,23 @@ export function TrashView({ api, role = 'owner', onProjectsChanged }: { api: Api
         {projects && projects.length > 0 && (
           <section className="card" aria-label="Proyek terhapus">
             <h2>Proyek terhapus ({projects.length})</h2>
-            <p className="small muted">Proyek yang dihapus dari daftar Edit. Isinya utuh dan medianya tetap dilindungi sampai dipulihkan.</p>
+            <p className="small muted">Proyek yang dihapus dari daftar Edit. Filenya masih memakan tempat sampai dihapus permanen.</p>
+            {role === 'owner' && (
+              <div className="row wrap">
+                <button className="btn small danger" disabled={busy !== null || pilihProyek.size === 0} onClick={() => setHapusProyek(projects.filter((p) => pilihProyek.has(p.project_id)))}>
+                  Hapus permanen{pilihProyek.size ? ` (${pilihProyek.size})` : ''}
+                </button>
+                <button className="btn small danger" disabled={busy !== null} onClick={() => setHapusProyek(projects)}>
+                  Kosongkan semua ({formatBytes(projects.reduce((a, p) => a + (p.ukuran ?? 0), 0))})
+                </button>
+              </div>
+            )}
             <table className="list">
               <thead>
                 <tr>
+                  {role === 'owner' && <th style={{ width: 30 }} />}
                   <th>Proyek</th>
+                  <th>Ukuran</th>
                   <th>Dihapus</th>
                   <th />
                 </tr>
@@ -106,7 +121,24 @@ export function TrashView({ api, role = 'owner', onProjectsChanged }: { api: Api
               <tbody>
                 {projects.map((p) => (
                   <tr key={p.project_id}>
+                    {role === 'owner' && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih proyek ${p.name}`}
+                          checked={pilihProyek.has(p.project_id)}
+                          onChange={() =>
+                            setPilihProyek((s) => {
+                              const n = new Set(s);
+                              if (!n.delete(p.project_id)) n.add(p.project_id);
+                              return n;
+                            })
+                          }
+                        />
+                      </td>
+                    )}
                     <td>{p.name}</td>
+                    <td>{p.ukuran === undefined ? '' : formatBytes(p.ukuran)}</td>
                     <td>{formatDate(p.dihapus_at)}</td>
                     <td>
                       {role !== 'reviewer' && (
@@ -182,6 +214,17 @@ export function TrashView({ api, role = 'owner', onProjectsChanged }: { api: Api
             </button>
           </div>
         </Modal>
+      )}
+
+      {hapusProyek && (
+        <HapusProyekDialog
+          api={api}
+          projects={hapusProyek}
+          onClose={async (changed) => {
+            setHapusProyek(null);
+            if (changed) await load();
+          }}
+        />
       )}
 
       {purgeFor && (
@@ -325,6 +368,80 @@ function PurgeDialog({ api, versionIds, onClose }: { api: Api; versionIds: strin
           <div className="modalActions">
             <button className="btn primary" onClick={() => onClose(true)}>
               Tutup
+            </button>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+const FRASA = 'HAPUS PERMANEN';
+
+/** Owner 23 Des: empty deleted projects from disk so the server stays light. */
+export function HapusProyekDialog({ api, projects, onClose }: { api: Api; projects: TrashedProject[]; onClose: (changed: boolean) => void }) {
+  const [frasa, setFrasa] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [hasil, setHasil] = useState<PurgeProjectsResult | null>(null);
+
+  const jalan = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setHasil(await api.purgeProjects(projects.map((p) => p.project_id), frasa));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Hapus proyek selamanya" onClose={() => onClose(!!hasil)} busy={busy}>
+      <ErrorNotice error={error} />
+      {hasil ? (
+        <>
+          <div className={`notice ${hasil.ditolak.length ? 'warn' : 'ok'}`} role="status">
+            {hasil.dihapus.length} proyek dihapus, {formatBytes(hasil.freed_bytes)} kosong lagi.
+          </div>
+          {hasil.ditolak.length > 0 && (
+            <ul>
+              {hasil.ditolak.map((d) => (
+                <li key={d.project_id}>
+                  <b>{d.name}</b> tidak dihapus: {d.alasan}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="modalActions">
+            <button className="btn primary" onClick={() => onClose(true)}>
+              Tutup
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="notice err">
+            <b>Tidak bisa dibatalkan.</b> {projects.length} proyek beserta video bahan dan hasil rendernya di server dihapus. Pastikan hasilnya sudah diunduh.
+          </div>
+          <ul style={{ maxHeight: 180, overflow: 'auto' }}>
+            {projects.map((p) => (
+              <li key={p.project_id}>
+                {p.name} {p.ukuran === undefined ? '' : `(${formatBytes(p.ukuran)})`}
+              </li>
+            ))}
+          </ul>
+          <p>
+            Ketik <b>{FRASA}</b> untuk melanjutkan:
+          </p>
+          <input className="phrase" aria-label="Frasa konfirmasi" autoComplete="off" spellCheck={false} value={frasa} onChange={(e) => setFrasa(e.target.value)} />
+          <div className="modalActions">
+            <button className="btn" onClick={() => onClose(false)} disabled={busy}>
+              Batal
+            </button>
+            <button className="btn danger" disabled={busy || frasa !== FRASA} onClick={() => void jalan()}>
+              {busy ? 'Menghapus…' : 'Hapus permanen'}
             </button>
           </div>
         </>

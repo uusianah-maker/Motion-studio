@@ -28,6 +28,7 @@ import {
   listProjectIds,
   readKamusBelajar,
   libraryFor,
+  projectSize,
   readProject,
   checkBrandGuard,
   localDate,
@@ -463,7 +464,7 @@ function variantView(p: ProjectManifest, job: RenderJobView | null, outputs: num
 
 // ------------------------------------------------------------------ routes
 
-export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSigner = createStreamSigner(), render?: RenderJobs, proxies: ProxyQueue = createProxyQueue(), lokalSiap: (email: string) => boolean = () => false): Route[] {
+export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSigner = createStreamSigner(), render?: RenderJobs, proxies: ProxyQueue = createProxyQueue(), lokalSiap: (email: string) => boolean = () => false, engineRoot?: string): Route[] {
   // R23f: stabilisation jobs (one FFmpeg at a time, below-normal priority).
   const stabilJobs = new Map<string, Promise<void>>();
   const stabilFailed = new Map<string, string>();
@@ -785,10 +786,10 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       method: 'GET',
       path: '/api/trash/projects',
       handle: async ({ ws }) => {
-        const items: { project_id: string; name: string; dihapus_at: number; updated_at: number }[] = [];
+        const items: { project_id: string; name: string; dihapus_at: number; updated_at: number; ukuran: number }[] = [];
         for (const id of await listProjectIds(ws)) {
           const m = await readProject(ws, id).catch(() => null);
-          if (m?.dihapus) items.push({ project_id: m.project_id, name: m.name, dihapus_at: m.dihapus.at, updated_at: m.updated_at });
+          if (m?.dihapus) items.push({ project_id: m.project_id, name: m.name, dihapus_at: m.dihapus.at, updated_at: m.updated_at, ukuran: await projectSize(ws, id) });
         }
         return { projects: items.sort((a, b) => b.dihapus_at - a.dihapus_at) };
       },
@@ -1197,6 +1198,18 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
         if (on_conflict !== undefined && on_conflict !== 'ask' && on_conflict !== 'alternate') throw bad('on_conflict wajib "ask" atau "alternate"');
         const r = await svc.restore({ version_id: params.version_id!, actor, ...(on_conflict ? { onConflict: on_conflict } : {}) });
         return { result: r.result, clocks_ok: r.clocks.ok };
+      },
+    },
+    {
+      // Owner 23 Des: empty deleted projects from disk (folder, own media, unused engine footage).
+      method: 'POST',
+      path: '/api/purge/projects',
+      handle: async ({ req, svc, actor }) => {
+        const body = await readJsonBody(req);
+        onlyKeys(body, ['project_ids', 'typed_phrase']);
+        const ids = strList(body, 'project_ids');
+        if (jobs && ids.some((id) => jobs!.list(id).some((j) => j.status === 'queued' || j.status === 'running'))) throw new ApiError(409, 'BUSY', 'Masih ada render yang berjalan untuk proyek ini. Tunggu selesai dulu.');
+        return { result: (await svc.purgeProjects({ project_ids: ids, typed_phrase: str(body, 'typed_phrase', { max: 64 })!, actor, ...(engineRoot ? { engineRoot } : {}) })).result };
       },
     },
     {
