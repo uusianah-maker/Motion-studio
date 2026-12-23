@@ -36,6 +36,7 @@ import { reviewRoutes } from './review.js';
 import { parseRoleLists, roleResolver, teamRoleResolver } from './roles.js';
 import { type TeamStore, envMembers, openTeamStore, teamRoutes } from './team.js';
 import { createRenderJobs } from './render.js';
+import { type RenderLokal, createRenderLokal } from './renderLokal.js';
 import { apiRoutes, sweepUploadTemp } from './routes.js';
 import { createStreamSigner } from './stream.js';
 
@@ -110,7 +111,8 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
   const riwayat = createRiwayatSignal(ws, engineCfg, { onError: (e) => process.stderr.write(`[server] riwayat mesin: ${e instanceof Error ? e.message : String(e)}\n`) });
   // A11: satu batas bersama "maks 2 kerja berat" untuk mesin, render, dan pratinjau ringan.
   const beban = createBebanGate(2);
-  const jobs = createRenderJobs(ws, { tmpRoot: renderTmp, gate: beban, onCompleted: (pid) => void riwayat.rendered(pid) }, (e) => process.stderr.write(`[server] render: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}
+  let renderLokal: RenderLokal | null = null; // filled below, once the team list is open; no render starts before that
+  const jobs = createRenderJobs(ws, { tmpRoot: renderTmp, gate: beban, encodeLokal: (email, nama, job, pindah) => renderLokal!.encode(email, nama, job, pindah), onCompleted: (pid) => void riwayat.rendered(pid) }, (e) => process.stderr.write(`[server] render: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}
 `));
   let auth: GoogleAuth | undefined;
   const stateDir = env.MOTION_STATE_DIR ? path.resolve(env.MOTION_STATE_DIR) : defaultStateDir();
@@ -122,6 +124,7 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
   const copilot = createCopilot(ws, { ai: createAiPlanner(aiStore, aiRouter), mode: () => aiStore.settings().mode });
   // Halaman Tim: env accounts (locked) + accounts the owner added on the web (<state dir>/team.json).
   const team: TeamStore | null = googleSet.length ? await openTeamStore({ stateDir, env: envMembers(allowedEmails, roleLists) }) : null;
+  renderLokal = await createRenderLokal({ stateDir, gate: beban, ...(team ? { diizinkan: team.isAllowed } : {}), ...(env.MOTION_RENDER_PROGRAM ? { program: path.resolve(env.MOTION_RENDER_PROGRAM) } : {}), onError: (e) => process.stderr.write(`[server] render lokal: ${e instanceof Error ? e.message : String(e)}\n`) });
   if (team) {
     const authEndpoint = endpoint(env.MOTION_GOOGLE_AUTH_ENDPOINT, 'MOTION_GOOGLE_AUTH_ENDPOINT');
     const tokenEndpoint = endpoint(env.MOTION_GOOGLE_TOKEN_ENDPOINT, 'MOTION_GOOGLE_TOKEN_ENDPOINT');
@@ -163,7 +166,7 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
     ...(publicUrl && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(publicUrl) ? { publicOrigin: publicUrl } : {}),
     ...(existsSync(path.join(webDir, 'index.html')) ? { staticDir: webDir } : {}),
     ...(devOrigin ? { allowedOrigins: [devOrigin] } : {}),
-    routes: [...apiRoutes({ tmpDir: uploadTmp }, createStreamSigner(), jobs, proxies), ...copilot.routes, ...aiRoutes(ws, aiStore, ledger, fetch, { devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', imageAi }), ...imageAiRoutes(imageAi, fetch, { devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1' }), ...transcribeRoutes(ws, { router: aiRouter, copilot, tmpRoot: renderTmp }), ...cutRoutes(ws, { copilot }), ...reviewRoutes(ws), ...backupRoutes(ws), ...engine.routes, ...outfit.routes, ...pola.routes, ...batchTemplateRoutes(ws), ...videoAi.routes, ...mt2.routes, ...(team ? teamRoutes(ws, team, { onRemoved: (email) => auth?.revokeEmail(email) }) : [])],
+    routes: [...apiRoutes({ tmpDir: uploadTmp }, createStreamSigner(), jobs, proxies, renderLokal.siap), ...renderLokal.routes, ...copilot.routes, ...aiRoutes(ws, aiStore, ledger, fetch, { devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', imageAi }), ...imageAiRoutes(imageAi, fetch, { devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1' }), ...transcribeRoutes(ws, { router: aiRouter, copilot, tmpRoot: renderTmp }), ...cutRoutes(ws, { copilot }), ...reviewRoutes(ws), ...backupRoutes(ws), ...engine.routes, ...outfit.routes, ...pola.routes, ...batchTemplateRoutes(ws), ...videoAi.routes, ...mt2.routes, ...(team ? teamRoutes(ws, team, { onRemoved: (email) => auth?.revokeEmail(email) }) : [])],
     roleOf: team ? teamRoleResolver(team.roleOf) : roleResolver(roleLists),
     onError: (e) => process.stderr.write(`[server] ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`),
   });

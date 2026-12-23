@@ -5,6 +5,7 @@ import type { Api, BatchDecision, BatchRowStatus, BatchTable, BrandKit, EngineJo
 import { readyJobShown } from '../lib';
 import { useBrandRev, useSessionState } from '../ui';
 import { SuaraPilihan } from './SuaraPilihan';
+import { TempatRender, useTempatRender } from './TempatRender';
 import { BatchTemplate, type PilihanTemplate } from './BatchTemplate';
 import { penutupOptions } from './PenutupPicker';
 import { TEMPLATE_LOGO_LABEL } from '../../../../packages/core/dist/storage/templateTeks.js';
@@ -718,6 +719,7 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
       void muatRingkas(jobs, `${current.project_id}/${current.job_id}`);
     }
   });
+  const tempat = useTempatRender(api, active);
   const buatVideo = async () => {
     if (!current) return;
     const masterId = current.project_id;
@@ -729,7 +731,7 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
         if (!(await simpan())) return;
       }
       setFase('buat');
-      const r = await api.renderVariants(masterId, { short_side: 1080 });
+      const r = await api.renderVariants(masterId, { short_side: 1080, ...(tempat.pakai ? { di_komputer: true } : {}) });
       setRendered(r);
       // Tiap varian yang selesai langsung terunduh ke komputer ini (hanya yang dimulai dari browser ini).
       for (const j of r.jobs) tandaiMulaiDisini(j.job_id);
@@ -758,7 +760,7 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
     semuaSudah: semuaSudah && changed.length === 0,
     menunggu: changed.length,
   };
-  const alasanBuat = alasanBuatMati(syaratBuat);
+  const alasanBuat = alasanBuatMati(syaratBuat) ?? (tempat.tahan ? 'Program Motion Render di komputer ini belum jalan. Buka programnya, atau pilih Server.' : null);
   const alasanSimpan = busy ? 'Sedang memproses…' : !changed.length ? 'Belum ada pilihan yang berubah.' : null;
 
   const labelTombolBuat = fase === 'simpan' ? `Menyimpan ${changed.length} pilihan…` : fase === 'buat' ? 'Memulai pembuatan video…' : labelBuat(syaratBuat);
@@ -1102,6 +1104,7 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
             {table.vo_batch && <div className="muted small">Narasi diambil dari batch {table.vo_batch}.</div>}
             {(table.musik_dilewati?.length ?? 0) > 0 && <div className="muted small">Pilihan musik diabaikan: Batch Remix hanya memakai narasi.</div>}
             <RincianPenolakan narasi={table.vo_ditolak} calon={table.calon_ditolak_pesan} saran={table.saran_tindakan} />
+            <TempatRender api={api} tempat={tempat} />
             <div className="row wrap batchAksiAtas" style={{ gap: 8, alignItems: 'center' }}>
               <button className="btn primary besar" disabled={!!alasanBuat} aria-describedby="alasanBuatAtas" onClick={() => void buatVideo()}>
                 {labelTombolBuat}

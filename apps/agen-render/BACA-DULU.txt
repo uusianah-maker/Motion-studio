@@ -1,0 +1,9 @@
+MOTION RENDER
+Merender video Motion Studio memakai komputer ini.
+
+1. Klik dua kali "Motion Render". Kalau Windows bertanya, pilih More info lalu Run anyway.
+2. Pertama kali saja: ketik kode dari halaman Render di Motion Studio.
+3. Biarkan jendelanya terbuka selama merender. Boleh dikecilkan.
+
+Tutup jendelanya untuk berhenti. Render yang belum selesai dilanjutkan server.
+Isi paket: Node.js (nodejs.org) dan FFmpeg (ffmpeg.org, lisensi GPL).

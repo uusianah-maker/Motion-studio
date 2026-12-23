@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { BebanGate } from './beban.js';
 import {
   type Actor,
+  type EncodeJob,
   type PreflightProblem,
   type RenderOutput,
   type RenderPhase,
@@ -33,6 +34,8 @@ export interface RenderJobView {
   /** Preflight problems (codes + media refs only: never local paths). */
   problems: { code: string; media_id?: string; version_id?: string }[];
   error: { code: string; message: string } | null;
+  /** 23 Des: encoded on the member's own computer, or moved back to the server when it stopped answering. Absent = server. */
+  tempat?: 'komputer' | 'pindah_server';
 }
 
 interface Job extends RenderJobView {
@@ -41,6 +44,8 @@ interface Job extends RenderJobView {
   actor: Actor;
   /** X08: the user accepted warn-level Brand guard issues for this render. */
   accept_brand_warnings: boolean;
+  /** Account whose computer encodes this render ('' = local mode); null = server. */
+  lokal: string | null;
 }
 
 export interface RenderJobsOptions {
@@ -51,6 +56,8 @@ export interface RenderJobsOptions {
   /** Fixed settings (tests use a tiny size); request settings are merged on top. */
   settings?: Partial<RenderSettings>;
   keep?: number;
+  /** Render di komputer pengguna (renderLokal.ts). */
+  encodeLokal?: (email: string, nama: string, job: EncodeJob, onPindah: () => void) => Promise<void>;
   /** A render finished with an output (R6: the engine's usage history hears about Batch variants). */
   onCompleted?: (projectId: string) => void;
 }
@@ -70,19 +77,44 @@ export function createRenderJobs(ws: Workspace, opts: RenderJobsOptions, onError
   const jobs: Job[] = [];
   const keep = opts.keep ?? 50;
   let running = false;
+  /** Accounts whose computer is busy with a render: one at a time per person, beside the server's own lane. */
+  const lokalJalan = new Set<string>();
 
   const view = (j: Job): RenderJobView => {
-    const { controller: _c, settings: _s, actor: _a, accept_brand_warnings: _b, ...v } = j;
+    const { controller: _c, settings: _s, actor: _a, accept_brand_warnings: _b, lokal: _l, ...v } = j;
     void _c;
     void _s;
     void _a;
     void _b;
+    void _l;
     return { ...v, problems: [...v.problems], output: v.output ? { ...v.output } : null };
   };
 
+  function rapikan(): void {
+    // Forget old finished jobs (outputs stay in 05_OUTPUT).
+    while (jobs.length > keep) {
+      const i = jobs.findIndex((j) => !ACTIVE.includes(j.status));
+      if (i < 0) break;
+      jobs.splice(i, 1);
+    }
+  }
+
+  function pumpLokal(): void {
+    for (const j of jobs) {
+      if (j.status !== 'queued' || j.lokal === null || lokalJalan.has(j.lokal)) continue;
+      const siapa = j.lokal;
+      lokalJalan.add(siapa);
+      void kerjakan(j).finally(() => {
+        lokalJalan.delete(siapa);
+        rapikan();
+        pumpLokal();
+      });
+    }
+  }
+
   async function pump(): Promise<void> {
     if (running) return;
-    const next = jobs.find((j) => j.status === 'queued');
+    const next = jobs.find((j) => j.status === 'queued' && j.lokal === null);
     if (!next) return;
     running = true;
     const lepasGate = opts.gate ? await opts.gate.acquire() : null;
@@ -93,7 +125,18 @@ export function createRenderJobs(ws: Workspace, opts: RenderJobsOptions, onError
       void pump();
       return;
     }
+    await kerjakan(next);
+    lepasGate?.();
+    running = false;
+    rapikan();
+    void pump();
+  }
+
+  /** One render from start to finish; never rejects (the outcome is on the job). */
+  async function kerjakan(next: Job): Promise<void> {
     next.status = 'running';
+    const lokal = next.lokal;
+    const encodeLokal = opts.encodeLokal;
     try {
       const r = await renderProject(
         ws,
@@ -105,6 +148,7 @@ export function createRenderJobs(ws: Workspace, opts: RenderJobsOptions, onError
           worker_pid: process.pid,
           onPhase: (p) => (next.phase = p),
           onProgress: (f) => (next.progress = f),
+          ...(lokal !== null && encodeLokal ? { encode: (e: EncodeJob) => encodeLokal(lokal, next.output_name, e, () => (next.tempat = 'pindah_server')) } : {}),
         },
       );
       if (r.status === 'blocked') {
@@ -131,21 +175,12 @@ export function createRenderJobs(ws: Workspace, opts: RenderJobsOptions, onError
       if (!isStorageError(e)) onError?.(e);
     } finally {
       next.finished_at = Date.now();
-      lepasGate?.();
-      running = false;
-      // Forget old finished jobs (outputs stay in 05_OUTPUT).
-      while (jobs.length > keep) {
-        const i = jobs.findIndex((j) => !ACTIVE.includes(j.status));
-        if (i < 0) break;
-        jobs.splice(i, 1);
-      }
-      void pump();
     }
   }
 
   return {
     /** `actor` comes from the caller (Checkpoint E E9); the core refuses render for AI. */
-    start(input: { project_id: string; output_name: string; actor: Actor; settings?: Partial<RenderSettings>; accept_brand_warnings?: boolean }): RenderJobView {
+    start(input: { project_id: string; output_name: string; actor: Actor; settings?: Partial<RenderSettings>; accept_brand_warnings?: boolean; lokal?: string | null }): RenderJobView {
       const job: Job = {
         job_id: `job_${randomBytes(8).toString('hex')}`,
         project_id: input.project_id,
@@ -162,9 +197,12 @@ export function createRenderJobs(ws: Workspace, opts: RenderJobsOptions, onError
         settings: input.settings ?? {},
         actor: input.actor,
         accept_brand_warnings: !!input.accept_brand_warnings,
+        lokal: opts.encodeLokal ? (input.lokal ?? null) : null,
       };
+      if (job.lokal !== null) job.tempat = 'komputer';
       jobs.push(job);
-      void pump();
+      if (job.lokal !== null) pumpLokal();
+      else void pump();
       return view(job);
     },
     get(jobId: string): RenderJobView | null {
@@ -189,7 +227,7 @@ export function createRenderJobs(ws: Workspace, opts: RenderJobsOptions, onError
     /** Server stop: cancel everything and wait until the running FFmpeg is gone. */
     async stopAll(): Promise<void> {
       for (const j of jobs) if (ACTIVE.includes(j.status)) this.cancel(j.job_id);
-      for (let i = 0; running && i < 200; i++) await new Promise((r) => setTimeout(r, 25));
+      for (let i = 0; (running || lokalJalan.size) && i < 200; i++) await new Promise((r) => setTimeout(r, 25));
     },
   };
 }

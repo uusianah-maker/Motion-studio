@@ -3,6 +3,7 @@ import { pantauDanUnduh } from '../autoUnduh';
 import type { Api, GuardIssue, Project, RenderJob, RenderOutputFile, RenderPhase, RenderTools } from '../api';
 import { formatBytes, formatDate, formatDuration } from '../lib';
 import { ErrorNotice, Modal } from '../ui';
+import { TempatRender, useTempatRender } from './TempatRender';
 
 const PHASE: Record<RenderPhase, string> = {
   preflight: 'Memeriksa media, versi & ruang disk…',
@@ -53,6 +54,7 @@ export function RenderDialog({ api, project, onClose }: { api: Api; project: Pro
   const [short, setShort] = useState<720 | 1080>(1080);
   const [error, setError] = useState<unknown>(null);
   const [starting, setStarting] = useState(false);
+  const tempat = useTempatRender(api);
   const [playing, setPlaying] = useState<{ name: string; url: string } | null>(null);
   const alive = useRef(true);
   /** X08: Brand guard result for the current timeline (null = not loaded yet). */
@@ -91,7 +93,7 @@ export function RenderDialog({ api, project, onClose }: { api: Api; project: Pro
     setError(null);
     setStarting(true);
     try {
-      const job = await api.startRender(project.project_id, { output_name: name.trim() || project.name, short_side: short, ...(acceptWarn && warnings.length ? { accept_brand_warnings: true } : {}) });
+      const job = await api.startRender(project.project_id, { output_name: name.trim() || project.name, short_side: short, ...(acceptWarn && warnings.length ? { accept_brand_warnings: true } : {}), ...(tempat.pakai ? { di_komputer: true } : {}) });
       // Owner 14 Nov: begitu selesai, video langsung terunduh ke komputer ini (walau dialog ditutup).
       pantauDanUnduh(api, job);
       await refresh();
@@ -181,6 +183,8 @@ export function RenderDialog({ api, project, onClose }: { api: Api; project: Pro
         </div>
       )}
 
+      <TempatRender api={api} tempat={tempat} />
+
       <div className="renderForm">
         <label>
           <span className="muted">Nama file</span>
@@ -199,7 +203,7 @@ export function RenderDialog({ api, project, onClose }: { api: Api; project: Pro
         <span className="muted renderSize">
           {ratio} · {size} · 30 fps · H.264/AAC
         </span>
-        <button className="btn primary" onClick={() => void start()} disabled={starting || !!blockedTools || !tools || issues === null || blocking.length > 0 || (warnings.length > 0 && !acceptWarn)}>
+        <button className="btn primary" onClick={() => void start()} disabled={starting || tempat.tahan || !!blockedTools || !tools || issues === null || blocking.length > 0 || (warnings.length > 0 && !acceptWarn)}>
           {running ? '＋ Antrekan render' : '↧ Mulai render'}
         </button>
       </div>
@@ -218,7 +222,8 @@ export function RenderDialog({ api, project, onClose }: { api: Api; project: Pro
           </div>
           {active(latest) && (
             <>
-              <div className="muted">{latest.status === 'queued' ? 'Menunggu render lain selesai…' : latest.phase ? PHASE[latest.phase] : 'Memulai…'}</div>
+              <div className="muted">{latest.status === 'queued' ? 'Menunggu render lain selesai…' : latest.phase ? (latest.phase === 'encoding' && latest.tempat === 'komputer' ? 'Merender di komputer lo…' : PHASE[latest.phase]) : 'Memulai…'}</div>
+              {latest.tempat === 'pindah_server' && <div className="muted small">Program di komputer lo berhenti menjawab, jadi render dilanjutkan di server.</div>}
               <div className="bar" role="progressbar" aria-label="Progres render" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(latest.progress * 100)}>
                 <span style={{ width: `${Math.max(2, Math.round(latest.progress * 100))}%` }} />
               </div>

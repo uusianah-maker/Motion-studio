@@ -49,6 +49,8 @@ const RULES: { method: RegExp; path: RegExp; roles: readonly Role[] }[] = [
   { method: /./, path: /^\/api\/batch-template\/:brand_id(\/|$)/, roles: ALL },
   // Render: terbuka untuk semua peran; handler menolak Reviewer bila proyeknya bukan varian Batch Remix (fitur batch). Varian tetap wajib disetujui dulu.
   { method: /./, path: /^\/api\/projects\/:project_id\/(variants\/)?render$/, roles: ALL },
+  // Render di komputer sendiri: tiap orang hanya melihat dan melepas komputernya sendiri.
+  { method: /./, path: /^\/api\/render-lokal(\/|$)/, roles: ALL },
   // Batalkan render: semua peran (handler menolak Reviewer bila proyeknya bukan varian Batch Remix).
   { method: /^POST$/, path: /^\/api\/render\/jobs\/:job_id\/cancel$/, roles: ALL },
   // Batalkan Susun dan atur potongan yang dikecualikan: semua peran (handler menolak Reviewer untuk job selain batch).

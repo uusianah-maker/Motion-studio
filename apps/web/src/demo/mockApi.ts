@@ -806,6 +806,10 @@ export function createDemoApi(): Api {
       const p = get(id).p;
       return { today, issues: checkBrandGuard(p.timeline, validateGuard(brandOf(p.brand_id).guard), today) as GuardIssue[] };
     },
+    renderLokal: async () => ({ siap: false, perangkat: [], program: { size: 190_000_000 } }),
+    renderLokalKode: async () => ({ kode: 'DEMO-2345', sampai: now() + 10 * 60_000 }),
+    renderLokalTautan: async () => fail(404, 'NOT_FOUND', 'Demo: program tidak bisa diunduh dari sini'),
+    renderLokalLepas: async () => ({ ok: true as const }),
     renderTools: async () => ({ ok: true, version: '9.0.2 (demo)', problems: [], font: true }),
     startRender: async (id, opts) => {
       const job: RenderJob = { job_id: nid('job'), project_id: id, output_name: opts.output_name ?? 'render', status: 'queued', phase: null, progress: 0, created_at: now(), finished_at: null, output: null, problems: [], error: null };

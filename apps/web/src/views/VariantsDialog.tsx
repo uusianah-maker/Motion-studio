@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Api, Project, VariantRow } from '../api';
 import { ErrorNotice, Modal } from '../ui';
+import { TempatRender, useTempatRender } from './TempatRender';
 
 type Brief = { label: string; ratio: '' | '9:16' | '1:1' | '3:4' | '16:9'; hook: string; cta: string };
 const EMPTY: Brief = { label: '', ratio: '', hook: '', cta: '' };
@@ -21,6 +22,7 @@ export function VariantsDialog({ api, project, onClose, onOpen, onCreated }: { a
   const [briefs, setBriefs] = useState<Brief[]>([{ ...EMPTY }, { ...EMPTY }]);
   const [rows, setRows] = useState<VariantRow[] | null>(null);
   const [short, setShort] = useState<720 | 1080>(1080);
+  const tempat = useTempatRender(api);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [skipped, setSkipped] = useState<{ project_id: string; reason: string }[]>([]);
@@ -73,7 +75,7 @@ export function VariantsDialog({ api, project, onClose, onOpen, onCreated }: { a
   const approvedCount = (rows ?? []).filter((r) => r.state === 'approved' && !(r.render && (r.render.status === 'queued' || r.render.status === 'running'))).length;
   const renderAll = () =>
     act('render', async () => {
-      const res = await api.renderVariants(project.project_id, { short_side: short });
+      const res = await api.renderVariants(project.project_id, { short_side: short, ...(tempat.pakai ? { di_komputer: true } : {}) });
       setSkipped(res.skipped);
       await load();
     });
@@ -152,15 +154,16 @@ export function VariantsDialog({ api, project, onClose, onOpen, onCreated }: { a
         ))}
       </section>
 
+      <TempatRender api={api} tempat={tempat} />
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
         <select aria-label="Resolusi render varian" value={short} onChange={(e) => setShort(Number(e.target.value) as 720 | 1080)}>
           <option value={1080}>1080p</option>
           <option value={720}>720p</option>
         </select>
-        <button className="btn primary" disabled={!!busy || approvedCount === 0} onClick={() => void renderAll()}>
+        <button className="btn primary" disabled={!!busy || approvedCount === 0 || tempat.tahan} onClick={() => void renderAll()}>
           {busy === 'render' ? 'Mengantre…' : `↧ Render yang disetujui (${approvedCount})`}
         </button>
-        {rendering && <span className="muted small">Merender… dialog boleh ditutup; render jalan terus di server.</span>}
+        {rendering && <span className="muted small">Merender… dialog boleh ditutup; render jalan terus{tempat.pakai ? ' selama program Motion Render terbuka' : ' di server'}.</span>}
       </div>
       {skipped.length > 0 && (
         <div className="notice warn small" role="status">

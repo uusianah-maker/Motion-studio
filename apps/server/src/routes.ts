@@ -463,13 +463,21 @@ function variantView(p: ProjectManifest, job: RenderJobView | null, outputs: num
 
 // ------------------------------------------------------------------ routes
 
-export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSigner = createStreamSigner(), render?: RenderJobs, proxies: ProxyQueue = createProxyQueue()): Route[] {
+export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSigner = createStreamSigner(), render?: RenderJobs, proxies: ProxyQueue = createProxyQueue(), lokalSiap: (email: string) => boolean = () => false): Route[] {
   // R23f: stabilisation jobs (one FFmpeg at a time, below-normal priority).
   const stabilJobs = new Map<string, Promise<void>>();
   const stabilFailed = new Map<string, string>();
   let stabilChain: Promise<void> = Promise.resolve();
   const uploadOpts: UploadOptions = { tmpDir: upload.tmpDir ?? os.tmpdir(), maxBytes: upload.maxBytes ?? 50 * 1024 ** 3, ...(upload.driveFetch ? { driveFetch: upload.driveFetch } : {}) };
   let jobs = render;
+  /** `di_komputer`: the caller's own computer must be ready NOW, so nobody waits for a closed program. */
+  const tempatLokal = (body: Record<string, unknown>, user: { email: string } | null): string | null => {
+    if (body.di_komputer !== undefined && typeof body.di_komputer !== 'boolean') throw bad('di_komputer harus true/false');
+    if (!body.di_komputer || body.cek_saja === true) return null;
+    const email = user?.email.toLowerCase() ?? '';
+    if (!lokalSiap(email)) throw new ApiError(409, 'NOT_READY', 'Program Motion Render di komputer ini belum jalan. Buka programnya dulu, atau pilih render di server.');
+    return email;
+  };
   const jobsFor = (ws: Workspace) => (jobs ??= createRenderJobs(ws, { tmpRoot: os.tmpdir() }));
   // One import at a time per server: parallel uploads would each pass the free-space check
   // (Checkpoint D F4). The others wait in a queue instead of being refused (owner request).
@@ -586,11 +594,12 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/projects/:project_id/variants/render',
-      handle: async ({ req, ws, params, svc, actor, role }) => {
+      handle: async ({ req, ws, params, svc, actor, role, user }) => {
         // Aturan lama tetap untuk fitur lain: di luar Batch Remix Reviewer tidak boleh merender.
         if (role === 'reviewer' && (await readProject(ws, params.project_id!)).fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer tidak boleh melakukan ini');
         const body = await readJsonBody(req);
-        onlyKeys(body, ['short_side', 'accept_brand_warnings', 'cek_saja']);
+        onlyKeys(body, ['short_side', 'accept_brand_warnings', 'cek_saja', 'di_komputer']);
+        const lokal = tempatLokal(body, user);
         const short = body.short_side;
         if (short !== undefined && short !== 720 && short !== 1080) throw bad('short_side wajib 720 atau 1080');
         if (body.accept_brand_warnings !== undefined && typeof body.accept_brand_warnings !== 'boolean') throw bad('accept_brand_warnings harus true/false');
@@ -642,7 +651,7 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
             skipped.push({ project_id: p.project_id, reason: 'antrean penuh' });
             continue;
           }
-          jobs.push(j.start({ project_id: p.project_id, output_name: renderOutputName(p.name), actor, ...(short ? { settings: { short_side: short } } : {}), ...(body.accept_brand_warnings ? { accept_brand_warnings: true } : {}) }));
+          jobs.push(j.start({ project_id: p.project_id, output_name: renderOutputName(p.name), actor, ...(short ? { settings: { short_side: short } } : {}), ...(body.accept_brand_warnings ? { accept_brand_warnings: true } : {}), lokal }));
         }
         return cekSaja ? { jobs, skipped, belum } : { jobs, skipped };
       },
@@ -1051,9 +1060,10 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
     {
       method: 'POST',
       path: '/api/projects/:project_id/render',
-      handle: async ({ req, ws, params, actor, role }) => {
+      handle: async ({ req, ws, params, actor, role, user }) => {
         const body = await readJsonBody(req);
-        onlyKeys(body, ['output_name', 'short_side', 'accept_brand_warnings']);
+        onlyKeys(body, ['output_name', 'short_side', 'accept_brand_warnings', 'di_komputer']);
+        const lokal = tempatLokal(body, user);
         if (body.accept_brand_warnings !== undefined && typeof body.accept_brand_warnings !== 'boolean') throw bad('accept_brand_warnings harus true/false');
         const project = await readProject(ws, params.project_id!);
         // Aturan peran membuka render untuk semua peran (Batch Remix tanpa tingkatan); Reviewer hanya untuk varian batch.
@@ -1066,7 +1076,7 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
         if (short !== undefined && short !== 720 && short !== 1080) throw bad('short_side wajib 720 atau 1080');
         const j = jobsFor(ws);
         if (activeRenders(j) >= MAX_ACTIVE_RENDERS) throw new ApiError(409, 'BUSY', 'Antrean render penuh; tunggu yang berjalan selesai');
-        const job = j.start({ project_id: project.project_id, output_name: renderOutputName(raw ?? project.name), actor, ...(short ? { settings: { short_side: short } } : {}), ...(body.accept_brand_warnings ? { accept_brand_warnings: true } : {}) });
+        const job = j.start({ project_id: project.project_id, output_name: renderOutputName(raw ?? project.name), actor, ...(short ? { settings: { short_side: short } } : {}), ...(body.accept_brand_warnings ? { accept_brand_warnings: true } : {}), lokal });
         return { job };
       },
     },

@@ -9,6 +9,7 @@ export { BROWSER_VIDEO_CODECS, type MediaProbe } from './storage/probe.js';
 export { type CleanCheck, type ToolCheck, checkTools, findFont, runFfmpeg, verifyCleanOutput } from './storage/ffmpeg.js';
 export {
   DEFAULT_RENDER,
+  type EncodeJob,
   RENDER_TMP_PREFIX,
   type RenderOutcome,
   type RenderOutput,

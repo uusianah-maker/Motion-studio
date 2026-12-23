@@ -689,6 +689,8 @@ export interface RenderHooks {
   settings?: Partial<RenderSettings>;
   /** Pid stored on the lease so a crashed worker's lease is released at next start. */
   worker_pid?: number;
+  /** Encode somewhere else (a team member's computer). Default: FFmpeg here. Everything before and after (checks, loudness, metadata verification) always stays on the server. */
+  encode?: (job: EncodeJob) => Promise<void>;
   /** Test seam: runs on the encoded temp file right before verification. */
   afterEncode?: (file: string) => Promise<void>;
   /**
@@ -700,6 +702,20 @@ export interface RenderHooks {
 }
 
 export const RENDER_TMP_PREFIX = 'motion-render-';
+
+/**
+ * 23 Des (render di komputer pengguna): the encode step of one render, as plain data. `dir` holds graph.txt,
+ * texts, fonts and LUTs; `args` run with cwd = dir and must leave `out.mp4` there; `media` are the
+ * absolute source paths that appear in `args` after `-i` (read-only).
+ */
+export interface EncodeJob {
+  dir: string;
+  args: readonly string[];
+  media: readonly string[];
+  total_ms: number;
+  signal?: AbortSignal;
+  onTime: (ms: number) => void;
+}
 
 /** Nested `withLocalFile` for several blobs (Drive in W10: verified cache copies). */
 async function withLocalFiles<T>(ws: Workspace, rels: string[], fn: (abs: string[]) => Promise<T>, acc: string[] = []): Promise<T> {
@@ -861,11 +877,10 @@ export async function renderProject(ws: Workspace, input: { project_id: string; 
 
       hooks.onPhase?.('encoding');
       hooks.onProgress?.(0);
-      await runFfmpeg(plan.args, {
-        cwd: jobDir,
-        ...(hooks.signal ? { signal: hooks.signal } : {}),
-        onTime: (ms) => hooks.onProgress?.(Math.min(0.999, Math.max(0, ms / plan.total_ms))),
-      });
+      const onTime = (ms: number) => hooks.onProgress?.(Math.min(0.999, Math.max(0, ms / plan.total_ms)));
+      const bersama = { ...(hooks.signal ? { signal: hooks.signal } : {}), onTime };
+      if (hooks.encode && !span) await hooks.encode({ dir: jobDir, args: plan.args, media: [...new Set(plan.args.filter((_, i) => plan.args[i - 1] === '-i').filter((a) => path.isAbsolute(a)))], total_ms: plan.total_ms, ...bersama });
+      else await runFfmpeg(plan.args, { cwd: jobDir, ...bersama });
       if (!span && project.timeline.loudness_lufs !== undefined) await normalizeLoudness(jobDir, project.timeline.loudness_lufs, hooks.signal);
       if (span) {
         // Only the span, picture only, a clean H.264 file for the engine.

@@ -19,6 +19,11 @@ export default tseslint.config(
     languageOptions: { globals: { console: 'readonly', process: 'readonly', fetch: 'readonly', URL: 'readonly', URLSearchParams: 'readonly', setTimeout: 'readonly', AbortSignal: 'readonly', Response: 'readonly', Headers: 'readonly', TextEncoder: 'readonly', Buffer: 'readonly', location: 'readonly', document: 'readonly', window: 'readonly', getComputedStyle: 'readonly', innerWidth: 'readonly', localStorage: 'readonly', sessionStorage: 'readonly' } },
   },
   {
+    // Motion Render: the small Node program on a team member's computer.
+    files: ['apps/agen-render/**/*.mjs'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly', Buffer: 'readonly', setTimeout: 'readonly', setInterval: 'readonly', clearInterval: 'readonly' } },
+  },
+  {
     // U6: stand-in CLIs run by tests as child processes (Node scripts).
     files: ['packages/*/test/fixtures/**/*.mjs'],
     languageOptions: { globals: { process: 'readonly', setTimeout: 'readonly' } },
