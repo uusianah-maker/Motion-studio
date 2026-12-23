@@ -160,7 +160,8 @@ describe('Hapus permanen proyek (owner 23 Des)', () => {
     expect((await s.registry()).media[milik.media_id]).toBeUndefined();
   });
 
-  it('hanya owner yang boleh menghapus permanen', () => {
-    expect(allowedRoles('POST', '/api/purge/projects')).toEqual(['owner']);
+  it('semua anggota tim boleh mengosongkan proyek di Trash; hapus file media satuan tetap milik owner', () => {
+    expect(allowedRoles('POST', '/api/purge/projects')).toEqual(['owner', 'editor', 'reviewer']);
+    expect(allowedRoles('POST', '/api/purge/execute')).toEqual(['owner']);
   });
 });

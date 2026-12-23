@@ -35,6 +35,8 @@ const RULES: { method: RegExp; path: RegExp; roles: readonly Role[] }[] = [
   // Owner-only administration.
   { method: /./, path: /^\/api\/brands?(\/|$)/, roles: OWNER },
   { method: /./, path: /^\/api\/ai\//, roles: OWNER },
+  // Owner 23 Des: proyek yang sudah di Trash boleh dihapus permanen oleh semua peran (handler menolak Reviewer selain fitur batch).
+  { method: /^POST$/, path: /^\/api\/purge\/projects$/, roles: ALL },
   { method: /./, path: /^\/api\/purge\//, roles: OWNER },
   // Footage backup folders: adding one and verifying it (hashing, read-only) are the owner's.
   { method: /./, path: /^\/api\/backup(\/|$)/, roles: OWNER },

@@ -98,20 +98,20 @@ export function TrashView({ api, role = 'owner', onProjectsChanged }: { api: Api
           <section className="card" aria-label="Proyek terhapus">
             <h2>Proyek terhapus ({projects.length})</h2>
             <p className="small muted">Proyek yang dihapus dari daftar Edit. Filenya masih memakan tempat sampai dihapus permanen.</p>
-            {role === 'owner' && (
-              <div className="row wrap">
-                <button className="btn small danger" disabled={busy !== null || pilihProyek.size === 0} onClick={() => setHapusProyek(projects.filter((p) => pilihProyek.has(p.project_id)))}>
-                  Hapus permanen{pilihProyek.size ? ` (${pilihProyek.size})` : ''}
-                </button>
+            <div className="row wrap">
+              <button className="btn small danger" disabled={busy !== null || pilihProyek.size === 0} onClick={() => setHapusProyek(projects.filter((p) => pilihProyek.has(p.project_id)))}>
+                Hapus permanen{pilihProyek.size ? ` (${pilihProyek.size})` : ''}
+              </button>
+              {role === 'owner' && (
                 <button className="btn small danger" disabled={busy !== null} onClick={() => setHapusProyek(projects)}>
                   Kosongkan semua ({formatBytes(projects.reduce((a, p) => a + (p.ukuran ?? 0), 0))})
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             <table className="list">
               <thead>
                 <tr>
-                  {role === 'owner' && <th style={{ width: 30 }} />}
+                  <th style={{ width: 30 }} />
                   <th>Proyek</th>
                   <th>Ukuran</th>
                   <th>Dihapus</th>
@@ -121,22 +121,20 @@ export function TrashView({ api, role = 'owner', onProjectsChanged }: { api: Api
               <tbody>
                 {projects.map((p) => (
                   <tr key={p.project_id}>
-                    {role === 'owner' && (
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`Pilih proyek ${p.name}`}
-                          checked={pilihProyek.has(p.project_id)}
-                          onChange={() =>
-                            setPilihProyek((s) => {
-                              const n = new Set(s);
-                              if (!n.delete(p.project_id)) n.add(p.project_id);
-                              return n;
-                            })
-                          }
-                        />
-                      </td>
-                    )}
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Pilih proyek ${p.name}`}
+                        checked={pilihProyek.has(p.project_id)}
+                        onChange={() =>
+                          setPilihProyek((s) => {
+                            const n = new Set(s);
+                            if (!n.delete(p.project_id)) n.add(p.project_id);
+                            return n;
+                          })
+                        }
+                      />
+                    </td>
                     <td>{p.name}</td>
                     <td>{p.ukuran === undefined ? '' : formatBytes(p.ukuran)}</td>
                     <td>{formatDate(p.dihapus_at)}</td>

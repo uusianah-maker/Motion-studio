@@ -1204,10 +1204,11 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       // Owner 23 Des: empty deleted projects from disk (folder, own media, unused engine footage).
       method: 'POST',
       path: '/api/purge/projects',
-      handle: async ({ req, svc, actor }) => {
+      handle: async ({ req, ws, svc, actor, role }) => {
         const body = await readJsonBody(req);
         onlyKeys(body, ['project_ids', 'typed_phrase']);
         const ids = strList(body, 'project_ids');
+        if (role === 'reviewer') for (const id of ids) if ((await readProject(ws, id)).fitur !== 'batch') throw new ApiError(403, 'FORBIDDEN', 'Peran Reviewer hanya boleh menghapus proyek Batch Remix');
         if (jobs && ids.some((id) => jobs!.list(id).some((j) => j.status === 'queued' || j.status === 'running'))) throw new ApiError(409, 'BUSY', 'Masih ada render yang berjalan untuk proyek ini. Tunggu selesai dulu.');
         return { result: (await svc.purgeProjects({ project_ids: ids, typed_phrase: str(body, 'typed_phrase', { max: 64 })!, actor, ...(engineRoot ? { engineRoot } : {}) })).result };
       },
