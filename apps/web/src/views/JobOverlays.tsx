@@ -1,3 +1,4 @@
+import { logoOverlay } from '../../../../packages/core/dist/storage/logo.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { OVERLAY_DEFAULT, OVERLAY_POS, OVERLAY_POS_LABEL, type Overlay } from '../../../../packages/core/dist/storage/overlay.js';
 import type { Api, BrandKit, Clip, JobOverlay } from '../api';
@@ -38,7 +39,7 @@ export function JobOverlays({ api, kit, file, value, onChange, onKitSaved }: { a
   // Preview clips: whole-video overlays always; timed ones at their seconds (time follows the video).
   const clips: Clip[] = [
     ...value.map((o, i) => ({ clip_id: `job${i}`, start_ms: o.overlay.sepanjang ? 0 : (o.dari_ms ?? 0), end_ms: o.overlay.sepanjang ? BIG : (o.sampai_ms ?? BIG), media: o.ref, overlay: o.overlay })),
-    ...(auto && !value.some((o) => o.ref.version_id === auto.ref.version_id) ? [{ clip_id: 'auto', start_ms: 0, end_ms: BIG, media: auto.ref, overlay: { ...OVERLAY_DEFAULT, pos: auto.corner, skala: auto.size, opasitas: auto.opacity, layer: 999, sepanjang: true as const } }] : []),
+    ...(auto && !value.some((o) => o.ref.version_id === auto.ref.version_id) ? [{ clip_id: 'auto', start_ms: 0, end_ms: BIG, media: auto.ref, overlay: { ...logoOverlay(auto), sepanjang: true as const } }] : []),
   ];
   const patch = (i: number, p: Partial<JobOverlay> & { overlay?: Overlay }) => onChange(value.map((o, j) => (j === i ? { ...o, ...p } : o)));
   const setOv = (i: number, p: Partial<Omit<Overlay, 'sepanjang'>> & { sepanjang?: boolean }) => {

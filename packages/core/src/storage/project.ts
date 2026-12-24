@@ -8,6 +8,7 @@ import { isSafeId } from './ids.js';
 import { type ClipExtras, readExtras, validateDuck } from './clipLook.js';
 import { type Keyframe, validateKeyframes } from './keyframes.js';
 import { type Overlay, validateOverlay } from './overlay.js';
+import { LOGO_SHOW, type LogoShow } from './logo.js';
 
 export const PROJECT_SCHEMA_VERSION = 1;
 
@@ -74,6 +75,8 @@ export interface Timeline {
   canvas?: { ratio: CanvasRatio };
   /** X06: burn the Brand Kit logo onto this project's renders (and show it in the preview). */
   brand_logo?: boolean;
+  /** Kapan logo tampil di proyek ini; tidak ada = ikut pengaturan Brand. */
+  brand_logo_show?: LogoShow;
   /** U3: normalise the final mix to this integrated loudness (LUFS, e.g. -14). Missing = as is. */
   loudness_lufs?: number;
 }
@@ -252,7 +255,7 @@ function validateVariantInfo(x: unknown): VariantInfo {
   return { master_id: id(v.master_id, 'variant.master_id'), number: v.number as number, label, brief, approved_revision: ar as number | null, ...(v.bukan_iklan ? { bukan_iklan: true as const } : {}) };
 }
 
-function validateTimeline(x: unknown, where: string): Timeline {
+export function validateTimeline(x: unknown, where: string): Timeline {
   const o = obj(x, where);
   const out: Timeline = { tracks: validateTracks(o, where) };
   if (o.canvas !== undefined) {
@@ -268,6 +271,10 @@ function validateTimeline(x: unknown, where: string): Timeline {
   if (o.brand_logo !== undefined) {
     if (typeof o.brand_logo !== 'boolean') fail(`${where}.brand_logo`, 'harus true/false');
     if (o.brand_logo) out.brand_logo = true;
+  }
+  if (o.brand_logo_show !== undefined) {
+    if (!(LOGO_SHOW as readonly unknown[]).includes(o.brand_logo_show)) fail(`${where}.brand_logo_show`, `harus ${LOGO_SHOW.join(' | ')}`);
+    if (out.brand_logo) out.brand_logo_show = o.brand_logo_show as LogoShow;
   }
   return out;
 }

@@ -320,6 +320,7 @@ const ringkasDemo = (logo: TemplateLogo, adaPenutup: boolean): string => {
   const penutup = adaPenutup ? 'lalu video penutup di akhir' : 'tanpa video penutup';
   if (logo === 'tidak') return adaPenutup ? 'Video narasi tanpa logo, lalu video penutup di akhir.' : 'Video narasi saja, tanpa logo dan tanpa video penutup.';
   if (logo === 'sepanjang') return `Logo kecil di pojok sepanjang video, ${penutup}.`;
+  if (logo === 'hingga_footage') return adaPenutup ? 'Logo kecil di pojok sampai footage terakhir, lalu hilang saat video penutup diputar.' : 'Logo kecil di pojok sepanjang video, tanpa video penutup.';
   if (logo === 'akhir') return adaPenutup ? 'Video narasi seperti biasa, lalu video penutup dengan logo besar di bagian atas.' : 'Video narasi seperti biasa, logo besar di bagian atas pada 2 detik terakhir (tanpa video penutup).';
   return adaPenutup ? 'Logo kecil di pojok sepanjang video, lalu video penutup dengan logo besar di bagian atas.' : 'Logo kecil di pojok sepanjang video, logo besar di bagian atas pada 2 detik terakhir (tanpa video penutup).';
 };

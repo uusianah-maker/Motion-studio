@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type BrandKit, assetKunci, brandReferences, exportBrandKit, listBrands, readBrand, readBrandFor, sharedLibrary } from './brand.js';
 import { OVERLAY_DEFAULT, type Overlay, validateOverlay } from './overlay.js';
+import { logoOverlay, logoSpan, penutupIds, penutupMulai } from './logo.js';
 import { TEMPLATE_LOGO, TEMPLATE_NAMA_MAKS, type TemplateLogo } from './templateTeks.js';
 import { localDate } from './brandGuard.js';
 import { createLease, releaseLease, setLeaseStatus } from './deps.js';
@@ -262,7 +263,7 @@ export function validateJobTemplate(x: unknown): JobTemplate {
 }
 
 /** `visual.logo.tampil` di salinan Brand Kit job (pilihan "Kapan logo tampil" milik Brand Kit). */
-const TAMPIL_DARI_TEMPLATE: Record<Exclude<TemplateLogo, 'tidak'>, 'sepanjang' | 'penutup' | 'sepanjang+penutup'> = { sepanjang: 'sepanjang', akhir: 'penutup', sepanjang_akhir: 'sepanjang+penutup' };
+const TAMPIL_DARI_TEMPLATE: Record<Exclude<TemplateLogo, 'tidak'>, 'sepanjang' | 'penutup' | 'sepanjang+penutup'> = { sepanjang: 'sepanjang', hingga_footage: 'sepanjang', akhir: 'penutup', sepanjang_akhir: 'sepanjang+penutup' };
 
 /**
  * Template → salinan brand_kit.json job (kontrak mesin tetap): penutup (`$penutup`, + `durasi_ms` supaya klip penutup tidak
@@ -1485,7 +1486,7 @@ export async function loadEnginePlan(ws: Workspace, cfg: EngineConfig | null, pr
     const mulaiPenutup = (opsFile.ops as Record<string, unknown>[]).filter((o) => o?.op === 'add_clip' && o.track_kind === 'broll' && o.media === '$penutup').map((o) => Number(o.start_ms)).filter(Number.isFinite);
     return { ops: terapkanLogoTemplate(kit, withChosen, tmpl.logo, mulaiPenutup.length ? Math.max(...mulaiPenutup) : null), rencana, qc, imported };
   }
-  const auto = logoDiatur ? null : autoLogoOp(await readBrandFor(ws, project?.brand_id), withChosen);
+  const auto = logoDiatur ? null : autoLogoOp(await readBrandFor(ws, project?.brand_id), withChosen, ['$penutup', '$outfit:penutup', '$outfit:end_card'].flatMap((k) => (refs[k] ? [refs[k]!.version_id] : [])));
   return { ops: auto ? [...withChosen, auto] : withChosen, rencana, qc, imported };
 }
 
@@ -1501,6 +1502,7 @@ export const LOGO_PENUTUP_GESER_Y = -0.3;
  * Template Batch Remix: logo merek di rencana sebuah varian.
  *  - tidak: tanpa logo sama sekali (juga tanpa "pasang logo otomatis").
  *  - sepanjang: logo kecil di pojok seluruh video (saklar logo brand).
+ *  - hingga_footage: logo kecil di pojok sampai video penutup mulai (tidak dobel dengan logo di penutup).
  *  - akhir: logo besar di bagian atas (di atas teks ajakan/tagline, tidak menutupinya) hanya selama layar penutup (atau 2 detik terakhir bila tanpa video penutup).
  *  - sepanjang_akhir: keduanya.
  * Saklar `set_brand_logo` dari mesin diganti; Brand tanpa file logo = tanpa logo.
@@ -1510,7 +1512,8 @@ export function terapkanLogoTemplate(kit: BrandKit, ops: readonly Record<string,
   if (!kit.logo || logo === 'tidak') return tanpaSaklar;
   const akhir = draftEnd(tanpaSaklar);
   const out: Record<string, unknown>[] = [];
-  if (logo === 'sepanjang' || logo === 'sepanjang_akhir') out.push({ op: 'set_brand_logo', on: true });
+  // `show` ditulis di proyek: pilihan template menang atas "Kapan tampil" di Brand.
+  if (logo !== 'akhir') out.push({ op: 'set_brand_logo', on: true, show: logo === 'hingga_footage' ? 'hingga_footage' : 'sepanjang' });
   out.push(...tanpaSaklar);
   if ((logo === 'akhir' || logo === 'sepanjang_akhir') && akhir >= 100) {
     const dari = Math.round(mulaiPenutup !== null && mulaiPenutup < akhir ? mulaiPenutup : Math.max(0, akhir - 2000));
@@ -1525,20 +1528,24 @@ export function terapkanLogoTemplate(kit: BrandKit, ops: readonly Record<string,
  * It is an ordinary overlay clip: the editor can move, resize or delete it (one undo). Skipped when
  * the draft is empty or already shows that logo (overlay or the brand-logo switch).
  */
-export function autoLogoOp(kit: BrandKit, ops: readonly Record<string, unknown>[]): Record<string, unknown> | null {
+export function autoLogoOp(kit: BrandKit, ops: readonly Record<string, unknown>[], penutup: readonly string[] = []): Record<string, unknown> | null {
   if (!kit.logo_otomatis || !kit.logo) return null;
   const end = draftEnd(ops);
   if (end < 100) return null;
   const logo = kit.logo;
   const has = ops.some((o) => (o?.op === 'set_brand_logo' && o.on === true) || (o?.op === 'add_clip' && o.track_kind === 'overlay' && (o.media as MediaRef | null)?.version_id === logo.ref.version_id));
   if (has) return null;
+  const klip = ops.filter((o) => o?.op === 'add_clip').map((o) => ({ kind: String(o.track_kind), clips: [{ media: o.media as MediaRef | null, start_ms: Number(o.start_ms), end_ms: Number(o.start_ms) + Number(o.duration_ms) }] }));
+  const span = logoSpan(logo.show, end, penutupMulai(klip, [...penutupIds(kit), ...penutup]));
+  if (!span || span[1] - span[0] < 100) return null;
+  const penuh = span[0] === 0 && span[1] === end;
   return {
     op: 'add_clip',
     track_kind: 'overlay',
     media: { ...logo.ref },
-    start_ms: 0,
-    duration_ms: Math.round(end),
-    overlay: { ...OVERLAY_DEFAULT, pos: logo.corner, skala: logo.size, opasitas: logo.opacity, layer: 999, sepanjang: true },
+    start_ms: Math.round(span[0]),
+    duration_ms: Math.round(span[1]) - Math.round(span[0]),
+    overlay: { ...logoOverlay(logo), ...(penuh ? { sepanjang: true } : {}) },
   };
 }
 

@@ -1,3 +1,4 @@
+import { LOGO_SHOW_LABEL } from './logo.js';
 import { StorageError } from './errors.js';
 import { motionSummary } from './clipMotion.js';
 import { CANVAS_RATIOS, type CanvasRatio, MAX_TEXT_LEN, type TrackKind } from './project.js';
@@ -217,6 +218,7 @@ export function diffTimelines(before: Timeline, after: Timeline): DiffItem[] {
     if (ma !== mb) items.push({ kind: 'change', track_kind: kind, clip_id: null, before: null, after: null, summary: `~ track ${TRACK_NAME[kind]}: ${mb ? 'dibisukan' : 'suara dinyalakan'}` });
   }
   if (!!before.brand_logo !== !!after.brand_logo) items.push({ kind: 'canvas', track_kind: null, clip_id: null, before: null, after: null, summary: after.brand_logo ? 'Logo brand: tampil' : 'Logo brand: disembunyikan' });
+  if (after.brand_logo && before.brand_logo && before.brand_logo_show !== after.brand_logo_show) items.push({ kind: 'canvas', track_kind: null, clip_id: null, before: null, after: null, summary: `Logo brand: ${after.brand_logo_show ? LOGO_SHOW_LABEL[after.brand_logo_show].toLowerCase() : 'ikut pengaturan Brand'}` });
   const ra = before.canvas?.ratio ?? '9:16';
   const rb = after.canvas?.ratio ?? '9:16';
   if (ra !== rb) items.push({ kind: 'canvas', track_kind: null, clip_id: null, before: null, after: null, summary: `Rasio ${ra} → ${rb}` });

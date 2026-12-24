@@ -16,6 +16,8 @@ import type { Api, Clip, Media, Project } from '../api';
 import type { TextStyle } from '../../../../packages/core/dist/storage/textStyle.js';
 import { TextOverlay } from './TextOverlay';
 import { OverlayLayer } from './OverlayLayer';
+import { BrandLogo } from './BrandLogo';
+import { logoSpan, penutupIds, penutupMulai } from '../../../../packages/core/dist/storage/logo.js';
 import { type Overlay, contentEnd } from '../../../../packages/core/dist/storage/overlay.js';
 import { CANVAS_RATIOS, type CanvasRatio, aspectCss, clipAt, safeInsets, sourceSeconds } from '../lib';
 import { PLAYHEAD_PUBLISH_MS, driftCorrect, isCut, poolKeyFor, previewTransitions, seekTolerance, transitionAt } from '../previewCut';
@@ -152,6 +154,8 @@ export function Preview({
   const tracks = project.timeline.tracks;
   const clipsOf = (kind: string) => tracks.filter((t) => t.kind === kind).flatMap((t) => t.clips);
   const end = contentEnd(tracks); // R26: whole-video overlays follow the video, as in the render
+  // Logo merek: rentang tampil sama dengan render (mis. hilang begitu penutup mulai).
+  const logoTampil = project.timeline.brand_logo && brand?.kit.logo ? logoSpan(project.timeline.brand_logo_show ?? brand.kit.logo.show, end, penutupMulai(tracks, penutupIds(brand.kit))) : null;
   // Des 2026 (lag): while playing, the picture follows a LOCAL clock (this component re-renders every
   // frame); the editor's playhead (timeline line, panels) is published at most every PLAYHEAD_PUBLISH_MS,
   // so the whole editor no longer re-renders 60× per second. Paused: the editor's playhead rules.
@@ -709,20 +713,7 @@ export function Preview({
             const s = effectiveStyle(kind, c.style);
             return <KeyframeHandles key={c.clip_id} values={keyframeAt(c.keyframes, t - c.start_ms)} anchor={{ x: s.x, y: s.y }} size={{ w: 0.5, h: 0.12 }} onCommit={(v) => onKeyframe(c.clip_id, v)} />;
           })()}
-          {project.timeline.brand_logo && brand?.kit.logo && brand.logoUrl && (
-            <img
-              className="brandLogo"
-              data-corner={brand.kit.logo.corner}
-              src={brand.logoUrl}
-              alt="Logo brand"
-              style={{
-                width: `${brand.kit.logo.size}%`,
-                opacity: brand.kit.logo.opacity,
-                [brand.kit.logo.corner.startsWith('t') ? 'top' : 'bottom']: `${Math.min(canvasPx.w, canvasPx.h) * 0.04}px`,
-                [brand.kit.logo.corner.endsWith('l') ? 'left' : 'right']: `${Math.min(canvasPx.w, canvasPx.h) * 0.04}px`,
-              }}
-            />
-          )}
+          {brand?.kit.logo && brand.logoUrl && logoTampil && t >= logoTampil[0] && (t < logoTampil[1] || logoTampil[1] >= end) && <BrandLogo src={brand.logoUrl} logo={brand.kit.logo} rasio={canvasPx.w / Math.max(1, canvasPx.h)} />}
           {boxPick && <BoxPicker onBox={boxPick} />}
           {safe && <div className="safeArea" style={{ top: `${st}%`, right: `${sr}%`, bottom: `${sb}%`, left: `${sl}%` }} aria-hidden="true" />}
           <span className="canvasTag">● PREVIEW</span>

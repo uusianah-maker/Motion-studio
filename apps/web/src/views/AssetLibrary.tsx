@@ -273,7 +273,7 @@ export function AssetLibrary({
                   className="tiny"
                   aria-label={`Jadikan ${a.id} logo default`}
                   title="Logo default = logo Brand Kit (bagian B): dipakai tombol Logo di Editor dan pasang logo otomatis"
-                  onClick={() => set({ logo: { ref: { ...a.ref }, corner: draft.logo?.corner ?? 'tr', size: draft.logo?.size ?? 18, opacity: draft.logo?.opacity ?? 1, show: draft.logo?.show ?? 'sepanjang' } })}
+                  onClick={() => set({ logo: { ...(draft.logo ?? { corner: 'tr', size: 18, opacity: 1, show: 'sepanjang' }), ref: { ...a.ref } } })}
                 >
                   ☆ Jadikan logo default
                 </button>

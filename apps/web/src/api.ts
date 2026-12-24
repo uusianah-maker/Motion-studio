@@ -9,7 +9,8 @@ import type { PolaDaftarItem } from '../../../packages/core/dist/storage/polaSim
 import type { TemplateItem } from '../../../packages/core/dist/storage/batchTemplate.js';
 export type { ButirBanding, Pola, PolaDaftarItem, PolaUbah, PolaView, TemplateItem };
 /** Template Batch Remix: kapan logo merek tampil di video varian. */
-export type TemplateLogo = 'tidak' | 'sepanjang' | 'akhir' | 'sepanjang_akhir';
+export type TemplateLogo = 'tidak' | 'sepanjang' | 'hingga_footage' | 'akhir' | 'sepanjang_akhir';
+export type LogoShow = 'sepanjang' | 'penutup' | 'sepanjang+penutup' | 'hingga_footage';
 export interface TemplateDaftar {
   daftar: TemplateItem[];
   terakhir: string | null;
@@ -143,7 +144,7 @@ export interface BrandKit {
   warna_dilarang: string[];
   font: Ref | null;
   font_caption: Ref | null;
-  logo: { ref: Ref; corner: 'tl' | 'tr' | 'bl' | 'br'; size: number; opacity: number; show: 'sepanjang' | 'penutup' | 'sepanjang+penutup' } | null;
+  logo: { ref: Ref; corner: 'tl' | 'tr' | 'bl' | 'br' | 'custom'; /** `custom`: titik tengah logo, pecahan kanvas. */ x?: number; y?: number; size: number; opacity: number; show: LogoShow } | null;
   logo_light: Ref | null;
   /** R26: put the default logo on every new video from Generate / Batch / Beat Spot (as an overlay). */
   logo_otomatis: boolean;
@@ -310,7 +311,7 @@ export type EditOp =
   | { op: 'delete_clip'; clip_id: string }
   | { op: 'set_text'; clip_id: string; text: string }
   | { op: 'set_canvas'; ratio: '9:16' | '3:4' | '1:1' | '16:9' }
-  | { op: 'set_brand_logo'; on: boolean }
+  | { op: 'set_brand_logo'; on: boolean; show?: LogoShow }
   | { op: 'remove_range'; from_ms: number; to_ms: number }
   | { op: 'split_at'; track_kind: Track['kind']; at_ms: number }
   | { op: 'set_style'; clip_id: string; style: Partial<TextStyle> }
@@ -347,7 +348,7 @@ export interface Project extends Required<Omit<ProjectSummary, 'error' | 'varian
   brand_id?: string;
   fitur?: ProjectFitur;
   variant?: VariantTag;
-  timeline: { tracks: Track[]; canvas?: { ratio: '9:16' | '3:4' | '1:1' | '16:9' }; brand_logo?: boolean; loudness_lufs?: number };
+  timeline: { tracks: Track[]; canvas?: { ratio: '9:16' | '3:4' | '1:1' | '16:9' }; brand_logo?: boolean; brand_logo_show?: LogoShow; loudness_lufs?: number };
   history: { undo: number; redo: number; undo_label: string | null; redo_label: string | null };
 }
 

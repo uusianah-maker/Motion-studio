@@ -1,0 +1,52 @@
+{
+  "at": "2026-12-24T08:02:51.810Z",
+  "passed": 9,
+  "total": 9,
+  "results": [
+    {
+      "id": "LG-01 Empat pilihan \"Kapan tampil\"",
+      "ok": true,
+      "detail": "Sepanjang video|Hanya penutup|Sepanjang + penutup|Hingga footage terakhir"
+    },
+    {
+      "id": "LG-02 Pilih \"Bebas\": logo tidak meloncat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "LG-03 Digeser: logo mengikuti tetikus",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "LG-04 Tersimpan: posisi bebas + hingga footage terakhir + penutup",
+      "ok": true,
+      "detail": "{\"ref\":0,\"corner\":\"custom\",\"x\":0.37,\"y\":0.64,\"size\":18,\"opacity\":1,\"show\":\"hingga_footage\"}"
+    },
+    {
+      "id": "LG-05 Ditarik keluar layar: logo tetap utuh di dalam",
+      "ok": true,
+      "detail": "x=0.0"
+    },
+    {
+      "id": "LG-06 Editor: logo di tempat yang digeser",
+      "ok": true,
+      "detail": "0.371,0.639"
+    },
+    {
+      "id": "LG-07 Editor: logo ada di footage, hilang saat penutup",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "LG-08 Render: logo sampai frame terakhir footage, tidak ada sejak penutup",
+      "ok": true,
+      "detail": "mati di frame 90 dari 150"
+    },
+    {
+      "id": "LG-09 0 error JS",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

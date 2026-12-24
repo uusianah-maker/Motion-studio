@@ -16,13 +16,13 @@ const item = (o: Partial<TemplateItem>): TemplateItem => ({ id: 'bawaan-x', nama
 
 describe('kartu Template: pilihan dan contoh hasil', () => {
   it('pilihan logo memakai kata sehari-hari sesuai contoh owner', () => {
-    expect(Object.values(TEMPLATE_LOGO_LABEL)).toEqual(['Tidak ada', 'Sepanjang video', 'Di akhir video', 'Sepanjang + di akhir']);
+    expect(Object.values(TEMPLATE_LOGO_LABEL)).toEqual(['Tidak ada', 'Sepanjang video', 'Hingga footage terakhir', 'Di akhir video', 'Sepanjang + di akhir']);
   });
   it('kalimat penjelasan menyebut logo dan penutup, tanpa istilah teknis', () => {
     expect(ringkasTemplate('akhir', true)).toBe('Video narasi seperti biasa, lalu video penutup dengan logo besar di bagian atas.');
     expect(ringkasTemplate('tidak', false)).toBe('Video narasi saja, tanpa logo dan tanpa video penutup.');
     expect(ringkasTemplate('sepanjang', false)).toMatch(/pojok/);
-    for (const l of ['tidak', 'sepanjang', 'akhir', 'sepanjang_akhir'] as const) for (const p of [true, false]) expect(ringkasTemplate(l, p)).not.toMatch(/overlay|end card|outro|brand kit/i);
+    for (const l of ['tidak', 'sepanjang', 'hingga_footage', 'akhir', 'sepanjang_akhir'] as const) for (const p of [true, false]) expect(ringkasTemplate(l, p)).not.toMatch(/overlay|end card|outro|brand kit/i);
   });
   it('gambar contoh: layar video, panah, layar penutup; logo kecil atau besar sesuai pilihan', () => {
     const html = (logo: Parameters<typeof ContohHasil>[0]['logo'], penutup: boolean) => renderToStaticMarkup(createElement(ContohHasil, { logo, penutup, kode: 'AYS' }));

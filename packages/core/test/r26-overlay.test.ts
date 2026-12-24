@@ -184,7 +184,7 @@ describe.skipIf(!hasFfmpeg)('R26 render nyata FFmpeg (kecil)', () => {
 });
 
 describe('R26 Brand: logo default otomatis + overlay per job (Buat video)', () => {
-  const kit = (logo_otomatis: boolean) => ({ logo_otomatis, logo: { ref: LOGO, corner: 'bl' as const, size: 22, opacity: 0.8, show: 'sepanjang' as const } });
+  const kit = (logo_otomatis: boolean) => ({ outro: { ref: null }, aset: [], logo_otomatis, logo: { ref: LOGO, corner: 'bl' as const, size: 22, opacity: 0.8, show: 'sepanjang' as const } });
   const draft = [
     { op: 'add_clip', track_kind: 'video', media: V, start_ms: 0, duration_ms: 5000 },
     { op: 'add_clip', track_kind: 'subtitle', text: 'hai', start_ms: 4000, duration_ms: 2000 },

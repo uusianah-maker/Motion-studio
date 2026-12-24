@@ -11,7 +11,8 @@ import { chromaFilter } from './chroma.js';
 import { audioFxFilters } from './clipAudio.js';
 import { type AssFonts, DEFAULT_FONT_INFO, buildAss, needsAss } from './ass.js';
 import { readFontInfo } from './fontInfo.js';
-import { type LogoCorner, brandRenderRefs, readBrandFor } from './brand.js';
+import { brandRenderRefs, readBrandFor } from './brand.js';
+import { type LogoPlace, type LogoShow, logoSpan, logoXY, penutupMulai } from './logo.js';
 import { contentEnd, overlayOrder, overlaySpan } from './overlay.js';
 import os from 'node:os';
 import path from 'node:path';
@@ -182,7 +183,7 @@ export interface RenderBrand {
   font: string | null;
   /** U1: caption font (style `font: 'caption'`), copied as fontc<ext>. */
   font_caption?: string | null;
-  logo: { path: string; corner: LogoCorner; size: number; opacity: number } | null;
+  logo: ({ path: string; opacity: number; show?: LogoShow; /** version_id berkas penutup merek (lihat logo.ts). */ penutup?: readonly string[] } & LogoPlace) | null;
   /** U3b: font families/metrics for libass captions (defaults: Arial metrics). */
   fonts?: Partial<AssFonts>;
   /** Malam 15 Nov: Brand Kit default colour look for video/b-roll clips without their own `look`. */
@@ -612,15 +613,18 @@ export function buildRenderPlan(t: Timeline, inputs: ReadonlyMap<string, PlanInp
     graph.push(`[${idx}:v:0]${time}${key}scale=${ow}:-2,format=rgba,colorchannelmixer=aa=${o.opasitas.toFixed(2)},setsar=1[ov${k}]`);
     layers.push({ input: `ov${k}`, x, y, enable });
   });
-  // X06: Brand Kit logo in a corner, over everything (text and overlays included), for the whole video.
-  if (brand.logo) {
+  // X06: Brand Kit logo over everything (text and overlays included), during its span (logo.ts, same as the preview).
+  const lgSpan = brand.logo ? logoSpan(brand.logo.show ?? 'sepanjang', total_ms, penutupMulai(t.tracks, brand.logo.penutup ?? [])) : null;
+  if (brand.logo && lgSpan) {
     const lg = brand.logo;
     const idx = inputCount++;
     args.push('-loop', '1', '-framerate', String(fps), '-t', s6(total_ms / 1000), '-i', lg.path);
     const lw = Math.max(2, Math.round((W * lg.size) / 100 / 2) * 2);
-    const m = Math.round(short * 0.04);
     graph.push(`[${idx}:v:0]scale=${lw}:-2,format=rgba,colorchannelmixer=aa=${lg.opacity.toFixed(2)},setsar=1[logo]`);
-    layers.push({ input: 'logo', x: lg.corner.endsWith('l') ? `${m}` : `W-w-${m}`, y: lg.corner.startsWith('t') ? `${m}` : `H-h-${m}`, enable: '' });
+    // Batas dibulatkan ke frame lalu mundur setengah frame: logo pojok dan penutup tidak pernah satu frame bersama.
+    const batas = (ms: number) => s6((Math.round((ms * fps) / 1000) - 0.5) / fps);
+    const enable = [...(lgSpan[0] > 0 ? [`gte(t,${batas(lgSpan[0])})`] : []), ...(lgSpan[1] < total_ms ? [`lt(t,${batas(lgSpan[1])})`] : [])].join('*');
+    layers.push({ input: 'logo', ...logoXY(lg, W, H), enable });
   }
   if (layers.length) {
     graph.push(...drawChain(textIn, 'vl0'));
@@ -841,7 +845,7 @@ export async function renderProject(ws: Workspace, input: { project_id: string; 
         for (const m of await sourceMetadataMarkers(abs[i]!)) markers.add(m);
       }
       const brandFont = brandRefs.font ? local.get(brandRefs.font.version_id)! : null;
-      const brandLogo = brandRefs.logo ? { path: local.get(brandRefs.logo.ref.version_id)!, corner: brandRefs.logo.corner, size: brandRefs.logo.size, opacity: brandRefs.logo.opacity } : null;
+      const brandLogo = brandRefs.logo ? { ...brandRefs.logo, path: local.get(brandRefs.logo.ref.version_id)! } : null;
       const fontExt = brandFont ? (/\.(ttf|otf)$/i.exec(reg.versions[brandRefs.font!.version_id]!.original_name)?.[0] ?? '.ttf').toLowerCase() : '';
       const capFont = brandRefs.font_caption ? local.get(brandRefs.font_caption.version_id)! : null;
       const capExt = capFont ? (/\.(ttf|otf)$/i.exec(reg.versions[brandRefs.font_caption!.version_id]!.original_name)?.[0] ?? '.ttf').toLowerCase() : '';

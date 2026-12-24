@@ -63,7 +63,7 @@ describe('template Batch Remix: logo di rencana varian', () => {
   });
   it('sepanjang: saklar logo menyala, tanpa overlay (mesin yang mematikan logo pun dinyalakan)', () => {
     const o = terapkanLogoTemplate(kit, [{ op: 'set_brand_logo', on: false }, ...dasar.slice(2)], 'sepanjang', 10_000);
-    expect(sakelar(o)).toEqual([{ op: 'set_brand_logo', on: true }]);
+    expect(sakelar(o)).toEqual([{ op: 'set_brand_logo', on: true, show: 'sepanjang' }]);
     expect(overlays(o)).toHaveLength(0);
   });
   it('akhir: logo besar di bagian atas hanya selama klip penutup, saklar mati', () => {
@@ -105,11 +105,16 @@ describe('template Batch Remix: logo di rencana varian', () => {
   });
   it('sepanjang_akhir: saklar menyala dan logo besar di penutup', () => {
     const o = terapkanLogoTemplate(kit, dasar, 'sepanjang_akhir', 10_000);
-    expect(sakelar(o)).toEqual([{ op: 'set_brand_logo', on: true }]);
+    expect(sakelar(o)).toEqual([{ op: 'set_brand_logo', on: true, show: 'sepanjang' }]);
     expect(overlays(o)).toHaveLength(1);
   });
+  it('hingga_footage: logo pojok saja, berhenti di penutup (tertulis di proyek)', () => {
+    const o = terapkanLogoTemplate(kit, dasar, 'hingga_footage', 10_000);
+    expect(sakelar(o)).toEqual([{ op: 'set_brand_logo', on: true, show: 'hingga_footage' }]);
+    expect(overlays(o)).toHaveLength(0);
+  });
   it('merek tanpa file logo: tidak ada logo apa pun', () => {
-    for (const l of ['tidak', 'sepanjang', 'akhir', 'sepanjang_akhir'] as const) {
+    for (const l of ['tidak', 'sepanjang', 'hingga_footage', 'akhir', 'sepanjang_akhir'] as const) {
       const o = terapkanLogoTemplate(tanpaLogo, dasar, l, 10_000);
       expect(sakelar(o)).toHaveLength(0);
       expect(overlays(o)).toHaveLength(0);
@@ -208,14 +213,14 @@ describe('template Batch Remix: job nyata (salinan Brand Kit + rencana varian)',
     expect(ovA[0]).toMatchObject({ start_ms: 8_000, duration_ms: 2_000 });
     await tulisVarian(both.dir);
     const rBoth = await rencana(fx.ws, 'g', both.s.job_id, 'varian-001');
-    expect(rBoth.filter((o) => o.op === 'set_brand_logo')).toEqual([{ op: 'set_brand_logo', on: true }]);
+    expect(rBoth.filter((o) => o.op === 'set_brand_logo')).toEqual([{ op: 'set_brand_logo', on: true, show: 'sepanjang' }]);
     expect(rBoth.filter((o) => o.op === 'add_clip' && o.track_kind === 'overlay')).toHaveLength(1);
     await tulisVarian(tanpa.dir, false);
     const rTanpa = await rencana(fx.ws, 'g', tanpa.s.job_id, 'varian-001');
     expect(rTanpa.some((o) => o.op === 'set_brand_logo' || o.track_kind === 'overlay')).toBe(false);
     await tulisVarian(polos.dir, false);
     const rSep = await rencana(fx.ws, 'g', polos.s.job_id, 'varian-001');
-    expect(rSep.filter((o) => o.op === 'set_brand_logo')).toEqual([{ op: 'set_brand_logo', on: true }]);
+    expect(rSep.filter((o) => o.op === 'set_brand_logo')).toEqual([{ op: 'set_brand_logo', on: true, show: 'sepanjang' }]);
     expect(rSep.some((o) => o.track_kind === 'overlay')).toBe(false);
   }, 120_000);
 
@@ -244,7 +249,7 @@ describe('template Batch Remix: job nyata (salinan Brand Kit + rencana varian)',
     }
     const sep = await rencana({ logo: 'sepanjang', penutup: null });
     expect(sepanjangOv(sep)).toHaveLength(0);
-    expect(sep.filter((o) => o.op === 'set_brand_logo')).toEqual([{ op: 'set_brand_logo', on: true }]);
+    expect(sep.filter((o) => o.op === 'set_brand_logo')).toEqual([{ op: 'set_brand_logo', on: true, show: 'sepanjang' }]);
   }, 120_000);
 });
 

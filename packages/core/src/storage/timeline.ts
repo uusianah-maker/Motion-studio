@@ -6,6 +6,7 @@ import { type TextStyle, effectiveStyle, validateStyle } from './textStyle.js';
 import { isSafeId } from './ids.js';
 import { type Keyframe, cutKeyframes, sliceKeyframes, validateKeyframes } from './keyframes.js';
 import { needsAss } from './ass.js';
+import { LOGO_SHOW, type LogoShow } from './logo.js';
 import { type Chroma, validateChroma } from './chroma.js';
 import { OVERLAY_DEFAULT, type Overlay, contentEnd, patchOverlay, validateOverlay, validateOverlayPatch } from './overlay.js';
 import { type Adjust, type ClipExtras, type Denoise, EXTRA_FIELDS, type FitMode, type LookId, type Transition, copyExtras, isNeutral, readExtras, validateAdjust, validateColor, validateDenoise, validateDuck, validateFadeMs, validateFit, validateDepan, type Depan, validateLook, validateLutRef, validateTransition } from './clipLook.js';
@@ -42,7 +43,7 @@ export type EditOp =
   | { op: 'delete_clip'; clip_id: string }
   | { op: 'set_text'; clip_id: string; text: string }
   | { op: 'set_canvas'; ratio: CanvasRatio }
-  | { op: 'set_brand_logo'; on: boolean }
+  | { op: 'set_brand_logo'; on: boolean; show?: LogoShow }
   /** X07: ripple-delete [from_ms, to_ms) on EVERY track (cut a silence): later clips move left. */
   | { op: 'remove_range'; from_ms: number; to_ms: number }
   /** X07: split whatever clip covers `at_ms` on a track (scene change) — no clip id needed. */
@@ -188,9 +189,10 @@ export function validateOps(x: unknown, max = MAX_EDIT_OPS): EditOp[] {
         if (!TRACK_ORDER.includes(o.track_kind as TrackKind)) bad(`ops[${i}]: track_kind tidak dikenal`);
         return { op: 'split_at', track_kind: o.track_kind as TrackKind, at_ms: ms(o.at_ms, 'at_ms') };
       case 'set_brand_logo':
-        keys(['op', 'on']);
+        keys(['op', 'on', 'show']);
         if (typeof o.on !== 'boolean') bad(`ops[${i}]: on harus true/false`);
-        return { op: 'set_brand_logo', on: o.on as boolean };
+        if (o.show !== undefined && !(LOGO_SHOW as readonly unknown[]).includes(o.show)) bad(`ops[${i}]: show harus ${LOGO_SHOW.join(' | ')}`);
+        return { op: 'set_brand_logo', on: o.on as boolean, ...(o.show !== undefined ? { show: o.show as LogoShow } : {}) };
       case 'set_volume': {
         keys(['op', 'clip_id', 'volume']);
         const v = o.volume;
@@ -434,7 +436,7 @@ const clone = (t: Timeline): Timeline => ({
     })),
   })),
   ...(t.canvas ? { canvas: { ...t.canvas } } : {}),
-  ...(t.brand_logo ? { brand_logo: true } : {}),
+  ...(t.brand_logo ? { brand_logo: true, ...(t.brand_logo_show ? { brand_logo_show: t.brand_logo_show } : {}) } : {}),
   ...(t.loudness_lufs !== undefined ? { loudness_lufs: t.loudness_lufs } : {}),
 });
 
@@ -656,6 +658,9 @@ export function applyOps(timeline: Timeline, ops: EditOp[], newClipId: () => str
       case 'set_brand_logo':
         if (op.on) t.brand_logo = true;
         else delete t.brand_logo;
+        // Tanpa `show` = ikut pengaturan Brand.
+        if (op.on && op.show) t.brand_logo_show = op.show;
+        else delete t.brand_logo_show;
         break;
       case 'set_loudness':
         if (op.lufs === null) delete t.loudness_lufs;

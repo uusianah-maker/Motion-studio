@@ -181,7 +181,7 @@ describe('PK-4 label draf dan logo otomatis', () => {
   it('autoLogoOp tidak menambah logo kedua bila mesin sudah memasang logo per adegan', async () => {
     const { autoLogoOp } = await import('../src/storage/engine.js');
     const LOGO = ref(7);
-    const kit = { logo_otomatis: true, logo: { ref: LOGO, corner: 'tr' as const, size: 18, opacity: 1, show: 'sepanjang' as const } };
+    const kit = { outro: { ref: null }, aset: [], logo_otomatis: true, logo: { ref: LOGO, corner: 'tr' as const, size: 18, opacity: 1, show: 'sepanjang' as const } };
     const video = [{ op: 'add_clip', track_kind: 'video', media: ref(1), start_ms: 0, duration_ms: 4000 }];
     expect(autoLogoOp(kit as never, video)).not.toBeNull();
     const dgLogo = [...video, { op: 'add_clip', track_kind: 'overlay', media: LOGO, start_ms: 0, duration_ms: 2000, overlay: { pos: 'tl' } }, { op: 'add_clip', track_kind: 'overlay', media: LOGO, start_ms: 2000, duration_ms: 2000, overlay: { pos: 'tr' } }];

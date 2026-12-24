@@ -5,7 +5,9 @@ import { PresetGaya } from './PresetGaya';
 import { nextPresetId } from '../lib';
 import { ErrorNotice } from '../ui';
 import { LOOKS, LOOK_IDS } from '../../../../packages/core/dist/storage/clipLook.js';
+import { LOGO_CORNERS, LOGO_CORNER_LABEL, LOGO_SHOW, LOGO_SHOW_LABEL, type LogoCorner, type LogoShow, logoTengah } from '../../../../packages/core/dist/storage/logo.js';
 import { AssetLibrary } from './AssetLibrary';
+import { BrandLogo } from './BrandLogo';
 import { LutSwatch } from './LutSwatch';
 import { KamusBelajar } from './KamusBelajar';
 
@@ -19,12 +21,6 @@ const PLATFORMS: { id: Platform; label: string }[] = [
   { id: 'shopee', label: 'Shopee' },
   { id: 'youtube', label: 'YouTube' },
 ];
-const CORNERS = [
-  { id: 'tl', label: 'Kiri atas' },
-  { id: 'tr', label: 'Kanan atas' },
-  { id: 'bl', label: 'Kiri bawah' },
-  { id: 'br', label: 'Kanan bawah' },
-] as const;
 const AREAS = [
   { id: 'wajah', label: 'Wajah' },
   { id: 'produk', label: 'Produk' },
@@ -107,7 +103,16 @@ function Section({ id, title, hint, children }: { id: string; title: string; hin
  * receives (`brand-kit-export/1`, without local paths).
  */
 /** U7: only the owner changes Brand Kits (`readOnly` for editors & reviewers; the server refuses too). */
+const LOGO_BARU = { corner: 'tr' as const, size: 18, opacity: 1, show: 'sepanjang' as const };
+const KET_TAMPIL: Record<LogoShow, string> = {
+  sepanjang: 'Logo tampil dari awal sampai habis, termasuk di atas video penutup.',
+  penutup: 'Logo hanya tampil saat video penutup (tanpa penutup: 2 detik terakhir).',
+  'sepanjang+penutup': 'Logo tampil dari awal dan tetap ada di atas video penutup.',
+  hingga_footage: 'Logo hilang begitu video penutup mulai, jadi tidak ada dua logo.',
+};
+
 export function BrandView({ api, readOnly = false }: { api: Api; readOnly?: boolean }) {
+  const [aspekLogo, setAspekLogo] = useState(0.5);
   const [brands, setBrands] = useState<BrandKit[] | null>(null);
   const [defaultId, setDefaultId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | 'new' | null>(null);
@@ -197,7 +202,7 @@ export function BrandView({ api, readOnly = false }: { api: Api; readOnly?: bool
       setMedia(await api.media({ scope: 'shared' }));
       apply((d) =>
         slot === 'logo'
-          ? { logo: { ref, corner: d.logo?.corner ?? 'tr', size: d.logo?.size ?? 18, opacity: d.logo?.opacity ?? 1, show: d.logo?.show ?? 'sepanjang' } }
+          ? { logo: { ...(d.logo ?? LOGO_BARU), ref } }
           : slot === 'outro'
             ? { outro: { ...d.outro, ref } }
             : ({ [slot]: ref } as Partial<BrandKitInput>),
@@ -245,7 +250,15 @@ export function BrandView({ api, readOnly = false }: { api: Api; readOnly?: bool
   );
 
   const main = draft.colors[0] ?? '#2a2f42';
-  const corner = draft.logo?.corner ?? 'tr';
+  /** Pojok, atau "Bebas" yang mulai dari letak logo sekarang supaya tidak meloncat. */
+  const pilihPosisi = (corner: LogoCorner) => {
+    if (!draft?.logo) return;
+    const { ref, size, opacity, show } = draft.logo;
+    const l = { ref, size, opacity, show };
+    if (corner !== 'custom') return set({ logo: { ...l, corner } });
+    const p = logoTengah(draft.logo, 9 / 16, aspekLogo);
+    set({ logo: { ...l, corner, x: Math.round(p.x * 1e4) / 1e4, y: Math.round(p.y * 1e4) / 1e4 } });
+  };
   const logoUrl = loaded?.kit.logo && draft.logo && loaded.kit.logo.ref.version_id === draft.logo.ref.version_id ? loaded.logoUrl : null;
   const fontLive = loaded?.fontReady && draft.font && loaded.kit.font?.version_id === draft.font.version_id;
   const capLive = loaded?.captionReady && draft.font_caption && loaded.kit.font_caption?.version_id === draft.font_caption.version_id;
@@ -381,7 +394,7 @@ export function BrandView({ api, readOnly = false }: { api: Api; readOnly?: bool
                   'Logo brand',
                   draft.logo?.ref ?? null,
                   logos,
-                  (r) => set({ logo: r ? { ref: r, corner, size: draft.logo?.size ?? 18, opacity: draft.logo?.opacity ?? 1, show: draft.logo?.show ?? 'sepanjang' } : null, ...(r ? {} : { logo_otomatis: false }) }),
+                  (r) => set({ logo: r ? { ...(draft.logo ?? LOGO_BARU), ref: r } : null, ...(r ? {} : { logo_otomatis: false }) }),
                   'logo',
                   'image/png,image/jpeg,image/webp',
                   '⇪ Unggah logo',
@@ -392,10 +405,10 @@ export function BrandView({ api, readOnly = false }: { api: Api; readOnly?: bool
                   <div className="inspGrid" style={{ marginTop: 8 }}>
                     <label>
                       Posisi
-                      <select aria-label="Posisi logo" value={draft.logo.corner} onChange={(e) => set({ logo: { ...draft.logo!, corner: e.target.value as 'tl' } })}>
-                        {CORNERS.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
+                      <select aria-label="Posisi logo" value={draft.logo.corner} onChange={(e) => pilihPosisi(e.target.value as LogoCorner)}>
+                        {LOGO_CORNERS.map((c) => (
+                          <option key={c} value={c}>
+                            {LOGO_CORNER_LABEL[c]}
                           </option>
                         ))}
                       </select>
@@ -410,12 +423,17 @@ export function BrandView({ api, readOnly = false }: { api: Api; readOnly?: bool
                     </label>
                     <label>
                       Kapan tampil
-                      <select aria-label="Kapan logo tampil" value={draft.logo.show} onChange={(e) => set({ logo: { ...draft.logo!, show: e.target.value as 'sepanjang' } })}>
-                        <option value="sepanjang">Sepanjang video</option>
-                        <option value="penutup">Hanya penutup</option>
-                        <option value="sepanjang+penutup">Sepanjang + penutup</option>
+                      <select aria-label="Kapan logo tampil" value={draft.logo.show} onChange={(e) => set({ logo: { ...draft.logo!, show: e.target.value as LogoShow } })}>
+                        {LOGO_SHOW.map((v) => (
+                          <option key={v} value={v}>
+                            {LOGO_SHOW_LABEL[v]}
+                          </option>
+                        ))}
                       </select>
                     </label>
+                    <p className="muted small inspFull" style={{ margin: 0 }}>
+                      {KET_TAMPIL[draft.logo.show]} {draft.logo.corner === 'custom' ? 'Geser logo langsung di kotak Contoh.' : ''}
+                    </p>
                     <label className="inline" title="Logo default ditaruh sebagai overlay di setiap draf baru dari Buat video, Batch Remix, dan Beat Spot. Tetap bisa digeser, diubah, atau dihapus di Editor.">
                       <input type="checkbox" aria-label="Pasang logo otomatis" checked={draft.logo_otomatis} onChange={(e) => set({ logo_otomatis: e.target.checked })} /> Pasang logo ini otomatis di setiap video (Generate / Batch / Beat Spot)
                     </label>
@@ -886,12 +904,7 @@ export function BrandView({ api, readOnly = false }: { api: Api; readOnly?: bool
                 caption per kata
               </span>
               {logoUrl && draft.logo && (
-                <img
-                  className="brandLogo"
-                  src={logoUrl}
-                  alt="Logo brand"
-                  style={{ width: `${draft.logo.size}%`, opacity: draft.logo.opacity, [corner.startsWith('t') ? 'top' : 'bottom']: '4%', [corner.endsWith('l') ? 'left' : 'right']: '4%' }}
-                />
+                <BrandLogo src={logoUrl} logo={draft.logo} rasio={9 / 16} onAspek={setAspekLogo} onPindah={(x, y) => set({ logo: { ...draft.logo!, corner: 'custom', x, y } })} />
               )}
               {draft.logo && !logoUrl && <span className="muted small brandSampleNote">Logo tampil setelah disimpan</span>}
             </div>

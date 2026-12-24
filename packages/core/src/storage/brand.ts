@@ -8,6 +8,7 @@ import { type BrandGuard, EMPTY_GUARD, validateGuard } from './brandGuard.js';
 import { StorageError } from './errors.js';
 import { guard } from './guard.js';
 import { isSafeId } from './ids.js';
+import { LOGO_CORNERS, LOGO_SHOW, type LogoCorner, type LogoShow, penutupIds, pojokTerdekat } from './logo.js';
 import { readJson, writeJsonAtomic } from './jsonStore.js';
 import { type Actor, MEDIA_AREAS } from './permissions.js';
 import { probeFile, probeImage } from './probe.js';
@@ -23,11 +24,9 @@ import { LAYOUT, META_FILES, type Workspace, listProjectIds, metaPath, readProje
  * the engine contract shape (`brand-kit-export/1`, KONTRAK-ENGINE §4).
  */
 
-export const LOGO_CORNERS = ['tl', 'tr', 'bl', 'br'] as const;
-export type LogoCorner = (typeof LOGO_CORNERS)[number];
+export { LOGO_CORNERS, LOGO_SHOW, type LogoCorner, type LogoShow };
 export const LOGO_LIMITS = { size: [5, 40] as const, opacity: [0.1, 1] as const };
 export const MAX_BRAND_COLORS = 6;
-export const LOGO_SHOW = ['sepanjang', 'penutup', 'sepanjang+penutup'] as const;
 export const LANGS = ['id', 'en', 'campur'] as const;
 export const CAPITALS = ['normal', 'kata_kunci', 'semua'] as const;
 export const PLATFORMS = ['tiktok', 'instagram', 'shopee', 'youtube'] as const;
@@ -58,11 +57,14 @@ type Platform = (typeof PLATFORMS)[number];
 export interface BrandLogo {
   ref: MediaRef;
   corner: LogoCorner;
+  /** Hanya `corner: 'custom'`: titik tengah logo, pecahan lebar / tinggi kanvas. */
+  x?: number;
+  y?: number;
   /** Logo width as % of the canvas width. */
   size: number;
   opacity: number;
   /** When the logo shows (B "Kapan logo tampil"); the per-project switch still decides if at all. */
-  show: (typeof LOGO_SHOW)[number];
+  show: LogoShow;
 }
 
 export interface BrandProduct {
@@ -446,10 +448,12 @@ export function validateBrandInput(raw: unknown): BrandKitInput {
   if (new Set(colors).size !== colors.length) bad('warna tidak boleh dobel');
   let logo: BrandLogo | null = null;
   if (o.logo !== null && o.logo !== undefined) {
-    const l = obj(o.logo, 'logo', ['ref', 'corner', 'size', 'opacity', 'show']);
+    const l = obj(o.logo, 'logo', ['ref', 'corner', 'x', 'y', 'size', 'opacity', 'show']);
+    const corner = oneOf(l.corner, 'posisi logo', LOGO_CORNERS, 'tr');
     logo = {
       ref: ref(l.ref, 'logo') ?? bad('logo: pilih file logo'),
-      corner: oneOf(l.corner, 'posisi logo', LOGO_CORNERS, 'tr'),
+      corner,
+      ...(corner === 'custom' ? { x: num(l.x, 'posisi logo (kiri–kanan)', 0, 1), y: num(l.y, 'posisi logo (atas–bawah)', 0, 1) } : {}),
       size: num(l.size, 'ukuran logo', ...LOGO_LIMITS.size),
       opacity: num(l.opacity, 'opasitas logo', ...LOGO_LIMITS.opacity),
       show: oneOf(l.show, 'kapan logo tampil', LOGO_SHOW, 'sepanjang'),
@@ -902,11 +906,11 @@ export async function deleteBrand(ws: Workspace, input: { brand_id: string; acto
 }
 
 /** Media a render of `t` needs from the kit: logo when switched on, each font a text uses, the default LUT (R38b) when a picture clip follows it. */
-export function brandRenderRefs(t: Timeline, k: BrandKit): { font: MediaRef | null; font_caption: MediaRef | null; logo: BrandLogo | null; lut: MediaRef | null } {
+export function brandRenderRefs(t: Timeline, k: BrandKit): { font: MediaRef | null; font_caption: MediaRef | null; logo: (BrandLogo & { penutup: string[] }) | null; lut: MediaRef | null } {
   const uses = (f: 'brand' | 'caption') => t.tracks.some((tr) => (tr.kind === 'text' || tr.kind === 'subtitle') && tr.clips.some((c) => c.text?.trim() && c.style?.font === f));
   const lut = k.lut_bawaan;
   const lutUsed = !!lut && t.tracks.some((tr) => (tr.kind === 'video' || tr.kind === 'broll') && tr.clips.some((c) => c.media && !c.lut && effectiveLut(c, lut) !== null));
-  return { font: uses('brand') ? k.font : null, font_caption: uses('caption') ? k.font_caption : null, logo: t.brand_logo && k.logo ? k.logo : null, lut: lutUsed ? lut : null };
+  return { font: uses('brand') ? k.font : null, font_caption: uses('caption') ? k.font_caption : null, logo: t.brand_logo && k.logo ? { ...k.logo, show: t.brand_logo_show ?? k.logo.show, penutup: penutupIds(k) } : null, lut: lutUsed ? lut : null };
 }
 
 // ------------------------------------------------------------------ export for the engine
@@ -1002,7 +1006,7 @@ export async function exportBrandKit(ws: Workspace, brandId: string, opts: { pat
       warna_dilarang: k.warna_dilarang,
       font_judul: fontJudul,
       font_caption: fontCaption,
-      logo: logo ? { aset: logo, aset_terang: logoLight, pojok: k.logo!.corner, ukuran: k.logo!.size, opasitas: k.logo!.opacity, tampil: k.logo!.show } : null,
+      logo: logo ? { aset: logo, aset_terang: logoLight, pojok: pojokTerdekat(k.logo!), ukuran: k.logo!.size, opasitas: k.logo!.opacity, tampil: k.logo!.show === 'hingga_footage' ? 'sepanjang' : k.logo!.show } : null,
       penutup: { aset: outro, detik: k.outro.detik },
       gaya: k.gaya,
       grading: k.grading,

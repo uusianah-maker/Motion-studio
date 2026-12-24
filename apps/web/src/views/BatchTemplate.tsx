@@ -12,7 +12,7 @@ import { Langkah } from './BatchBagian';
  * Semua kalimat bahasa sehari-hari.
  */
 
-const URUT_LOGO: TemplateLogo[] = ['tidak', 'sepanjang', 'akhir', 'sepanjang_akhir'];
+const URUT_LOGO: TemplateLogo[] = ['tidak', 'sepanjang', 'hingga_footage', 'akhir', 'sepanjang_akhir'];
 const KET_BAWAAN: Record<string, string> = { 'bawaan-logo-akhir': 'penutup logo merek', 'bawaan-logo-sepanjang': 'logo kecil di pojok', 'bawaan-polos': 'tanpa logo, tanpa penutup' };
 export const TEMPLATE_AWAL_ID = 'bawaan-logo-akhir';
 
@@ -33,7 +33,8 @@ export function templateCocok(daftar: TemplateItem[], p: PilihanTemplate | null,
 
 /** Gambar kecil sederhana: layar video -> layar penutup. */
 export function ContohHasil({ logo, penutup, kode }: { logo: TemplateLogo; penutup: boolean; kode: string }) {
-  const kecil = logo === 'sepanjang' || logo === 'sepanjang_akhir';
+  const kecilPenutup = logo === 'sepanjang' || logo === 'sepanjang_akhir';
+  const kecil = kecilPenutup || logo === 'hingga_footage';
   const besar = logo === 'akhir' || logo === 'sepanjang_akhir';
   const layarAkhir = penutup || besar;
   const nama = kode || 'LOGO';
@@ -49,7 +50,7 @@ export function ContohHasil({ logo, penutup, kode }: { logo: TemplateLogo; penut
             →
           </span>
           <div className={`tplLayar ${penutup ? 'gelap' : ''}`} aria-label="Layar penutup">
-            {kecil && <span className="tplLogoKecil">{nama}</span>}
+            {kecilPenutup && <span className="tplLogoKecil">{nama}</span>}
             {besar && <span className="tplLogoBesar">{nama}</span>}
             <span className="tplLayarKet">{penutup ? 'penutup' : '2 detik terakhir'}</span>
           </div>
