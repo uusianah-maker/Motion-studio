@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-24T08:02:51.810Z",
-  "passed": 9,
-  "total": 9,
+  "at": "2026-12-24T08:10:56.037Z",
+  "passed": 10,
+  "total": 10,
   "results": [
     {
       "id": "LG-01 Empat pilihan \"Kapan tampil\"",
@@ -10,6 +10,11 @@
     },
     {
       "id": "LG-02 Pilih \"Bebas\": logo tidak meloncat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "LG-02b Contoh tetap terlihat di samping pengaturan logo",
       "ok": true,
       "detail": ""
     },

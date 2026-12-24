@@ -102,7 +102,7 @@ try {
   const b = await logo.boundingBox();
   check('LG-02 Pilih "Bebas": logo tidak meloncat', Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1);
   await form.getByLabel('Kapan logo tampil').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  check('LG-02b Contoh tetap terlihat di samping pengaturan logo', await logo.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }));
+  check('LG-02b Contoh tetap terlihat di samping pengaturan logo', await logo.evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }));
   const s = await page.locator('.brandSample').boundingBox();
   const c = await logo.boundingBox();
   await page.mouse.move(c.x + 5, c.y + 5);
