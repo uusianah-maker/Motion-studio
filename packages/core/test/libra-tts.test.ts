@@ -9,7 +9,7 @@ import { isStorageError } from '../src/storage/errors.js';
 import { TTS_GAYA_CHATTERBOX, TTS_GAYA_LIBRA, TTS_LIMITS, TTS_MODELS, validateTtsJob } from '../src/storage/tts.js';
 import { GAYA_LIBRA, MAKS_KALIMAT_VIDEO, SUARA_LIBRA, TEMPO_LIBRA, WAKTU_PROSES, WAKTU_UBAH_SUARA, bagiCerita, namaSuaraLibra, perkiraanSuara } from '../src/storage/voText.js';
 
-/** KONTRAK-ENGINE §37 (DRAF): Libra, a reader next to Andika and Chatterbox. */
+/** KONTRAK-ENGINE §38 (DRAF): Libra, a reader next to Andika and Chatterbox. */
 const pesan = (o: Record<string, unknown>) => {
   try {
     validateTtsJob(o);
@@ -20,7 +20,7 @@ const pesan = (o: Record<string, unknown>) => {
 };
 const job = (tts: Record<string, unknown>) => ({ project_id: 'p', mode: 'tts', tts });
 
-describe('§37 Libra: the locked lists', () => {
+describe('§38 Libra: the locked lists', () => {
   it('12 styles with Indonesian labels, 8 voices, 2 paces, Libra is a model', () => {
     expect(TTS_GAYA_LIBRA).toEqual(['warm', 'cheerful', 'excited', 'sad', 'frightened', 'calm', 'serious', 'wry', 'tender', 'whispering', 'dramatic', 'documentary']);
     expect(GAYA_LIBRA.map((g) => g.label)).toEqual(['Hangat', 'Ceria', 'Semangat', 'Sedih', 'Takut', 'Tenang', 'Serius', 'Sinis (menyindir)', 'Lembut', 'Berbisik', 'Dramatis', 'Dokumenter']);
@@ -34,7 +34,7 @@ describe('§37 Libra: the locked lists', () => {
   });
 });
 
-describe('§37 Libra: the job', () => {
+describe('§38 Libra: the job', () => {
   it('Libra voice as it is: no suara = "bawaan", defaults warm + nina, no Chatterbox-only fields', () => {
     expect(validateTtsJob(job({ teks: 'Halo kak.', model: 'libra' })).tts).toEqual({ kalimat: ['Halo kak.'], suara: 'bawaan', kecepatan: 1, jeda_ms: 300, model: 'libra', gaya: 'warm', libra_suara: 'nina' });
     // "bawaan" and "" mean the same as absent
@@ -86,7 +86,7 @@ describe('§37 Libra: the job', () => {
   });
 });
 
-describe('§37 Libra: long stories and time', () => {
+describe('§38 Libra: long stories and time', () => {
   it('a long story is cut into parts of 25 sentences / 600 letters, same as the other neural readers', () => {
     const k = Array.from({ length: 70 }, (_, i) => `Kalimat ke ${i + 1} ya.`);
     const parts = bagiCerita(k, true);
@@ -116,7 +116,7 @@ describe('§37 Libra: long stories and time', () => {
   });
 });
 
-describe('§37 Libra: server settings reach the engine, fake engine follows the contract', () => {
+describe('§38 Libra: server settings reach the engine, fake engine follows the contract', () => {
   it('engineEnv passes the MOTION_LIBRA_* settings and still drops secrets', () => {
     const env = engineEnv({ MOTION_LIBRA_PERANGKAT: 'cpu', MOTION_LIBRA_ONNX_VENV: '/a', MOTION_LIBRA_VENV: '/b', MOTION_LIBRA_MODEL: '/c', MOTION_LIBRA_KODE: '/d', MOTION_LIBRA_GPU_MIN_MB: '2048', MOTION_SECRET_KEY: 'k', MOTION_LIBRA_RAHASIA: 'x' });
     expect(env).toMatchObject({ MOTION_LIBRA_PERANGKAT: 'cpu', MOTION_LIBRA_ONNX_VENV: '/a', MOTION_LIBRA_VENV: '/b', MOTION_LIBRA_MODEL: '/c', MOTION_LIBRA_KODE: '/d', MOTION_LIBRA_GPU_MIN_MB: '2048' });

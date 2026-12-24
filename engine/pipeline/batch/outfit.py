@@ -410,15 +410,17 @@ def tajam(video: Path, t: float) -> float:
 
 
 def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target: str | None,
-                  jumlah: int | None = None, hindari=()) -> dict:
+                  jumlah: int | None = None, hindari=(), lambat: int = 0) -> dict:
     """Pilih segmen jalan (4 atau 3 ketukan; mode pola: `jumlah` ketukan dari pola) + crop 9:16 yang mengikuti orang;
     frame diam = akhir segmen. `hindari` (mode pola, footage dipakai ulang): [(mulai, akhir)] segmen adegan sebelumnya
-    dari footage yang sama; kandidat yang tumpang tindih diberi skor -50 % (diutamakan, bukan syarat)."""
+    dari footage yang sama; kandidat yang tumpang tindih diberi skor -50 % (diutamakan, bukan syarat).
+    `lambat` (mode pola, §33.10): jumlah ketukan TERAKHIR jalan yang diputar pelan (kecepatan LAMBAT_KECEPATAN). Panjang klip tetap
+    `jumlah` ketukan, tetapi footage sumber yang dipakai lebih pendek: (jumlah - lambat x (1 - kecepatan)) ketukan."""
     dur = info["durasi"] - 1.0 / max(info["fps"], 1)  # frame terakhir yang aman
     ketukan = jumlah if jumlah else next((k for k in POLA["jalan"] if k * spb <= dur - 0.05), None)
     if ketukan is None:
         raise Ditolak(f"{video.name}: footage terlalu pendek ({koma(info['durasi'])} dtk); minimal {koma(min(POLA['jalan']) * spb + 0.1)} dtk")
-    L = ketukan * spb
+    L = (ketukan - lambat * (1 - LAMBAT_KECEPATAN)) * spb  # panjang footage SUMBER yang dipakai (sama dengan panjang klip bila tanpa pelan)
     utama, teman = pilih_subjek(jalur, info["durasi"], target)
     grup = [utama] + teman if utama else []
     sw, sh = info["lebar"], info["tinggi"]
@@ -528,22 +530,71 @@ def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target
         kotak = {k: round(min(max(v, 0.0), 1.0), 4) for k, v in kotak.items()}
     else:
         kotak = None
-    return {"mulai": round(mulai, 3), "ketukan": ketukan, "detik": round(L, 3),
-            "crop": {"w": cw, "h": ch, "x_awal": xa, "x_akhir": xb, "y": y0},
-            "orang": len(grup), "kotak": kotak, "deteksi": bool(grup)}
+    hasil = {"mulai": round(mulai, 3), "ketukan": ketukan, "detik": round(ketukan * spb, 3),
+             "crop": {"w": cw, "h": ch, "x_awal": xa, "x_akhir": xb, "y": y0},
+             "orang": len(grup), "kotak": kotak, "deteksi": bool(grup)}
+    if lambat:  # hanya ada bila dipakai: dokumen tanpa pelan tetap sama persis dengan sebelum §33.10
+        hasil["lambat"] = {"ketukan": lambat, "kecepatan": LAMBAT_KECEPATAN, "detik": round(lambat * spb, 3),
+                           "detik_sumber": round(L, 3), "mulai_sumber": round(mulai + (ketukan - lambat) * spb, 3)}
+    return hasil
+
+
+def detik_sumber(rj: dict) -> float:
+    """Panjang footage sumber yang dipakai segmen jalan (lebih pendek dari klip bila ada bagian pelan, §33.10)."""
+    return float((rj.get("lambat") or {}).get("detik_sumber") or rj["detik"])
+
+
+def fase_pelan(t1: float, n: int, v: float, fps: float) -> tuple[int, int]:
+    """Gerak lambat halus (§33.10a): (frame sumber tempat bagian pelan mulai dibaca, jumlah gambar awal yang dibuang) supaya gambar
+    pelan TERAKHIR (ke-n) jatuh tepat di gambar ASLI footage, bukan gambar hitungan: gambar itu jadi gambar diam dan sumber AI.
+    Titik mulai bergeser paling banyak setengah frame sumber. Tidak ada yang pas -> mulai di t1, tanpa buangan."""
+    langkah = v * fps / FPS  # frame sumber per gambar keluaran
+    akhir = math.ceil(t1 * fps + (n - 1) * langkah - 0.5 - 1e-6)
+    for buang in range(25):
+        jarak = (n - 1 + buang) * langkah
+        if abs(jarak - round(jarak)) <= 0.05 and akhir - round(jarak) >= 0:
+            return akhir - round(jarak), buang
+    return round(t1 * fps), 0
+
+
+def filter_pelan(t1: float, n: int, v: float, fps: float) -> str:
+    """Cabang pelan. Footage dengan gambar cukup (mis. 60 fps di 50 %) memakai gambar aslinya; selain itu gambar antaranya dihitung
+    dari arah gerak (optical flow, minterpolate) - campuran 50/50 yang dulu membuat orang berbayang."""
+    if fps * v >= FPS - 0.1:
+        return f"trim=start={t1:.6f},setpts=(PTS-STARTPTS)/{v:.4f},framerate=fps={FPS}"
+    mulai, buang = fase_pelan(t1, n, v, fps)
+    # Sumber dibatasi (+4 frame): minterpolate melihat ke depan; tpad menahan gambar akhir bila footage habis di situ.
+    baca = math.ceil((n + 1 + buang) * v * fps / FPS) + 4
+    return (f"trim=start_frame={mulai}:end_frame={mulai + baca},setpts=(PTS-STARTPTS)/{v:.4f},tpad=stop_mode=clone:stop_duration={4 / fps / v:.3f},"
+            f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=obmc:me_mode=bidir:scd=fdiff,trim=start_frame={buang},setpts=PTS-STARTPTS")
 
 
 def render_jalan(video: Path, rj: dict, frames: int, keluar: Path, frame_png: Path) -> None:
     c = rj["crop"]
     dx = c["x_akhir"] - c["x_awal"]
-    T = max(rj["detik"], 1e-3)
+    T = max(detik_sumber(rj), 1e-3)  # geser crop dihitung pada waktu footage sumber (crop dipasang SEBELUM bagian pelan)
     x = f"{c['x_awal']}" if dx == 0 else f"'{c['x_awal']}+({dx})*min(t/{T:.4f}\\,1)'"
-    vf = f"crop={c['w']}:{c['h']}:{x}:{c['y']},scale={W}:{H}:flags=lanczos,fps={FPS},setsar=1"
+    pangkal = f"crop={c['w']}:{c['h']}:{x}:{c['y']},scale={W}:{H}:flags=lanczos"
+    lb = rj.get("lambat")
+    sarana = ["-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p",
+              "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-r", str(FPS), str(keluar)]
     # +1 frame cadangan: durasi klip (ms dibulatkan) tidak pernah melebihi panjang file; frame itu tidak tampil.
-    ffmpeg(["-ss", f"{rj['mulai']:.3f}", "-i", str(video), "-map", "0:v:0", "-dn", "-map_metadata", "-1", "-an", "-vf", vf, "-frames:v", str(frames + 1),
-            "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p",
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-r", str(FPS), str(keluar)])
-    # Frame diam = frame TERAKHIR klip (sambungan jalan -> diam mulus).
+    if lb:
+        # Bagian pelan = `n_pelan` frame TERAKHIR klip; bagian cepat sebelumnya `frames - n_pelan` frame. Bagian pelan memakai footage
+        # sumber 1/kecepatan kali lebih sedikit. Dua cabang dari satu masukan, disambung: cepat apa adanya (fps), pelan = filter_pelan.
+        n_pelan = max(1, min(round(float(lb["detik"]) * FPS), frames - 1))
+        t1 = (frames - n_pelan) / FPS
+        v = float(lb["kecepatan"])
+        graf = (f"[0:v:0]{pangkal},setsar=1,split=2[a][b];"
+                f"[a]trim=start=0:end={t1:.6f},setpts=PTS-STARTPTS,fps={FPS}[a1];"
+                f"[b]{filter_pelan(t1, n_pelan, v, probe(video)['fps'])}[b1];"
+                f"[a1][b1]concat=n=2:v=1:a=0,setsar=1[v]")
+        ffmpeg(["-ss", f"{rj['mulai']:.3f}", "-i", str(video), "-dn", "-map_metadata", "-1", "-an", "-filter_complex", graf, "-map", "[v]",
+                "-frames:v", str(frames + 1), *sarana])
+    else:
+        vf = f"{pangkal},fps={FPS},setsar=1"
+        ffmpeg(["-ss", f"{rj['mulai']:.3f}", "-i", str(video), "-map", "0:v:0", "-dn", "-map_metadata", "-1", "-an", "-vf", vf, "-frames:v", str(frames + 1), *sarana])
+    # Frame diam = frame TERAKHIR klip (sambungan jalan -> diam mulus); dengan bagian pelan = frame terakhir footage yang diperlambat.
     ffmpeg(["-i", str(keluar), "-vf", f"select=eq(n\\,{frames - 1})", "-frames:v", "1", "-fps_mode", "passthrough", str(frame_png)])
     if not frame_png.exists():
         ffmpeg(["-sseof", "-0.2", "-i", str(keluar), "-update", "1", "-frames:v", "1", str(frame_png)])
@@ -1040,8 +1091,28 @@ MAKS_ADEGAN = 15
 DIAM_AKHIR_MIN = 1          # ketukan: diam adegan terakhir tidak dipangkas di bawah ini demi penutup
 FAKTOR_MIN, FAKTOR_MAKS = 0.8, 1.25
 MARGIN_LOGO = 4             # % sisi pendek (bawaan overlay Motion Studio)
+LAMBAT_KECEPATAN = 0.5      # §33.10: bagian pelan diputar 50 % (2 ketukan klip memakai 1 ketukan footage)
+LAMBAT_MAKS = 3             # ketukan pelan yang boleh diminta (0 = mati)
 LOGO_POLA = ("kiri_tengah_kanan", "kiri_kanan", "tetap_kanan", "mati")
 URUTAN_LOGO = {"kiri_tengah_kanan": ("kiri", "tengah", "kanan"), "kiri_kanan": ("kiri", "kanan"), "tetap_kanan": ("kanan",)}
+
+
+def lambat_efektif(jalan: int, minta: int) -> int:
+    """§33.10: ketukan pelan yang benar-benar dipakai sebuah adegan. Jalan 1 ketukan: tidak pelan. Selalu menyisakan paling sedikit
+    1 ketukan jalan normal di awal (jalan 2 ketukan: pelan 1, jalan 3: paling banyak 2, dst)."""
+    if minta <= 0 or jalan < 2:
+        return 0
+    return min(minta, jalan - 1)
+
+
+def baca_lambat(o: dict) -> int:
+    """outfit.lambat_ketukan: tidak ada/null = 0 (mati, perilaku lama); bilangan bulat 0-3."""
+    v = o.get("lambat_ketukan")
+    if v is None:
+        return 0
+    if not (isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= LAMBAT_MAKS):
+        raise Ditolak(f"outfit.lambat_ketukan harus bilangan bulat 0-{LAMBAT_MAKS} (0 = mati)")
+    return v
 
 
 def baca_pola(job_dir: Path, nama: str) -> dict:
@@ -1283,6 +1354,7 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
     pen_pil = o.get("penutup") or "brand"
     if pen_pil not in ("brand", "katalog", "tanpa"):
         raise Ditolak("outfit.penutup harus brand, katalog, atau tanpa")
+    lambat_minta = baca_lambat(o)
     rng = random.Random(o.get("seed", 1))
 
     progres("ketukan", 5, "membaca ketukan sound template")
@@ -1301,7 +1373,8 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
         fid = pakai[a["id"]]
         if fid not in info_f:
             info_f[fid] = probe(footage[fid])
-        butuh = a["jalan_ketukan"] * spb + 0.1
+        lb = lambat_efektif(a["jalan_ketukan"], lambat_minta)
+        butuh = (a["jalan_ketukan"] - lb * (1 - LAMBAT_KECEPATAN)) * spb + 0.1  # bagian pelan memakai footage lebih pendek
         if info_f[fid]["durasi"] < butuh:
             raise Ditolak(f"adegan {i + 1} ({fid}): footage terlalu pendek ({koma(info_f[fid]['durasi'])} dtk), butuh {koma(butuh)} dtk")
     with tempfile.TemporaryDirectory(prefix="outfit-") as tmpd:
@@ -1313,8 +1386,9 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
             if fid not in jalur_f:
                 jalur_f[fid] = deteksi(p, tmp)
             info = info_f[fid]
-            rj = rencana_jalan(p, info, jalur_f[fid], spb, target.get(aid), jumlah=a["jalan_ketukan"], hindari=terpakai.get(fid, ()))
-            seg_ini = (rj["mulai"], rj["mulai"] + rj["detik"])
+            rj = rencana_jalan(p, info, jalur_f[fid], spb, target.get(aid), jumlah=a["jalan_ketukan"], hindari=terpakai.get(fid, ()),
+                              lambat=lambat_efektif(a["jalan_ketukan"], lambat_minta))
+            seg_ini = (rj["mulai"], rj["mulai"] + detik_sumber(rj))
             for (m0, m1) in terpakai.get(fid, ()):
                 tindih = max(0.0, min(m1, seg_ini[1]) - max(m0, seg_ini[0]))
                 pendek = min(m1 - m0, seg_ini[1] - seg_ini[0])
@@ -1322,6 +1396,10 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
                     peringatan.append({"level": "warn", "jenis": "footage_ulang", "teks": f"adegan {i + 1} ({fid}): gerakan jalan sama dengan adegan sebelumnya dari footage ini; pilih footage lain bila ingin beda"})
                     break
             terpakai.setdefault(fid, []).append(seg_ini)
+            if lambat_minta and lambat_efektif(a["jalan_ketukan"], lambat_minta) < lambat_minta:
+                lb = lambat_efektif(a["jalan_ketukan"], lambat_minta)
+                peringatan.append({"level": "info", "jenis": "lambat_dikurangi", "teks": f"adegan {i + 1}: jalannya hanya {a['jalan_ketukan']} ketukan, jadi melambatnya "
+                                   + (f"dipendekkan jadi {lb} ketukan" if lb else "dilewati")})
             if not rj["deteksi"]:
                 peringatan.append({"level": "warn", "jenis": "orang", "teks": f"adegan {i + 1} ({fid}): orang tidak terdeteksi, crop di tengah"})
             items.append({"footage": aid, "adegan": aid, "sumber_footage": fid, "nama": p.name,
@@ -1401,6 +1479,8 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
            "pola": {"asal": pola.get("asal"), "bpm_pola": pola.get("bpm"), "adegan": len(items), "ketukan_mulai": pola.get("ketukan_mulai", 0)},
            "potongan": seg, "durasi": round(total, 3), "teks_atas": o.get("teks_atas"), "items": items, "penutup": pen_doc,
            "logo": {"pola": logo_pola, "posisi": [it["logo_posisi"] for it in items]}, "peringatan": peringatan}
+    if lambat_minta:  # field baru hanya bila dipakai: job lama menghasilkan dokumen yang sama persis
+        doc["lambat"] = {"ketukan": lambat_minta, "kecepatan": LAMBAT_KECEPATAN}
     tulis_json(out / "outfit.json", doc)
     tulis_json(out / "rencana.json", {"schema": "engine-rencana/1", "status": "siap", "peringatan": peringatan,
                                       "durasi": {"akhir": round(total, 2)}, "outfit": {"tahap": "siapkan", "footage": len(items), "adegan": len(items)}})

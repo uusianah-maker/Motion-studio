@@ -1,4 +1,4 @@
-// §37 (DRAF) Libra as a reader of VO Gen, against the fake engine: the job the app sends, the result it reads back.
+// §38 (DRAF) Libra as a reader of VO Gen, against the fake engine: the job the app sends, the result it reads back.
 import { promises as fsp } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -68,7 +68,7 @@ const buat = async (s: Awaited<ReturnType<typeof setup>>, tts: Record<string, un
   return id;
 };
 
-describe('§37 Libra VO Gen (API)', () => {
+describe('§38 Libra VO Gen (API)', () => {
   it('the engine lists Libra as a ready reader with styles', async () => {
     const s = await setup();
     const v = await s.call('/api/engine/suara');

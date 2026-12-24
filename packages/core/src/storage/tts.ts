@@ -32,11 +32,11 @@ export interface TtsSettings {
   jeda_ms: number;
   /** §28 reader: andika (Windows, default) | chatterbox (neural, copies the profile's own recording) | libra (§37, own voices, no recording). */
   model?: TtsModel;
-  /** §28 speaking style (neural readers only); §37 Libra has its own twelve. */
+  /** §28 speaking style (neural readers only); §38 Libra has its own twelve. */
   gaya?: TtsGaya;
-  /** §37 Libra only: pace. No value = normal. */
+  /** §38 Libra only: pace. No value = normal. */
   tempo?: TtsTempo;
-  /** §37 Libra only: which of its own voices (default nina). */
+  /** §38 Libra only: which of its own voices (default nina). */
   libra_suara?: TtsLibraSuara;
   /** §28 neural take re-coloured by the profile's Applio model (default true). */
   perkuat_warna?: boolean;

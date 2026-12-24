@@ -176,7 +176,7 @@ class TesGaya(unittest.TestCase):
     def test_daftar_berisi_model_dan_gaya(self):
         k, lap = self.jalan({"daftar_suara": True})
         self.assertEqual(k, 0)
-        self.assertEqual([m["id"] for m in lap["model"]], ["andika", "chatterbox"])
+        self.assertEqual([m["id"] for m in lap["model"]], ["andika", "chatterbox", "libra"])
         self.assertEqual([g["id"] for g in lap["gaya"]], list(tts.GAYA))
         for g in tts.GAYA.values():
             self.assertEqual(set(g), {"label", "chatterbox", "jeda_ms"})

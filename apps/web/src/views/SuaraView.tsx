@@ -112,7 +112,7 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
   const [pembaca, setPembaca] = useState<'auto' | TtsModelId>('auto');
   const [gaya, setGaya] = useState('');
   const [perkuat, setPerkuat] = useState(true);
-  /** §37 Libra: pace ('' = biasa), its own voice, and the profile it is turned into ('' = not turned). */
+  /** §38 Libra: pace ('' = biasa), its own voice, and the profile it is turned into ('' = not turned). */
   const [tempo, setTempo] = useState<'' | 'pelan' | 'cepat'>('');
   const [libraSuara, setLibraSuara] = useState<string>(SUARA_LIBRA_AWAL);
   const [ubahKe, setUbahKe] = useState('');

@@ -1,4 +1,4 @@
-"""Tes Beat Spot Ganti Outfit (§29) dan Ganti Outfit membaca pola (§33.3-33.6, kelas OutfitPola). Jalankan (Python Batch: OpenCV + Pillow):
+"""Tes Beat Spot Ganti Outfit (Â§29) dan Ganti Outfit membaca pola (Â§33.3-33.6, kelas OutfitPola). Jalankan (Python Batch: OpenCV + Pillow):
   <BATCH_PY> -m unittest pipeline/batch/test_outfit.py
 Video & sound sintetis (ffmpeg), deteksi orang palsu; tanpa API, tanpa model.
 """
@@ -273,7 +273,7 @@ POLA_UJI = [(2, 4, "f0"), (3, 0, "f1"), (4, 3, "f2"), (4, 6, "f0")]  # a2 ganti 
 
 
 class OutfitPola(unittest.TestCase):
-    """§33.3-33.6: Ganti Outfit membaca pola, penutup brand pas ketukan, logo pindah posisi. Tanpa API (gambar AI palsu)."""
+    """Â§33.3-33.6: Ganti Outfit membaca pola, penutup brand pas ketukan, logo pindah posisi. Tanpa API (gambar AI palsu)."""
 
     @classmethod
     def setUpClass(cls):
@@ -634,7 +634,7 @@ class OutfitPola(unittest.TestCase):
         self.assertEqual(kode, 0)
         akhir = [a for a in baris if a[0] == "selesai"][-1][2]
         self.assertRegex(akhir, r"\d+,\d ketukan per menit")
-        self.assertNotRegex(akhir, r"· \d+ ketukan per menit")
+        self.assertNotRegex(akhir, r"Â· \d+ ketukan per menit")
         # 119,93 vs sound 120 selisih 0,06 % (< 2 %): tidak ada peringatan tempo_beda yang dibuat-buat
         self.assertNotIn("tempo_beda", [p["jenis"] for p in self.baca(j)["peringatan"]])
 
@@ -755,7 +755,7 @@ class OutfitPola(unittest.TestCase):
 
     def test_mode_lama_sama_dengan_rujukan(self):
         """Job tanpa pola: outfit.json (siapkan) dan ops.json (rakit) sama persis dengan hasil rujukan yang dibuat dari kode
-        sebelum §33 (commit c5569d7), input dan seed sama, deteksi palsu. Path dinormalkan jadi <DIR>."""
+        sebelum Â§33 (commit c5569d7), input dan seed sama, deteksi palsu. Path dinormalkan jadi <DIR>."""
         j = self.data.job("lama_a")
         self.assertEqual(outfit.jalankan(j, deteksi=deteksi_palsu), 0)
         doc = json.loads((j / "out" / "outfit.json").read_text(encoding="utf-8"))
@@ -780,7 +780,7 @@ class OutfitPola(unittest.TestCase):
         self.assertEqual(baca_norm(r, "ops.json"), ruj["ops.json"])
 
     def test_mode_lama_tidak_berubah(self):
-        """Job tanpa outfit.pola: dokumen dan ops sama dengan jalur §29 (POLA 4-4-4, end card katalog, tanpa logo bergerak)."""
+        """Job tanpa outfit.pola: dokumen dan ops sama dengan jalur Â§29 (POLA 4-4-4, end card katalog, tanpa logo bergerak)."""
         d1 = self.data
         j = d1.job("lama_cek")
         self.assertEqual(outfit.jalankan(j, deteksi=deteksi_palsu), 0)
@@ -789,6 +789,218 @@ class OutfitPola(unittest.TestCase):
         self.assertEqual(doc["pola"], {"jalan": [4, 3], "diam": 4, "end": 4})
         self.assertEqual([s["jenis"] for s in doc["potongan"]], ["jalan", "diam"] * 3 + ["end"])
         self.assertEqual([it["footage"] for it in doc["items"]], ["f0", "f1", "f2"])
+
+
+class LambatSebelumBerhenti(unittest.TestCase):
+    """Â§33.10: beberapa ketukan terakhir jalan diputar pelan (50 %), sambungan ke gambar diam tetap di ketukan. Footage uji
+    "tanjakan": kecerahan = waktu footage, jadi kecepatan putar dan frame akhir bisa diukur dari piksel."""
+
+    siapkan, baca, rakit = OutfitPola.siapkan, OutfitPola.baca, OutfitPola.rakit  # pembantu yang sama dengan kelas OutfitPola
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="uji-outfit-lambat-"))
+        cls.data = DataPola(cls.tmp)
+        cls.tanjakan = cls.tmp / "tanjakan.mp4"
+        ff("-f", "lavfi", "-i", "nullsrc=size=1080x1920:rate=30:duration=3,geq=lum='20+200*T/3':cb=128:cr=128",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", str(cls.tanjakan))
+        cls.tanjakan60 = cls.tmp / "tanjakan60.mp4"
+        ff("-f", "lavfi", "-i", "nullsrc=size=1080x1920:rate=60:duration=3,geq=lum='20+200*T/3':cb=128:cr=128",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", str(cls.tanjakan60))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def siapkan_tanjakan(self, nama, adegan, lambat, fps60=False, **kw):
+        asli = self.data.vid
+        self.data.vid = asli + [self.tanjakan60 if fps60 else self.tanjakan]
+        try:
+            o = {} if lambat is None else {"lambat_ketukan": lambat}
+            return self.siapkan(nama, [(a[0], a[1], "f3") for a in adegan], **o, **kw)
+        finally:
+            self.data.vid = asli
+
+    def kecerahan(self, klip):
+        import cv2
+        cap = cv2.VideoCapture(str(klip))
+        hasil = []
+        while True:
+            ok, fr = cap.read()
+            if not ok:
+                break
+            hasil.append(float(fr.mean()))
+        cap.release()
+        return hasil
+
+    def ukur(self, j, aid="a1"):
+        doc = self.baca(j)
+        it = next(x for x in doc["items"] if x["footage"] == aid)
+        n = next(sg["frame"] for sg in doc["potongan"] if sg["footage"] == aid and sg["jenis"] == "jalan")
+        return doc, it, n, self.kecerahan(j / "out" / "outfit" / f"{aid}_jalan.mp4")
+
+    def periksa_kecepatan(self, kecerahan, n, n_pelan):
+        """(selisih per frame di bagian cepat, di bagian pelan) dan detik footage sumber yang terpakai sampai frame ke-(n-1)."""
+        cepat = kecerahan[1:n - n_pelan - 2]
+        pelan = kecerahan[n - n_pelan + 2:n - 1]
+        d_cepat = (cepat[-1] - cepat[0]) / (len(cepat) - 1)
+        d_pelan = (pelan[-1] - pelan[0]) / (len(pelan) - 1)
+        sumber = (kecerahan[n - 1] - kecerahan[0]) / (d_cepat * 30)
+        return d_cepat, d_pelan, sumber
+
+    def test_dua_ketukan_pelan_separuh_kecepatan_dan_sumber_lebih_pendek(self):
+        j, kode = self.siapkan_tanjakan("l_dua", [(4, 2)], 2)
+        self.assertEqual(kode, 0)
+        doc, it, n, k = self.ukur(j)
+        jl = it["jalan"]
+        self.assertEqual(jl["detik"], 2.0)  # klip tetap 4 ketukan
+        self.assertEqual(n, 60)
+        self.assertEqual(jl["lambat"]["ketukan"], 2)
+        self.assertEqual(jl["lambat"]["kecepatan"], 0.5)
+        self.assertEqual(jl["lambat"]["detik_sumber"], 1.5)  # 2 ketukan normal + 2 ketukan pelan (= 1 ketukan footage) = 3 ketukan
+        self.assertEqual(doc["lambat"], {"ketukan": 2, "kecepatan": 0.5})
+        self.assertEqual(len(k), n + 1)
+        d_cepat, d_pelan, sumber = self.periksa_kecepatan(k, n, 30)
+        self.assertAlmostEqual(d_pelan / d_cepat, 0.5, delta=0.08)
+        self.assertAlmostEqual(sumber, 1.5, delta=0.07)  # akhir klip = akhir footage yang diperlambat
+
+    def test_jumlah_ketukan_pelan_1_2_3(self):
+        for lambat, sumber_harus in ((1, 1.75), (2, 1.5), (3, 1.25)):
+            j, kode = self.siapkan_tanjakan(f"l_n{lambat}", [(4, 2)], lambat)
+            self.assertEqual(kode, 0)
+            doc, it, n, k = self.ukur(j)
+            self.assertEqual(it["jalan"]["detik"], 2.0)
+            self.assertEqual(it["jalan"]["lambat"]["detik_sumber"], sumber_harus)
+            d_cepat, d_pelan, sumber = self.periksa_kecepatan(k, n, lambat * 15)
+            self.assertAlmostEqual(d_pelan / d_cepat, 0.5, delta=0.1, msg=lambat)
+            self.assertAlmostEqual(sumber, sumber_harus, delta=0.07, msg=lambat)
+
+    def test_fase_pelan_gambar_terakhir_jatuh_di_gambar_asli(self):
+        for fps in (24, 25, 29.97, 30):
+            for n in (12, 15, 24, 29, 30, 45):
+                for t1 in (0.4, 0.5, 1.0, 47 / 30):
+                    mulai, buang = outfit.fase_pelan(t1, n, 0.5, fps)
+                    akhir = mulai + (n - 1 + buang) * 0.5 * fps / 30
+                    self.assertAlmostEqual(akhir, round(akhir), delta=0.051, msg=(fps, n, t1))
+                    geser = (mulai + buang * 0.5 * fps / 30) / fps - t1  # awal bagian pelan tidak mundur melewati gambar cepat terakhir
+                    self.assertGreater(geser, -1 / 30, (fps, n, t1))
+                    self.assertLess(geser, 0.025, (fps, n, t1))
+
+    def test_gerak_lambat_halus_tanpa_bayangan_dan_gambar_diam_asli(self):
+        """Kotak bertekstur bergeser: gambar pelan tidak diulang, tidak berbayang, dan gambar diam = gambar asli footage."""
+        import cv2
+        import numpy as np
+        vid = self.tmp / "geser.mp4"
+        rng = np.random.default_rng(3)
+        tekstur = cv2.resize(rng.integers(0, 255, (24, 64, 3), dtype=np.uint8), (2560, 960), interpolation=cv2.INTER_CUBIC)
+        w = cv2.VideoWriter(str(self.tmp / "geser_mentah.avi"), cv2.VideoWriter_fourcc(*"MJPG"), 30, (540, 960))
+        for i in range(60):
+            w.write(tekstur[:, i * 12:i * 12 + 540])
+        w.release()
+        ff("-i", str(self.tmp / "geser_mentah.avi"), "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", str(vid))
+        rj = {"mulai": 0.0, "detik": 1.0, "crop": {"x_awal": 0, "x_akhir": 0, "y": 0, "w": 540, "h": 960},
+              "lambat": {"ketukan": 1, "kecepatan": 0.5, "detik": 0.5, "detik_sumber": 0.75}}
+        klip, png = self.tmp / "geser_jalan.mp4", self.tmp / "geser_diam.png"
+        outfit.render_jalan(vid, rj, 30, klip, png)
+        self.assertEqual(outfit.jumlah_frame(klip)[0], 31)
+        cap, g = cv2.VideoCapture(str(klip)), []
+        while True:
+            ok, fr = cap.read()
+            if not ok:
+                break
+            g.append(cv2.resize(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY), (540, 960), interpolation=cv2.INTER_AREA).astype(np.float32))
+        cap.release()
+        abu = cv2.cvtColor(tekstur, cv2.COLOR_BGR2GRAY).astype(np.float32)
+
+        def posisi(im):  # geseran (px footage) yang paling cocok + sisa bedanya; gambar berbayang = sisa besar
+            nilai = [(float(np.abs(im[200:760, 60:480] - abu[200:760, x + 60:x + 480]).mean()), x) for x in range(0, 720, 2)]
+            return min(nilai)
+        pos = [posisi(im) for im in g[15:30]]
+        langkah = np.diff([p[1] for p in pos])
+        self.assertTrue(all(4 <= d <= 8 for d in langkah), [p for p in pos])  # 12 px per gambar x 50 % = 6 px, rata
+        self.assertLess(max(p[0] for p in pos), 12, pos)
+        self.assertEqual(pos[-1][1] % 12, 0, pos[-1])  # gambar terakhir (= gambar diam) tepat di gambar asli
+
+    def test_footage_60_fps_tanpa_campuran_frame(self):
+        j, kode = self.siapkan_tanjakan("l_60", [(4, 2)], 2, fps60=True)
+        self.assertEqual(kode, 0)
+        doc, it, n, k = self.ukur(j)
+        self.assertEqual(len(k), n + 1)
+        d_cepat, d_pelan, sumber = self.periksa_kecepatan(k, n, 30)
+        self.assertAlmostEqual(d_pelan / d_cepat, 0.5, delta=0.08)
+        self.assertAlmostEqual(sumber, 1.5, delta=0.07)
+
+    def test_frame_diam_adalah_frame_terakhir_footage_yang_diperlambat(self):
+        import cv2
+        j, kode = self.siapkan_tanjakan("l_frame", [(4, 2)], 2)
+        self.assertEqual(kode, 0)
+        doc, it, n, k = self.ukur(j)
+        frame = cv2.imread(str(j / "out" / "outfit" / "a1_frame.png"))
+        self.assertAlmostEqual(float(frame.mean()), k[n - 1], delta=1.0)  # gambar sumber AI = frame terakhir klip (ujung bagian pelan)
+        self.assertGreater(abs(k[n - 1] - k[n - 2]), 0.3)  # dan masih frame bergerak, bukan frame beku
+        r, kode = self.rakit(j, "l_frame_rakit")
+        self.assertEqual(kode, 0)
+        diam = cv2.imread(str(r / "out" / "outfit" / "a1_diam.png"))
+        self.assertAlmostEqual(float(diam.mean()), float(frame.mean()), delta=3.0)  # gambar AI palsu = frame itu, jadi sama
+        ops = json.loads((r / "out" / "ops.json").read_text(encoding="utf-8"))
+        video = [o for o in ops["ops"] if o.get("track_kind") == "video"]
+        self.assertEqual([(o["media"], o["start_ms"], o["duration_ms"]) for o in video[:2]],
+                         [("$outfit:a1_jalan", 0, 2000), ("$outfit:a1_diam", 2000, 1000)])  # batas tetap di ketukan
+        self.assertEqual(video[0]["volume"], 0)  # suara footage tidak dipakai
+        self.assertNotIn("audio", jenis_aliran(r / "out" / "outfit" / "a1_jalan.mp4"))
+
+    def test_jalan_pendek_pelan_dikurangi_atau_dilewati(self):
+        self.assertEqual([outfit.lambat_efektif(j, 2) for j in (1, 2, 3, 4, 8)], [0, 1, 2, 2, 2])
+        self.assertEqual([outfit.lambat_efektif(j, 3) for j in (1, 2, 3, 4, 8)], [0, 1, 2, 3, 3])
+        self.assertEqual(outfit.lambat_efektif(5, 0), 0)
+        j, kode = self.siapkan_tanjakan("l_pendek", [(1, 2), (2, 2), (3, 2)], 3)
+        self.assertEqual(kode, 0)
+        doc = self.baca(j)
+        jl = [it["jalan"] for it in doc["items"]]
+        self.assertNotIn("lambat", jl[0])  # jalan 1 ketukan: tanpa pelan
+        self.assertEqual(jl[1]["lambat"]["ketukan"], 1)
+        self.assertEqual(jl[2]["lambat"]["ketukan"], 2)
+        self.assertEqual([jj["detik"] for jj in jl], [0.5, 1.0, 1.5])  # panjang klip = jumlah ketukan jalan, tidak berubah
+        teks = " ".join(x["teks"] for x in doc["peringatan"] if x["jenis"] == "lambat_dikurangi")
+        self.assertIn("adegan 1: jalannya hanya 1 ketukan, jadi melambatnya dilewati", teks)
+        self.assertIn("adegan 2: jalannya hanya 2 ketukan, jadi melambatnya dipendekkan jadi 1 ketukan", teks)
+
+    def test_job_lama_tanpa_field_sama_dengan_mati(self):
+        j0, k0 = self.siapkan_tanjakan("l_lama", [(4, 2), (3, 1)], None)
+        j1, k1 = self.siapkan_tanjakan("l_mati", [(4, 2), (3, 1)], 0)
+        self.assertEqual((k0, k1), (0, 0))
+        d0, d1 = self.baca(j0), self.baca(j1)
+        for d in (d0, d1):
+            self.assertNotIn("lambat", d)
+            for it in d["items"]:
+                self.assertNotIn("lambat", it["jalan"])
+        self.assertEqual([it["jalan"] for it in d0["items"]], [it["jalan"] for it in d1["items"]])
+        self.assertEqual(d0["potongan"], d1["potongan"])
+        doc, it, n, k = self.ukur(j0)  # kecepatan tetap: tanpa bagian pelan
+        paruh1, paruh2 = (k[n // 2 - 2] - k[2]) / (n // 2 - 4), (k[n - 3] - k[n // 2 + 2]) / (n // 2 - 5)
+        self.assertAlmostEqual(paruh2 / paruh1, 1.0, delta=0.06)  # laju sama di awal dan akhir klip
+        self.assertNotIn("lambat", doc["items"][0]["jalan"])
+        self.assertEqual(self.baca(j0)["peringatan"], [x for x in self.baca(j0)["peringatan"] if x["jenis"] != "lambat_dikurangi"])
+
+    def test_nilai_tidak_sah_ditolak(self):
+        for i, nilai in enumerate((-1, 4, "2", True, 1.5)):
+            j = self.data.job_pola(f"l_salah{i}", [(4, 2, "f0")], lambat_ketukan=nilai)
+            with self.assertRaises(outfit.Ditolak) as cm:
+                outfit.jalankan(j, deteksi=deteksi_palsu)
+            self.assertIn("lambat_ketukan", str(cm.exception))
+
+    def test_cek_footage_pendek_memakai_kebutuhan_baru(self):
+        # f1 = 1,8 dtk. Jalan 4 ketukan tanpa pelan butuh 2,1 dtk (ditolak); dengan 2 ketukan pelan butuh 1,6 dtk (lolos).
+        j = self.data.job_pola("l_pendek_tolak", [(4, 2, "f1")])
+        with self.assertRaises(outfit.Ditolak) as cm:
+            outfit.jalankan(j, deteksi=deteksi_palsu)
+        self.assertIn("butuh 2,1 dtk", str(cm.exception))
+        j2, kode = self.siapkan("l_pendek_lolos", [(4, 2, "f1")], lambat_ketukan=2)
+        self.assertEqual(kode, 0)
+        j3 = self.data.job_pola("l_pendek_tolak3", [(8, 2, "f1")], lambat_ketukan=2)  # butuh (8 - 1) x 0,5 + 0,1 = 3,6 dtk (tanpa pelan 4,1)
+        with self.assertRaises(outfit.Ditolak) as cm:
+            outfit.jalankan(j3, deteksi=deteksi_palsu)
+        self.assertIn("butuh 3,6 dtk", str(cm.exception))
 
 
 class PenutupBeatSpot(unittest.TestCase):

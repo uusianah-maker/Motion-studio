@@ -135,7 +135,7 @@ if (mode === 'tts') {
     samples.forEach((v, i) => b.writeInt16LE(Math.round(v * 12000), 44 + i * 2));
     return b;
   };
-  // §37 Libra: the pace changes how long a word takes (slow 1.3x, fast 0.8x).
+  // §38 Libra: the pace changes how long a word takes (slow 1.3x, fast 0.8x).
   const libra = tj.tts.model === 'libra';
   const wordDur = (0.3 / (tj.tts.kecepatan ?? 1)) * (libra ? { pelan: 1.3, cepat: 0.8 }[tj.tts.tempo] ?? 1 : 1);
   const gap = (tj.tts.jeda_ms ?? 300) / 1000;
