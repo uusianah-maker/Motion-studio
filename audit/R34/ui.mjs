@@ -167,6 +167,8 @@ try {
   check('R34-19b "Dengar contoh Grace" aktif setelah suara itu dipakai; Ayu belum', (await until(() => sec.getByRole('button', { name: '▶ Dengar contoh Grace' }).isEnabled())) && (await sec.getByRole('radio', { name: 'Ayu', exact: true }).click().then(() => sec.getByRole('button', { name: '▶ Dengar contoh Ayu' }).isDisabled())));
   // A failed part of a long story is retried alone.
   await page.getByRole('tab', { name: /Ketik jadi suara/ }).click();
+  // Reader chips (§37): the computer's voice is a reader of its own; its voice list appears after picking it.
+  await sec.getByRole('radio', { name: 'Suara komputer', exact: true }).click();
   await sec.getByRole('radio', { name: 'Suara komputer (Andika)' }).click();
   await sec.getByLabel('Teks yang diucapkan').fill(Array.from({ length: 70 }, (_, i) => (i === 65 ? 'GAGALSEKALI ya.' : `Baris ${i + 1} ya.`)).join(' '));
   const sebelum = (await jobTts()).length;
@@ -176,6 +178,66 @@ try {
   await page.screenshot({ path: path.join(EVID, 'suara-gagal.png') });
   await coba.click();
   check('R34-21 Coba lagi: hasil utuh 70 kalimat, bagian 1 tidak diulang (3 job)', (await until(async () => (await hasil.locator('tr').count()) === 70, 60000)) && (await jobTts()).length === sebelum + 3, `${(await jobTts()).length - sebelum} job`);
+  // 8. §37 Libra (DRAF): reader chips, 12 styles, pace, own voices, turning into a trained voice. The engine list
+  //    says Libra is ready and that there are trained voices; Chatterbox is not installed here.
+  const libraList = (profil) => ({ tersedia: true, suara: [...(profil ? [{ id: 'owner:Suara owner', nama: 'Suara owner', bahasa: 'id-ID', gender: '', backend: 'owner' }, { id: 'grace:Suara Grace', nama: 'Suara Grace', bahasa: 'id-ID', gender: '', backend: 'grace' }, { id: 'julia:Suara Julia', nama: 'Suara Julia', bahasa: 'id-ID', gender: '', backend: 'julia' }] : []), { id: 'windows:Andika', nama: 'Microsoft Andika', bahasa: 'id-ID', gender: 'Male', backend: 'windows' }], model: [{ id: 'andika', nama: 'Andika', siap: true, gaya: false }, { id: 'libra', nama: 'Libra', siap: true, gaya: true }], gaya: [] });
+  await page.unroute('**/api/engine/suara').catch(() => undefined);
+  await page.route('**/api/engine/suara', (r) => r.fulfill({ json: libraList(false) }));
+  await page.reload();
+  await page.getByRole('tab', { name: /Ketik jadi suara/ }).click();
+  const chip = (nama) => sec.getByRole('radio', { name: nama, exact: true });
+  check('R34-22 Pilihan pembaca terlihat langsung (bukan di lanjutan): Libra, Chatterbox, Suara komputer', (await chip('Libra (cepat, 12 gaya)').isVisible()) && (await chip('Chatterbox').isVisible()) && (await chip('Suara komputer').isVisible()));
+  check('R34-22b Chatterbox mati (belum terpasang) dan Libra menyala di server ini; Suara komputer terpilih lebih dulu', (await chip('Chatterbox').isDisabled()) && (await chip('Libra (cepat, 12 gaya)').isEnabled()) && (await chip('Suara komputer').getAttribute('aria-checked')) === 'true');
+  await chip('Libra (cepat, 12 gaya)').click();
+  const gayaLabel = ['Hangat', 'Ceria', 'Semangat', 'Sedih', 'Takut', 'Tenang', 'Serius', 'Sinis (menyindir)', 'Lembut', 'Berbisik', 'Dramatis', 'Dokumenter'];
+  const gayaGrup = sec.getByRole('radiogroup', { name: 'Gaya bicara' });
+  check('R34-23 Libra: 12 gaya dengan nama Indonesia, Hangat terpilih lebih dulu', (await gayaGrup.getByRole('radio').count()) === 12 && (await gayaGrup.getByRole('radio').allInnerTexts()).join('|') === gayaLabel.join('|') && (await gayaGrup.getByRole('radio', { name: 'Hangat' }).getAttribute('aria-checked')) === 'true');
+  const suaraGrup = sec.getByRole('radiogroup', { name: 'Suara bawaan Libra' });
+  const tempoGrup = sec.getByRole('radiogroup', { name: 'Kecepatan bicara' });
+  check('R34-24 Libra: 8 suara bawaan (Nina terpilih), kecepatan Pelan / Biasa / Cepat (Biasa terpilih)', (await suaraGrup.getByRole('radio').allInnerTexts()).join() === 'Nina,Sofia,Aliya,Omar,Jon,Bob,Maya,Sam' && (await suaraGrup.getByRole('radio', { name: 'Nina' }).getAttribute('aria-checked')) === 'true' && (await tempoGrup.getByRole('radio').allInnerTexts()).join() === 'Biasa,Pelan,Cepat' && (await tempoGrup.getByRole('radio', { name: 'Biasa' }).getAttribute('aria-checked')) === 'true');
+  const ubahGrup = sec.getByRole('radiogroup', { name: 'Ubah jadi suara' });
+  check('R34-25 "Ubah jadi suara": tanpa karakter terlatih hanya "Tanpa diubah (suara bawaan)", terpilih', (await ubahGrup.getByRole('radio').count()) === 1 && (await ubahGrup.getByRole('radio', { name: 'Tanpa diubah (suara bawaan)' }).getAttribute('aria-checked')) === 'true');
+  check('R34-25b Pilihan Chatterbox (jualan, heboh) dan geser kecepatan lama tidak tampil di Libra', (await sec.getByRole('radio', { name: 'Semangat jualan' }).count()) === 0 && (await sec.locator('input[type=range]').count()) === 0);
+  await gayaGrup.getByRole('radio', { name: 'Sinis (menyindir)' }).click();
+  check('R34-26 Pilih gaya: keterangan satu kalimat tampil', (await sec.getByLabel('Keterangan gaya').innerText()).includes('menyindir'));
+  await suaraGrup.getByRole('radio', { name: 'Omar' }).click();
+  await tempoGrup.getByRole('radio', { name: 'Pelan' }).click();
+  await sec.getByLabel('Teks yang diucapkan').fill('Halo kak. Cuma 99rb saja!');
+  check('R34-27 Libra: perkiraan waktu berupa angka dari ukuran mesin (tanpa teks "belum diukur")', (await sec.getByText(/selesai dalam ±/).isVisible()) && (await sec.getByText(/belum diukur/).count()) === 0);
+  await page.screenshot({ path: path.join(EVID, 'suara-libra.png'), fullPage: true });
+  await sec.getByRole('button', { name: /Buat suara/ }).click();
+  const libraJob = async () => (await jobTts()).find((t) => t?.model === 'libra' && t.libra_suara === 'omar');
+  check('R34-28 Job ke mesin: model libra, gaya wry, suara omar, tempo pelan, suara "bawaan" (tanpa ubah suara), tanpa perkuat_warna', await until(async () => { const t = await libraJob(); return t && t.gaya === 'wry' && t.tempo === 'pelan' && t.suara === 'bawaan' && t.kecepatan === 1 && t.perkuat_warna === undefined && t.kalimat.join(' ') === 'Halo kak. Cuma 99rb saja!'; }, 30000), JSON.stringify(await libraJob()));
+  check('R34-29 Hasil Libra tampil dengan 2 kalimat dan suara lengkap', (await until(async () => (await hasil.getByRole('table', { name: 'Kalimat suara' }).locator('tr').count()) === 2 && (await hasil.locator('audio').count()) >= 3, 30000)));
+  check('R34-29b "Dengar contoh suara ini" aktif setelah dipakai', await until(() => sec.getByRole('button', { name: '▶ Dengar contoh suara ini' }).isEnabled()));
+  // "Buat ulang" a sentence: every Libra choice is kept.
+  const rowL = hasil.getByRole('table', { name: 'Kalimat suara' }).locator('tr').nth(1);
+  await rowL.getByRole('button', { name: 'Ulang' }).click();
+  await rowL.getByRole('button', { name: /Buat ulang/ }).click();
+  check('R34-30 Buat ulang satu kalimat: gaya, suara, tempo Libra tetap sama, satu kalimat, angka acak baru', await until(async () => (await jobTts()).some((t) => t?.model === 'libra' && t.bagian === true && t.seed !== undefined && t.kalimat.length === 1 && t.gaya === 'wry' && t.libra_suara === 'omar' && t.tempo === 'pelan' && t.suara === 'bawaan'), 30000));
+  check('R34-30b Pengganti kalimat bisa didengar', await until(() => rowL.getByLabel('Dengar pengganti kalimat 2').isVisible(), 30000));
+  // Turn into a trained voice (Ayu / Grace / Julia).
+  await page.unroute('**/api/engine/suara').catch(() => undefined);
+  await page.route('**/api/engine/suara', (r) => r.fulfill({ json: libraList(true) }));
+  await page.reload();
+  await page.getByRole('tab', { name: /Ketik jadi suara/ }).click();
+  await chip('Libra (cepat, 12 gaya)').click();
+  const ubah2 = sec.getByRole('radiogroup', { name: 'Ubah jadi suara' });
+  check('R34-31 "Ubah jadi suara": Tanpa diubah (terpilih), Ayu, Grace, Julia', (await ubah2.getByRole('radio').allInnerTexts()).join() === 'Tanpa diubah (suara bawaan),Ayu,Grace,Julia' && (await ubah2.getByRole('radio', { name: 'Tanpa diubah (suara bawaan)' }).getAttribute('aria-checked')) === 'true');
+  await ubah2.getByRole('radio', { name: 'Grace' }).click();
+  check('R34-31b Setelah Grace dipilih: tertulis hasil Libra diubah jadi suara karakter', await sec.getByText(/diubah warnanya jadi suara karakter ini \(lebih lama, tambah sekitar 1 menit per bagian\)/).isVisible());
+  await sec.getByRole('radiogroup', { name: 'Gaya bicara' }).getByRole('radio', { name: 'Berbisik' }).click();
+  await sec.getByLabel('Teks yang diucapkan').fill('Ssst, ini rahasia kita ya.');
+  await sec.getByRole('button', { name: /Buat suara/ }).click();
+  check('R34-32 Job: libra + suara grace:Suara Grace + gaya whispering + suara bawaan nina (diubah dengan jalur lama)', await until(async () => (await jobTts()).some((t) => t?.model === 'libra' && t.suara === 'grace:Suara Grace' && t.gaya === 'whispering' && t.libra_suara === 'nina' && t.tempo === undefined), 30000));
+  // A recording redone in a new style can use Libra too (Chatterbox is not installed here).
+  await page.getByRole('tab', { name: /Ubah rekaman saya/ }).click();
+  await sec.getByLabel('Rekaman VO').setInputFiles(rekaman);
+  await sec.getByRole('radio', { name: 'Pakai gaya baru' }).click();
+  await sec.getByRole('button', { name: /Tulis isi rekaman/ }).click();
+  await until(async () => (await sec.getByLabel('Tulisan dari rekaman').inputValue()).length > 0, 30000).catch(() => undefined);
+  check('R34-33 Rekaman + gaya baru: Libra terpilih sendiri karena Chatterbox tidak ada; Suara komputer mati', (await chip('Libra (cepat, 12 gaya)').getAttribute('aria-checked')) === 'true' && (await chip('Suara komputer').isDisabled()) && (await sec.getByRole('radiogroup', { name: 'Ubah jadi suara' }).count()) === 0);
+  await page.screenshot({ path: path.join(EVID, 'suara-libra-rekaman.png'), fullPage: true });
   check('R34-99 0 error JS', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('R34-XX run selesai tanpa exception', false, String(e).split('\n').slice(0, 3).join(' '));

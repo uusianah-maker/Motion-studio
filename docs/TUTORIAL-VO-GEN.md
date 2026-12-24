@@ -9,6 +9,7 @@ Ada dua cara:
 2. **Ubah rekaman saya**: lo punya rekaman suara (misalnya suara datar), sistem mengubahnya jadi suara karakter.
 
 Suara yang tersedia: **Ayu, Grace, Julia**. Ayu adalah suara owner. Suara komputer bawaan (Andika) juga ada, cepat tapi kaku.
+Sejak pembaruan terbaru ada pembaca baru bernama **Libra** dengan 8 suara bawaan dan 12 gaya bicara (lihat bagian A2).
 
 ---
 
@@ -17,8 +18,8 @@ Suara yang tersedia: **Ayu, Grace, Julia**. Ayu adalah suara owner. Suara komput
 1. Buka **VO Gen**, tab **Ketik jadi suara**.
 2. Pilih **Brand** dan **Proyek tujuan**. Pilih "＋ Proyek baru" kalau belum ada.
 3. Tulis naskah di kotak teks. Muat sampai 20.000 huruf.
-4. Pilih **suara** (Ayu, Grace, atau Julia).
-5. Pilih **gaya bicara**:
+4. Pilih **pembaca** (tombol bulat di atas pilihan suara): **Libra (cepat, 12 gaya)**, **Chatterbox**, atau **Suara komputer**. Kalau tidak diubah, layar memakai pilihan lama (Chatterbox untuk suara karakter, Suara komputer kalau belum ada karakter). Pembaca yang belum terpasang di server tampil pudar dan tidak bisa ditekan.
+5. Pilih **suara** (Ayu, Grace, atau Julia) dan **gaya bicara**. Daftar di bawah ini untuk **Chatterbox**; gaya Libra ada di bagian A2:
 
 | Gaya | Cocok untuk |
 |---|---|
@@ -35,7 +36,47 @@ Suara yang tersedia: **Ayu, Grace, Julia**. Ayu adalah suara owner. Suara komput
 9. Dengarkan hasilnya per kalimat. Kalimat yang kurang pas bisa **Buat ulang** satu per satu, hasilnya akan berbeda.
 10. Pilih **Tambah ke linimasa** untuk memakainya di editor, atau pakai langsung di Video iklan, Batch Remix, atau Beat Spot lewat pilihan VO dari Aset brand.
 
-Pengaturan lain (jeda antar kalimat, pembaca, perkuat warna suara) ada di **Pengaturan lanjutan**. Biasanya tidak perlu disentuh.
+Pengaturan lain (jeda antar kalimat, perkuat warna suara untuk Chatterbox) ada di **Pengaturan lanjutan**. Biasanya tidak perlu disentuh.
+
+---
+
+## A2. Pembaca Libra (cepat, 12 gaya)
+
+Libra adalah **pilihan tambahan**, bukan pengganti. Suara komputer dan Chatterbox tetap ada dan tidak berubah. Libra membaca bahasa Indonesia, membaca angka dan harga dengan benar (angka diubah jadi kata dulu oleh mesin, sama seperti pembaca lain), dan jauh lebih ringan dari Chatterbox. Lama pembuatan sudah diukur di server tanpa kartu grafis: sekitar 4 sampai 5 detik kerja untuk tiap 1 detik suara, ditambah 7 sampai 10 detik untuk memuat model. Contoh: kalimat 6 detik selesai sekitar 24 detik. Di PC dengan kartu grafis lebih cepat (sekitar 1,6 detik per detik suara). Kalau memilih **Ubah jadi suara** (Ayu, Grace, Julia), tambah sekitar 1 sampai 1,5 menit per bagian untuk penggantian warna suara (uji 1 kalimat ke Grace: 86 detik, Libra-nya hanya 2,7 detik). Angka di layar adalah perkiraan kasar dan sengaja dibuat hati-hati.
+
+Cara pakai: di tab **Ketik jadi suara**, tekan **Libra (cepat, 12 gaya)**. Lalu ada empat pilihan:
+
+1. **Suara bawaan Libra**: Nina (terpilih lebih dulu), Sofia, Aliya, Omar, Jon, Bob, Maya, Sam.
+2. **Ubah jadi suara**: dua cara.
+   - **Tanpa diubah (suara bawaan)**, terpilih lebih dulu: suara Libra dipakai apa adanya. Ini jawaban untuk pertanyaan "boleh pakai suara bawaan dan hanya pilih intonasi?" Boleh.
+   - **Ayu / Grace / Julia**: hasil bacaan Libra diubah warnanya jadi suara karakter itu, lewat jalur yang sama dengan pembaca lain. Lebih lama sedikit. Nada dan jeda tetap dari Libra; yang berubah hanya warna suaranya.
+3. **Gaya bicara** (12 pilihan, Hangat terpilih lebih dulu):
+
+| Gaya | Untuk apa |
+|---|---|
+| Hangat | Ramah, seperti ngobrol dengan teman |
+| Ceria | Riang dan ringan, ajakan belanja |
+| Semangat | Penuh tenaga, promo dan diskon |
+| Sedih | Pelan dan murung, cerita haru |
+| Takut | Tegang dan cemas, cerita seram |
+| Tenang | Santai dan stabil, penjelasan |
+| Serius | Tegas dan berbobot, peringatan |
+| Sinis (menyindir) | Nada menyindir, konten lucu |
+| Lembut | Halus dan penuh perhatian |
+| Berbisik | Seperti membisikkan rahasia |
+| Dramatis | Penuh tekanan, pembukaan yang menggebrak |
+| Dokumenter | Datar dan jelas, seperti narator film dokumenter |
+
+   Keterangan satu kalimat tampil di layar saat lo memilih gayanya. Enak-tidaknya tiap gaya untuk naskah lo tetap harus didengar langsung.
+4. **Kecepatan bicara**: **Pelan**, **Biasa** (terpilih lebih dulu), atau **Cepat**. Ini menggantikan geser kecepatan yang dipakai pembaca lain.
+
+Lalu tekan **Buat suara**. Semua yang lain sama dengan pembaca lain: angka dibaca jadi kata, kamus **Pelafalan** di Brand dipakai, hasil per kalimat dengan waktu tiap kata (waktu kata Libra berupa perkiraan, sama seperti Chatterbox), tombol **Buat ulang** per kalimat, dan cerita panjang dipecah otomatis (maksimal 25 kalimat atau 600 huruf per bagian).
+
+- **Buat ulang** satu kalimat memakai pilihan Libra yang sama persis (gaya, suara, kecepatan, dan suara karakter kalau ada), hanya hasilnya berbeda.
+- **Dengar contoh suara ini** aktif setelah suara itu sekali dipakai.
+- Batas pemakaian di video tidak berubah: suara lebih dari 60 kalimat tidak bisa dipakai di Video iklan atau Batch Remix.
+- Di tab **Ubah rekaman saya → Pakai gaya baru**, Libra juga bisa jadi pembaca. Karena itu hasilnya selalu diubah jadi suara karakter yang dipilih di "Jadikan suara".
+- Kalau Libra belum terpasang di server, tombolnya pudar dan layar menulis "Libra belum terpasang di server ini".
 
 ### Tips menulis naskah supaya enak didengar
 - Tulis seperti orang bicara: kalimat pendek, satu ide per kalimat.
@@ -104,8 +145,9 @@ Naskah panjang dipecah **otomatis** jadi beberapa bagian, dibuat satu per satu, 
 4. **Memilih pembaca.**
    - Andika (bawaan Windows): cepat, nada kaku, tanpa pilihan gaya.
    - Chatterbox: lebih hidup, punya gaya bicara, tapi lambat. Suara karakter otomatis memakai pembaca ini.
+   - Libra: pembaca cepat dengan 8 suara bawaan, 12 gaya, dan kecepatan pelan/biasa/cepat. Dipilih lewat tombol bulat "Pilih pembaca". Tanpa pilihan "Ubah jadi suara", tidak ada penggantian warna (langkah 6 dilewati).
 5. **Membaca per kalimat.** Tiap kalimat jadi satu file suara. Kalimat sangat panjang dipotong ±250 huruf lalu disambung.
-6. **Mengganti warna suara.** Hasil bacaan dasar diubah ke warna suara karakter (Ayu, Grace, atau Julia) oleh model suara yang sudah dilatih dari rekaman orangnya. Perlu dipahami: model ini hanya mengubah warna suara. Nada dan jeda datang dari pembaca dasar di langkah 4.
+6. **Mengganti warna suara.** (Libra dengan "Tanpa diubah": dilewati.) Hasil bacaan dasar diubah ke warna suara karakter (Ayu, Grace, atau Julia) oleh model suara yang sudah dilatih dari rekaman orangnya. Perlu dipahami: model ini hanya mengubah warna suara. Nada dan jeda datang dari pembaca dasar di langkah 4.
 7. **Menggabung.** Kalimat disambung dengan jeda sesuai gaya, kecepatan dan volume disamakan, lalu disimpan sebagai satu suara lengkap beserta waktu tiap kata.
 8. **Menyimpan.** Hasilnya masuk ke Media proyek dan ke Aset brand (jenis VO). Karena tulisan dan waktunya tersimpan, editor bisa membuat subtitle tanpa mendengarkan ulang (tanpa Whisper).
 
@@ -114,7 +156,7 @@ Naskah panjang dipecah **otomatis** jadi beberapa bagian, dibuat satu per satu, 
 - **Pakai gaya baru:** rekaman ditulis jadi teks (tanpa mengubah suara), lo mengoreksi, lalu jalurnya sama dengan "Ketik jadi suara" mulai langkah 1. Jeda dan penekanan asli tidak ikut.
 
 ### Cerita panjang
-Aplikasi memecah naskah jadi beberapa pekerjaan (maksimal 25 kalimat atau 600 huruf untuk pembaca ekspresif, 60 kalimat atau 3.000 huruf untuk Andika). Pekerjaan dijalankan satu per satu karena PC ini juga server situs. Hasil tiap bagian digabung jadi satu suara; waktu per kalimat dihitung ulang supaya urut.
+Aplikasi memecah naskah jadi beberapa pekerjaan (maksimal 25 kalimat atau 600 huruf untuk pembaca ekspresif, termasuk Libra; 60 kalimat atau 3.000 huruf untuk Andika). Pekerjaan dijalankan satu per satu karena PC ini juga server situs. Hasil tiap bagian digabung jadi satu suara; waktu per kalimat dihitung ulang supaya urut.
 
 ### Pengaman
 - Suara yang sudah dilatih disalin dulu ke cadangan sebelum dilatih ulang, dan menambah rekaman baru tidak menyembunyikan suara lama.
@@ -122,4 +164,6 @@ Aplikasi memecah naskah jadi beberapa pekerjaan (maksimal 25 kalimat atau 600 hu
 - Pekerjaan dihentikan kalau lama tidak ada kemajuan (bukan dari lamanya saja).
 
 ### Belum teruji penuh
+Libra (bagian A2) sudah diuji dari layar dengan server percobaan dan mesin Libra asli di prosesor: hasil 4,38 detik masuk ke Media dan Aset. Yang belum diuji: di server VPS/Linux, dan penilaian bunyi (enak didengar atau tidak). Lama pembuatan sudah diukur oleh mesin (lihat bagian A2), tetapi angka di layar tetap perkiraan.
+
 Versi 17 Desember diuji dengan mesin tiruan dan beberapa percobaan nyata, tetapi lama pembuatan suara ekspresif di PC kantor dan enak-tidaknya bunyi hasil akhir masih perlu dinilai langsung oleh owner.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAKS_KALIMAT_VIDEO, bagiCerita, namaKarakter, perkiraanSuara, pesanGagal, splitKalimat, voSubtitleOps } from '../../../../packages/core/dist/storage/voText.js';
+import { GAYA_LIBRA, GAYA_LIBRA_AWAL, MAKS_KALIMAT_VIDEO, SUARA_BAWAAN, SUARA_LIBRA, SUARA_LIBRA_AWAL, TEMPO_LIBRA, bagiCerita, namaKarakter, namaSuaraLibra, perkiraanSuara, pesanGagal, splitKalimat, voSubtitleOps } from '../../../../packages/core/dist/storage/voText.js';
 import type { Api, BrandKit, EditOp, ProjectSummary, Role, TtsGayaInfo, TtsModelId, TtsModelInfo, TtsRequest, TtsView, TtsVoice } from '../api';
 import { useSoundPreview } from '../audioPreview';
 import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
@@ -36,7 +36,9 @@ interface Rencana {
   id: number;
   project_id: string;
   jenis: 'suara' | 'tulis' | 'ubah';
-  cara: 'neural' | 'profil' | 'andika';
+  cara: 'neural' | 'libra' | 'profil' | 'andika';
+  /** Which voice's sample ("Dengar contoh") this take becomes. */
+  contoh?: string;
   req?: Omit<TtsRequest, 'kalimat'>;
   rekaman?: { media_id: string; version_id: string };
   ubah?: { suara: string; kecepatan: number };
@@ -110,6 +112,10 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
   const [pembaca, setPembaca] = useState<'auto' | TtsModelId>('auto');
   const [gaya, setGaya] = useState('');
   const [perkuat, setPerkuat] = useState(true);
+  /** §37 Libra: pace ('' = biasa), its own voice, and the profile it is turned into ('' = not turned). */
+  const [tempo, setTempo] = useState<'' | 'pelan' | 'cepat'>('');
+  const [libraSuara, setLibraSuara] = useState<string>(SUARA_LIBRA_AWAL);
+  const [ubahKe, setUbahKe] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [rencana, setRencana] = useSessionState<Rencana | null>('suara.rencana', null);
@@ -170,7 +176,7 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
       (v) => {
         if (stale) return;
         if (rencana.jenis !== 'tulis') {
-          const siapa = rencana.req?.suara ?? rencana.ubah?.suara;
+          const siapa = rencana.contoh ?? rencana.req?.suara ?? rencana.ubah?.suara;
           const ref = v.kalimat[0]?.ref;
           if (siapa && ref) {
             const baru = { ...bacaContoh(), [siapa]: ref.version_id };
@@ -215,16 +221,25 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
   /** Characters = trained profiles; typing may also use the computer's Indonesian voice. */
   const profil = (voices ?? []).filter((v) => v.backend !== 'windows');
   const komputer = voices?.length ? voices.filter((v) => v.backend === 'windows' && v.bahasa.startsWith('id')) : [ANDIKA];
-  const daftar = tab === 'rekaman' ? profil : [...profil, ...komputer];
-  const suara = daftar.some((v) => v.id === karakter) ? karakter : (daftar[0]?.id ?? '');
-  const pakaiProfil = !!suara && !suara.startsWith('windows:');
   /** Trained voices are read by Chatterbox (owner, 23 Dec); Andika only when it is not installed or chosen by hand. */
   const hidup = models.find((m) => m.id === 'chatterbox' && m.siap);
+  const libraSiap = !!models.find((m) => m.id === 'libra' && m.siap);
   const gayaBaru = tab === 'rekaman' && caraRekaman === 'baru';
-  const model: TtsModelId = !pakaiProfil ? 'andika' : pembaca !== 'auto' && !(gayaBaru && pembaca === 'andika') ? pembaca : (hidup?.id ?? 'andika');
+  // The reader is picked with the chips; "auto" = what it was before they existed (Chatterbox for a trained voice).
+  const otomatis: TtsModelId = profil.length && hidup ? 'chatterbox' : gayaBaru && libraSiap ? 'libra' : 'andika';
+  const model: TtsModelId = pembaca === 'auto' || (gayaBaru && pembaca === 'andika') ? otomatis : pembaca;
+  const libra = model === 'libra';
   const neural = model !== 'andika';
   const siapModel = !neural || !!models.find((m) => m.id === model)?.siap;
-  const gayaPilihan = gayaList.length ? gayaList : GAYA_BAWAAN;
+  const daftar = tab === 'rekaman' || model === 'chatterbox' ? profil : libra ? [] : [...profil, ...komputer];
+  const suaraDaftar = daftar.some((v) => v.id === karakter) ? karakter : (daftar[0]?.id ?? '');
+  /** Libra: the profile it is turned into (always, when a recording is redone) or none = its own voice as it is. */
+  const ubahEfektif = tab === 'rekaman' ? (profil.some((v) => v.id === karakter) ? karakter : (profil[0]?.id ?? '')) : profil.some((v) => v.id === ubahKe) ? ubahKe : '';
+  const suara = libra ? (tab === 'rekaman' ? ubahEfektif : ubahEfektif || SUARA_BAWAAN) : suaraDaftar;
+  const pakaiProfil = !!suara && suara !== SUARA_BAWAAN && !suara.startsWith('windows:');
+  const gayaPilihan = gayaList.length ? gayaList.filter((g) => !GAYA_LIBRA.some((l) => l.id === g.id)) : GAYA_BAWAAN;
+  const gayaChatterbox = gayaPilihan.some((g) => g.id === gaya) ? gaya : '';
+  const gayaLibra = GAYA_LIBRA.some((g) => g.id === gaya) ? gaya : GAYA_LIBRA_AWAL;
   const bisaGaya = pakaiProfil && !!hidup;
   const pilihGaya = (g: string) => {
     setGaya(g);
@@ -232,12 +247,17 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
     const j = gayaList.find((x) => x.id === g)?.jeda_ms;
     setJeda(j ?? 300);
   };
+  const pilihPembaca = (id: TtsModelId) => {
+    setPembaca(id);
+    // Each reader has its own styles; the pause that came with a style of another reader does not carry over.
+    setJeda(id === 'chatterbox' ? (gayaList.find((x) => x.id === gayaChatterbox)?.jeda_ms ?? 300) : 300);
+  };
 
   const naskahDipakai = gayaBaru ? naskah : teks;
   const kalimat = useMemo(() => splitKalimat(naskahDipakai), [naskahDipakai]);
   const potongan = useMemo(() => bagiCerita(kalimat, neural), [kalimat, neural]);
-  const cara = neural ? 'neural' : pakaiProfil ? 'profil' : 'andika';
-  const kira = perkiraanSuara(potongan, cara, kecepatan);
+  const cara = libra ? 'libra' : neural ? 'neural' : pakaiProfil ? 'profil' : 'andika';
+  const kira = perkiraanSuara(potongan, cara, libra ? 1 : kecepatan, libra && pakaiProfil);
   const terlaluPanjang = potongan.length > 100;
 
   // Projects of this brand (any feature): the VO can be placed on one right away.
@@ -271,8 +291,10 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
         setRencana({ ...dasar, jenis: tombolTulis ? 'tulis' : 'ubah', cara: 'profil', rekaman: ref, ...(tombolTulis ? {} : { ubah: { suara, kecepatan } }), bagian: [{ kalimat: [], coba: 0 }] });
         return;
       }
-      const req = { suara, kecepatan, jeda_ms: jeda, ...(neural ? { model, gaya: gaya || 'natural', perkuat_warna: perkuat } : {}) };
-      setRencana({ ...dasar, jenis: 'suara', cara, req, bagian: potongan.map((k) => ({ kalimat: k, coba: 0 })) });
+      const req: Omit<TtsRequest, 'kalimat'> = libra
+        ? { suara, kecepatan: 1, jeda_ms: jeda, model, gaya: gayaLibra, libra_suara: libraSuara, ...(tempo ? { tempo } : {}) }
+        : { suara, kecepatan, jeda_ms: jeda, ...(neural ? { model, gaya: gayaChatterbox || 'natural', perkuat_warna: perkuat } : {}) };
+      setRencana({ ...dasar, jenis: 'suara', cara, contoh: libra && !pakaiProfil ? `libra:${libraSuara}` : suara, req, bagian: potongan.map((k) => ({ kalimat: k, coba: 0 })) });
     } catch (e) {
       setUpload(null);
       setError(e);
@@ -386,12 +408,12 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
   const selesai = bagian.filter((b) => b.selesai).length;
   // Remaining time: from the parts already made, else the rough estimate.
   const diukur = bagian.filter((b) => b.lama);
-  const sisa = rencana && rencana.jenis === 'suara' ? (diukur.length ? (diukur.reduce((n, b) => n + b.lama!, 0) / diukur.length) * (bagian.length - selesai) : perkiraanSuara(bagian.filter((b) => !b.selesai).map((b) => b.kalimat), rencana.cara, rencana.req!.kecepatan).proses) : 0;
+  const sisa = rencana && rencana.jenis === 'suara' ? (diukur.length ? (diukur.reduce((n, b) => n + b.lama!, 0) / diukur.length) * (bagian.length - selesai) : perkiraanSuara(bagian.filter((b) => !b.selesai).map((b) => b.kalimat), rencana.cara, rencana.req!.kecepatan, rencana.cara === 'libra' && !!rencana.req!.suara && rencana.req!.suara !== SUARA_BAWAAN).proses) : 0;
   const nomor = (gagal >= 0 ? gagal : Math.max(0, aktif)) + 1;
   const hasilUbah = result?.model === 'ubah_suara';
   const bisaMulai =
     !busy && !running && !reviewer && engineOk !== false && !!brand && !!suara &&
-    (tab === 'ketik' ? kalimat.length > 0 && !terlaluPanjang && siapModel : caraRekaman === 'ikut' ? !!rekaman : tombolTulis ? !!rekaman && !!hidup : kalimat.length > 0 && !terlaluPanjang && siapModel && neural);
+    (tab === 'ketik' ? kalimat.length > 0 && !terlaluPanjang && siapModel : caraRekaman === 'ikut' ? !!rekaman : tombolTulis ? !!rekaman && (!!hidup || libraSiap) : kalimat.length > 0 && !terlaluPanjang && siapModel && neural);
 
   const dipilih = daftar.find((v) => v.id === suara);
   const pilihKarakter = dipilih && (
@@ -409,11 +431,49 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
     <>
       <Pilihan
         label="Pilih gaya"
-        value={gayaBaru ? gaya || 'natural' : bisaGaya && neural ? gaya || 'natural' : ''}
+        value={gayaBaru ? gayaChatterbox || 'natural' : bisaGaya && neural ? gayaChatterbox || 'natural' : ''}
         onChange={pilihGaya}
         items={[...(gayaBaru ? [] : [{ id: '', nama: 'Biasa (cepat)' }]), ...gayaPilihan.map((g) => ({ id: g.id, nama: g.label, mati: !bisaGaya }))]}
       />
       {!bisaGaya && <div className="muted small">{!pakaiProfil ? 'Gaya bicara hanya untuk suara karakter (Ayu / Grace / Julia).' : 'Pembaca yang bisa bergaya belum terpasang di server ini.'}</div>}
+    </>
+  );
+  const pilihPembacaChip = (
+    <>
+      <Pilihan
+        label="Pilih pembaca"
+        value={model}
+        onChange={(id) => pilihPembaca(id as TtsModelId)}
+        items={[
+          { id: 'libra', nama: 'Libra (cepat, 12 gaya)', mati: !libraSiap },
+          { id: 'chatterbox', nama: 'Chatterbox', mati: !hidup },
+          { id: 'andika', nama: 'Suara komputer', mati: gayaBaru },
+        ]}
+      />
+      {models.length > 0 && !libraSiap && <div className="muted small">Libra belum terpasang di server ini.</div>}
+      {model === 'chatterbox' && !!voices && !profil.length && <div className="notice warn small">Chatterbox membacakan dengan suara karakter (Ayu / Grace / Julia), dan belum ada yang siap. Latih dulu di "Suara saya", atau pilih Libra.</div>}
+    </>
+  );
+  const contohLibra = contoh[suara === SUARA_BAWAAN ? `libra:${libraSuara}` : suara];
+  const ketGaya = GAYA_LIBRA.find((g) => g.id === gayaLibra)?.ket ?? '';
+  const pilihanLibra = (
+    <>
+      <Pilihan label="Suara bawaan Libra" value={libraSuara} onChange={setLibraSuara} items={SUARA_LIBRA.map((id) => ({ id, nama: namaSuaraLibra(id) }))} />
+      {tab === 'ketik' && (
+        <>
+          <Pilihan label="Ubah jadi suara" value={ubahEfektif} onChange={setUbahKe} items={[{ id: '', nama: 'Tanpa diubah (suara bawaan)' }, ...profil.map((v) => ({ id: v.id, nama: namaKarakter(v) }))]} />
+          <div className="muted small">{ubahEfektif ? 'Hasil bacaan Libra diubah warnanya jadi suara karakter ini (lebih lama, tambah sekitar 1 menit per bagian).' : 'Libra dipakai apa adanya, tanpa diubah jadi suara karakter.'}</div>
+          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+            <button type="button" className="btn small" disabled={!contohLibra} aria-pressed={sound.playing === contohLibra} onClick={() => sound.toggle(contohLibra!)}>
+              {contohLibra && sound.playing === contohLibra ? '■ Berhenti' : '▶ Dengar contoh suara ini'}
+            </button>
+            {!contohLibra && <span className="muted small">Contohnya muncul setelah suara ini sekali dipakai.</span>}
+          </div>
+        </>
+      )}
+      <Pilihan label="Gaya bicara" value={gayaLibra} onChange={setGaya} items={GAYA_LIBRA.map((g) => ({ id: g.id, nama: g.label }))} />
+      <div className="muted small" aria-label="Keterangan gaya">{ketGaya}</div>
+      <Pilihan label="Kecepatan bicara" value={tempo} onChange={(v) => setTempo(v as '' | 'pelan' | 'cepat')} items={TEMPO_LIBRA.map((t) => ({ id: t.id, nama: t.label }))} />
     </>
   );
   const geserKecepatan = (
@@ -424,33 +484,21 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
   );
   const ringkasan = kalimat.length > 0 && (
     <div className="muted small" aria-label="Perkiraan">
-      {kalimat.length} kalimat · ± {lama(kira.suara)} suara{potongan.length > 1 ? ` · dibuat dalam ${potongan.length} bagian lalu disambung` : ''} · selesai dalam ± {lama(kira.proses)} (perkiraan kasar)
+      {kalimat.length} kalimat · ± {lama(kira.suara)} suara{potongan.length > 1 ? ` · dibuat dalam ${potongan.length} bagian lalu disambung` : ''} · {`selesai dalam ± ${lama(kira.proses)} (perkiraan kasar)`}
       {terlaluPanjang ? ' — terlalu panjang, bagi naskahnya jadi dua' : ''}
       {kalimat.length > MAKS_KALIMAT_VIDEO ? ` — ${tidakBisaDipakai}` : ''}
     </div>
   );
   const lanjutan = (
     <details className="rincian">
-      <summary>Pengaturan lanjutan (jeda, pembaca, perkuat warna)</summary>
+      <summary>Pengaturan lanjutan (jeda antar kalimat{model === 'chatterbox' ? ', perkuat warna' : ''})</summary>
       <div className="inspGrid">
         <label>
           Jeda antar kalimat (ms)
           <input aria-label="Jeda antar kalimat (ms)" type="number" min={0} max={3000} step={50} value={jeda} onChange={(e) => setJeda(Math.max(0, Math.min(3000, Number(e.target.value) || 0)))} />
         </label>
-        <label>
-          Pembaca
-          <select aria-label="Pembaca" value={pembaca} onChange={(e) => setPembaca(e.target.value as 'auto' | TtsModelId)}>
-            <option value="auto">Otomatis (Chatterbox)</option>
-            {(models.length ? models : [{ id: 'andika' as const, nama: 'Andika (cepat, kaku)', siap: true, gaya: false }]).filter((m) => m.siap || m.id !== 'andika').map((m) => (
-              <option key={m.id} value={m.id} disabled={!m.siap}>
-                {m.nama}
-                {m.siap ? '' : ' — belum terpasang'}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
-      {neural && (
+      {model === 'chatterbox' && (
         <label className="inline">
           <input type="checkbox" aria-label="Perkuat warna suara" checked={perkuat} onChange={(e) => setPerkuat(e.target.checked)} /> Perkuat warna suara (lebih mirip, sedikit lebih lama)
         </label>
@@ -523,9 +571,16 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
                   <textarea aria-label="Teks yang diucapkan" rows={6} style={{ width: '100%' }} maxLength={20000} value={teks} onChange={(e) => setTeks(e.target.value)} placeholder="Halo kak, ini Loose Pants dari Aysilla. Bahannya adem, harganya cuma 99rb! Cek keranjang kuning sekarang." />
                 </label>
                 {ringkasan}
-                {pilihKarakter}
-                {pilihanGaya}
-                {geserKecepatan}
+                {pilihPembacaChip}
+                {libra ? (
+                  pilihanLibra
+                ) : (
+                  <>
+                    {pilihKarakter}
+                    {pilihanGaya}
+                    {geserKecepatan}
+                  </>
+                )}
                 {lanjutan}
               </>
             ) : (
@@ -561,7 +616,7 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
                 ) : (
                   <>
                     <div className="muted small">Isi rekaman ditulis dulu, Anda betulkan, lalu dibacakan ulang oleh karakter dengan gaya pilihan. Lebih lama, dan jeda asli rekaman tidak ikut.</div>
-                    {!hidup && <div className="notice warn">Pembaca yang bisa bergaya belum terpasang di server ini, jadi cara ini belum bisa dipakai.</div>}
+                    {!hidup && !libraSiap && <div className="notice warn">Pembaca yang bisa bergaya belum terpasang di server ini, jadi cara ini belum bisa dipakai.</div>}
                     {naskah.trim() || !tombolTulis ? (
                       <>
                         <label className="inspFull">
@@ -569,8 +624,15 @@ export function SuaraView({ api, role = 'owner', projects, onOpenProject, onProj
                           <textarea aria-label="Tulisan dari rekaman" rows={6} style={{ width: '100%' }} maxLength={20000} value={naskah} onChange={(e) => setNaskah(e.target.value)} />
                         </label>
                         {ringkasan}
-                        {pilihanGaya}
-                        {geserKecepatan}
+                        {pilihPembacaChip}
+                        {libra ? (
+                          pilihanLibra
+                        ) : (
+                          <>
+                            {pilihanGaya}
+                            {geserKecepatan}
+                          </>
+                        )}
                         {lanjutan}
                       </>
                     ) : null}

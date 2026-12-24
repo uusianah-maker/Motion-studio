@@ -67,13 +67,62 @@ export function bagiCerita(kalimat: string[], neural: boolean): string[][] {
 }
 
 /**
- * Rough making time in seconds (and the length of the speech). Neural (Chatterbox, VPS without GPU,
- * 23 Dec): about 10 minutes per 30 s of speech, longer when busy; Andika is quick.
+ * Libra (KONTRAK-ENGINE §37, DRAF): 12 speaking styles, id = what the engine takes, `label` = what the
+ * screen says, `ket` = one plain line about what it is for. One place for the screen, the tutorial and the checks.
  */
-export function perkiraanSuara(parts: string[][], cara: 'neural' | 'profil' | 'andika', kecepatan = 1): { suara: number; proses: number } {
+export const GAYA_LIBRA = [
+  { id: 'warm', label: 'Hangat', ket: 'ramah, seperti ngobrol dengan teman' },
+  { id: 'cheerful', label: 'Ceria', ket: 'riang dan ringan, cocok untuk ajakan belanja' },
+  { id: 'excited', label: 'Semangat', ket: 'penuh tenaga, untuk promo dan diskon' },
+  { id: 'sad', label: 'Sedih', ket: 'pelan dan murung, untuk cerita haru' },
+  { id: 'frightened', label: 'Takut', ket: 'tegang dan cemas, untuk cerita seram' },
+  { id: 'calm', label: 'Tenang', ket: 'santai dan stabil, untuk penjelasan' },
+  { id: 'serious', label: 'Serius', ket: 'tegas dan berbobot, untuk peringatan' },
+  { id: 'wry', label: 'Sinis (menyindir)', ket: 'nada menyindir, untuk konten lucu' },
+  { id: 'tender', label: 'Lembut', ket: 'halus dan penuh perhatian' },
+  { id: 'whispering', label: 'Berbisik', ket: 'seperti membisikkan rahasia' },
+  { id: 'dramatic', label: 'Dramatis', ket: 'penuh tekanan, untuk pembukaan yang menggebrak' },
+  { id: 'documentary', label: 'Dokumenter', ket: 'datar dan jelas, seperti narator film dokumenter' },
+] as const;
+export type GayaLibraId = (typeof GAYA_LIBRA)[number]['id'];
+export const GAYA_LIBRA_AWAL: GayaLibraId = 'warm';
+/** The 8 voices that come with Libra (job.tts.libra_suara). */
+export const SUARA_LIBRA = ['nina', 'sofia', 'aliya', 'omar', 'jon', 'bob', 'maya', 'sam'] as const;
+export type SuaraLibraId = (typeof SUARA_LIBRA)[number];
+export const SUARA_LIBRA_AWAL: SuaraLibraId = 'nina';
+export const namaSuaraLibra = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+/** Pace of Libra (job.tts.tempo); no value = normal. */
+export const TEMPO_LIBRA = [
+  { id: '', label: 'Biasa' },
+  { id: 'pelan', label: 'Pelan' },
+  { id: 'cepat', label: 'Cepat' },
+] as const;
+/** job.tts.suara for "no voice swap, Libra's own voice as it is". */
+export const SUARA_BAWAAN = 'bawaan';
+
+/**
+ * Making time per reader, in ONE place: seconds per part + seconds per second of speech.
+ * Chatterbox (VPS without GPU, 23 Dec): about 10 minutes per 30 s of speech, longer when busy.
+ * Libra (measured by the engine, contract 37, on the CPU the live site uses): about 4-5 s of work per second of
+ * speech plus 7-10 s to load the model; on a graphics card about 1.6 s per second. The CPU figure is used.
+ * Choosing "Ubah jadi suara" adds `WAKTU_UBAH_SUARA` (1 sentence to Grace: 86 s in total, Libra itself 2.7 s).
+ */
+export const WAKTU_PROSES = {
+  neural: { perBagian: 45, perDetik: 20, terukur: true },
+  libra: { perBagian: 15, perDetik: 5, terukur: true },
+  profil: { perBagian: 40, perDetik: 1, terukur: true },
+  andika: { perBagian: 5, perDetik: 0.1, terukur: true },
+} as const;
+export type CaraSuara = keyof typeof WAKTU_PROSES;
+/** Extra time per part when the Libra voice is converted to a trained character voice. */
+export const WAKTU_UBAH_SUARA = { perBagian: 70, perDetik: 2 } as const;
+
+/** Rough making time in seconds (and the length of the speech). */
+export function perkiraanSuara(parts: string[][], cara: CaraSuara, kecepatan = 1, ubahSuara = false): { suara: number; proses: number } {
   const suara = parts.flat().reduce((n, k) => n + k.length, 0) / 14 / (kecepatan || 1);
-  const [perBagian, perDetik] = cara === 'neural' ? [45, 20] : cara === 'profil' ? [40, 1] : [5, 0.1];
-  return { suara, proses: parts.length * perBagian + suara * perDetik };
+  const w = WAKTU_PROSES[cara];
+  const u = ubahSuara && cara === 'libra' ? WAKTU_UBAH_SUARA : { perBagian: 0, perDetik: 0 };
+  return { suara, proses: parts.length * (w.perBagian + u.perBagian) + suara * (w.perDetik + u.perDetik) };
 }
 
 /**

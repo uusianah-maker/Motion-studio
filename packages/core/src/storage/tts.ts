@@ -20,7 +20,7 @@ import { writeJsonAtomic } from './jsonStore.js';
 import { lowerPriority } from './priority.js';
 import type { MediaRef } from './project.js';
 import { importMedia } from './registry.js';
-import { type VoIndex, type VoWord, namaKarakter, splitKalimat } from './voText.js';
+import { GAYA_LIBRA, GAYA_LIBRA_AWAL, SUARA_BAWAAN, SUARA_LIBRA, TEMPO_LIBRA, type VoIndex, type VoWord, namaKarakter, splitKalimat } from './voText.js';
 export { type VoIndex, type VoWord, splitKalimat, voSubtitleOps } from './voText.js';
 import { LAYOUT, type Workspace, readProject } from './workspace.js';
 
@@ -30,10 +30,14 @@ export interface TtsSettings {
   suara: string;
   kecepatan: number;
   jeda_ms: number;
-  /** §28 reader: andika (Windows, default) | chatterbox (neural, copies the profile's own recording). */
+  /** §28 reader: andika (Windows, default) | chatterbox (neural, copies the profile's own recording) | libra (§37, own voices, no recording). */
   model?: TtsModel;
-  /** §28 speaking style (neural readers only). */
+  /** §28 speaking style (neural readers only); §37 Libra has its own twelve. */
   gaya?: TtsGaya;
+  /** §37 Libra only: pace. No value = normal. */
+  tempo?: TtsTempo;
+  /** §37 Libra only: which of its own voices (default nina). */
+  libra_suara?: TtsLibraSuara;
   /** §28 neural take re-coloured by the profile's Applio model (default true). */
   perkuat_warna?: boolean;
   /** §28 "Ubah suara": the team's own VO recording (job source `$sumber`) turned into the profile voice. */
@@ -45,10 +49,17 @@ export interface TtsSettings {
   /** §36 one part of a long story (or a redone sentence): not added to the brand library by itself. */
   bagian?: boolean;
 }
-export const TTS_MODELS = ['andika', 'chatterbox'] as const;
+export const TTS_MODELS = ['andika', 'chatterbox', 'libra'] as const;
 export type TtsModel = (typeof TTS_MODELS)[number];
-export const TTS_GAYA = ['natural', 'jualan', 'ramah', 'cerita', 'tegas', 'heboh'] as const;
-export type TtsGaya = (typeof TTS_GAYA)[number];
+/** Chatterbox styles (§28). */
+export const TTS_GAYA_CHATTERBOX = ['natural', 'jualan', 'ramah', 'cerita', 'tegas', 'heboh'] as const;
+/** Libra styles (§37). */
+export const TTS_GAYA_LIBRA = GAYA_LIBRA.map((g) => g.id) as unknown as readonly (typeof GAYA_LIBRA)[number]['id'][];
+export const TTS_GAYA = [...TTS_GAYA_CHATTERBOX, ...TTS_GAYA_LIBRA] as const;
+export type TtsGaya = (typeof TTS_GAYA_CHATTERBOX)[number] | (typeof GAYA_LIBRA)[number]['id'];
+export const TTS_TEMPO = TEMPO_LIBRA.filter((t) => t.id).map((t) => t.id) as unknown as readonly ('pelan' | 'cepat')[];
+export type TtsTempo = 'pelan' | 'cepat';
+export type TtsLibraSuara = (typeof SUARA_LIBRA)[number];
 export const TTS_LIMITS = { kalimat: 60, kalimat_neural: 25, huruf: 1000, kecepatan: [0.5, 2] as const, jeda_ms: [0, 3000] as const };
 export const DEFAULT_VOICE = 'windows:Andika';
 
@@ -62,10 +73,13 @@ export function validateTtsJob(o: Record<string, unknown>): EngineJobInput {
   if (extra.length) bad(`field tidak dikenal: ${extra.join(', ')}`);
   if (!isSafeId(o.project_id)) bad('project_id tidak valid');
   const t = (o.tts ?? {}) as Record<string, unknown>;
-  const te = Object.keys(t).filter((k) => !['teks', 'kalimat', 'suara', 'kecepatan', 'jeda_ms', 'model', 'gaya', 'perkuat_warna', 'audio', 'hanya_tulis', 'seed', 'bagian'].includes(k));
+  const te = Object.keys(t).filter((k) => !['teks', 'kalimat', 'suara', 'kecepatan', 'jeda_ms', 'model', 'gaya', 'perkuat_warna', 'audio', 'hanya_tulis', 'seed', 'bagian', 'tempo', 'libra_suara'].includes(k));
   if (te.length) bad(`tts: field tidak dikenal ${te.join(', ')}`);
-  const suara0 = t.suara === undefined || t.suara === '' ? DEFAULT_VOICE : typeof t.suara === 'string' && /^[a-z0-9_-]{1,20}:[\p{L}\p{N} ._()-]{1,60}$/u.test(t.suara) ? t.suara : bad('suara tidak valid');
-  const profil = !suara0.startsWith('windows:');
+  const libra = t.model === 'libra';
+  // §37: Libra without a voice swap says "bawaan" (or nothing): its own voice is used as it is.
+  const bawaan = libra && (t.suara === undefined || t.suara === '' || t.suara === SUARA_BAWAAN);
+  const suara0 = bawaan ? SUARA_BAWAAN : t.suara === undefined || t.suara === '' ? DEFAULT_VOICE : typeof t.suara === 'string' && /^[a-z0-9_-]{1,20}:[\p{L}\p{N} ._()-]{1,60}$/u.test(t.suara) ? t.suara : bad('suara tidak valid');
+  const profil = !bawaan && !suara0.startsWith('windows:');
   const num0 = (v: unknown, what: string, [lo, hi]: readonly [number, number], dflt: number) => (v === undefined ? dflt : typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : bad(`${what} harus ${lo}–${hi}`));
   const kec = Math.round(num0(t.kecepatan, 'kecepatan', TTS_LIMITS.kecepatan, 1) * 100) / 100;
   const base = { project_id: o.project_id as string, mode: 'tts' as const, preset: 'tts', brief: { produk: '', varian: '', harga: '', placement: 'tiktok' as const, catatan: '' }, ai: false };
@@ -82,20 +96,26 @@ export function validateTtsJob(o: Record<string, unknown>): EngineJobInput {
   }
   if (o.sources !== undefined && !(Array.isArray(o.sources) && o.sources.length === 0)) bad('sources hanya untuk Ubah suara');
   const model = t.model === undefined ? 'andika' : (TTS_MODELS as readonly unknown[]).includes(t.model) ? (t.model as TtsModel) : bad('model pembaca tidak dikenal');
-  const gaya = t.gaya === undefined ? 'natural' : (TTS_GAYA as readonly unknown[]).includes(t.gaya) ? (t.gaya as TtsGaya) : bad('gaya bicara tidak dikenal');
+  // Styles are checked per reader: a Chatterbox style means nothing to Libra and the other way round (Andika ignores it).
+  const daftarGaya: readonly unknown[] = model === 'libra' ? TTS_GAYA_LIBRA : TTS_GAYA_CHATTERBOX;
+  const gaya = t.gaya === undefined ? (model === 'libra' ? GAYA_LIBRA_AWAL : 'natural') : model === 'andika' ? (TTS_GAYA as readonly unknown[]).includes(t.gaya) ? (t.gaya as TtsGaya) : bad('gaya bicara tidak dikenal') : daftarGaya.includes(t.gaya) ? (t.gaya as TtsGaya) : bad(model === 'libra' ? 'gaya bicara Libra tidak dikenal' : 'gaya bicara tidak dikenal untuk pembaca ini');
   if (t.perkuat_warna !== undefined && typeof t.perkuat_warna !== 'boolean') bad('perkuat_warna harus true/false');
-  if (model !== 'andika' && !profil) bad(`Model ${model} meniru rekaman asli: pilih suara profil (Ayu/Grace/Julia)`);
+  if (model !== 'libra' && (t.tempo !== undefined || t.libra_suara !== undefined)) bad('Tempo dan suara bawaan hanya untuk pembaca Libra');
+  const tempo = t.tempo === undefined ? undefined : (TTS_TEMPO as readonly unknown[]).includes(t.tempo) ? (t.tempo as TtsTempo) : bad('tempo harus pelan atau cepat');
+  const libraSuara = t.libra_suara === undefined ? SUARA_LIBRA[0] : (SUARA_LIBRA as readonly unknown[]).includes(t.libra_suara) ? (t.libra_suara as TtsLibraSuara) : bad('suara bawaan Libra tidak dikenal');
+  if (model === 'libra' && suara0.startsWith('windows:')) bad('Libra memakai suara bawaannya sendiri atau suara profil (Ayu/Grace/Julia), bukan suara komputer');
+  if (model === 'chatterbox' && !profil) bad(`Model ${model} meniru rekaman asli: pilih suara profil (Ayu/Grace/Julia)`);
   const kalimat = Array.isArray(t.kalimat) ? (t.kalimat as unknown[]).map((k) => (typeof k === 'string' ? k.replace(/\s+/g, ' ').trim() : bad('kalimat harus teks'))).filter(Boolean) : typeof t.teks === 'string' ? splitKalimat(t.teks) : bad('Isi teks yang mau diucapkan');
   if (!kalimat.length) bad('Isi teks yang mau diucapkan');
   if (kalimat.length > TTS_LIMITS.kalimat) bad(`Maksimal ${TTS_LIMITS.kalimat} kalimat per job (sekarang ${kalimat.length})`);
   const long = kalimat.findIndex((k) => k.length > TTS_LIMITS.huruf);
   if (long >= 0) bad(`Kalimat ${long + 1} terlalu panjang (maks ${TTS_LIMITS.huruf} huruf)`);
-  if (model !== 'andika' && kalimat.length > TTS_LIMITS.kalimat_neural) bad(`Model ${model} maksimal ${TTS_LIMITS.kalimat_neural} kalimat per job (±4 menit proses per 30 detik suara)`);
+  if (model !== 'andika' && kalimat.length > TTS_LIMITS.kalimat_neural) bad(`Model ${model} maksimal ${TTS_LIMITS.kalimat_neural} kalimat per job${model === 'chatterbox' ? ' (±4 menit proses per 30 detik suara)' : ''}`);
   if (t.seed !== undefined && !(Number.isInteger(t.seed) && (t.seed as number) >= 0 && (t.seed as number) <= 1_000_000_000)) bad('angka acak harus 0–1000000000');
   return {
     ...base,
     sources: [],
-    tts: { kalimat, suara: suara0, kecepatan: kec, jeda_ms: Math.round(num0(t.jeda_ms, 'jeda antar kalimat (ms)', TTS_LIMITS.jeda_ms, 300)), ...(model !== 'andika' ? { model, gaya, perkuat_warna: t.perkuat_warna !== false } : {}), ...(t.seed !== undefined ? { seed: t.seed as number } : {}), ...(t.bagian === true ? { bagian: true } : {}) },
+    tts: { kalimat, suara: suara0, kecepatan: kec, jeda_ms: Math.round(num0(t.jeda_ms, 'jeda antar kalimat (ms)', TTS_LIMITS.jeda_ms, 300)), ...(model === 'libra' ? { model, gaya, ...(tempo ? { tempo } : {}), libra_suara: libraSuara } : model !== 'andika' ? { model, gaya, perkuat_warna: t.perkuat_warna !== false } : {}), ...(t.seed !== undefined ? { seed: t.seed as number } : {}), ...(t.bagian === true ? { bagian: true } : {}) },
   };
 }
 
@@ -201,7 +221,7 @@ async function readTtsResultOnce(ws: Workspace, projectId: string, jobId: string
   };
   // §36 "only write down": there is no voice to import.
   if (model === 'tulis') return { job_id: jobId, suara: '', kecepatan: 1, jeda_ms: 0, total_durasi: sec(raw.total_durasi), model, gaya: null, kata_perkiraan: false, gabungan: null, aset_id: null, kalimat: [], ...tambahan };
-  const label = fullText.trim() ? fullText : `Ubah suara ke ${typeof raw.suara === 'string' ? namaKarakter({ nama: raw.suara.split(':').slice(1).join(':').slice(0, 40), backend: raw.suara.split(':')[0]! }) : 'profil'}`;
+  const label = fullText.trim() ? fullText : `Ubah suara ke ${typeof raw.suara === 'string' && raw.suara !== SUARA_BAWAAN ? namaKarakter({ nama: raw.suara.split(':').slice(1).join(':').slice(0, 40), backend: raw.suara.split(':')[0]! }) : 'profil'}`;
   if (!imp) {
     // The job folder is inside the workspace and an import must come from outside it: via a temp copy.
     const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-vo-'));

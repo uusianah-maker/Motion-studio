@@ -98,7 +98,7 @@ if (mode === 'tts') {
   const outDir = path.join(jobDir, 'out');
   fs.mkdirSync(path.join(outDir, 'vo'), { recursive: true });
   if (tj.tts?.daftar_suara) {
-    fs.writeFileSync(path.join(outDir, 'tts.json'), JSON.stringify({ schema: 'tts/1', status: 'selesai', suara: [{ id: 'windows:Andika', nama: 'Microsoft Andika', bahasa: 'id-ID', gender: 'Male', backend: 'windows' }, { id: 'windows:Zira', nama: 'Microsoft Zira', bahasa: 'en-US', gender: 'Female', backend: 'windows' }] }));
+    fs.writeFileSync(path.join(outDir, 'tts.json'), JSON.stringify({ schema: 'tts/1', status: 'selesai', suara: [{ id: 'windows:Andika', nama: 'Microsoft Andika', bahasa: 'id-ID', gender: 'Male', backend: 'windows' }, { id: 'windows:Zira', nama: 'Microsoft Zira', bahasa: 'en-US', gender: 'Female', backend: 'windows' }], model: [{ id: 'andika', nama: 'Andika (cepat, kaku)', siap: true, gaya: false }, { id: 'libra', nama: 'Libra (cepat, 12 gaya)', siap: true, gaya: true }] }));
     process.exit(0);
   }
   // §36: a recording: write it down only, or "ubah suara" (one take with its words).
@@ -135,7 +135,9 @@ if (mode === 'tts') {
     samples.forEach((v, i) => b.writeInt16LE(Math.round(v * 12000), 44 + i * 2));
     return b;
   };
-  const wordDur = 0.3 / (tj.tts.kecepatan ?? 1);
+  // §37 Libra: the pace changes how long a word takes (slow 1.3x, fast 0.8x).
+  const libra = tj.tts.model === 'libra';
+  const wordDur = (0.3 / (tj.tts.kecepatan ?? 1)) * (libra ? { pelan: 1.3, cepat: 0.8 }[tj.tts.tempo] ?? 1 : 1);
   const gap = (tj.tts.jeda_ms ?? 300) / 1000;
   const all = [];
   const file = [];
@@ -150,7 +152,7 @@ if (mode === 'tts') {
     let diucapkan = k;
     for (const [w, u] of Object.entries(ucap)) diucapkan = diucapkan.replace(new RegExp(w, 'gi'), u);
     file.push({ no: i + 1, teks: k, diucapkan, file: `out/vo/${name}`, durasi: n / rate, mulai: t, akhir: t + n / rate, kata: kata.map((w, j) => ({ teks: w, mulai: j * wordDur, akhir: (j + 1) * wordDur })) });
-    all.push(...s);
+    for (const v of s) all.push(v);
     t += n / rate;
     if (i < tj.tts.kalimat.length - 1) {
       all.push(...new Array(Math.round(gap * rate)).fill(0));
@@ -158,7 +160,7 @@ if (mode === 'tts') {
     }
   });
   fs.writeFileSync(path.join(outDir, 'vo', 'gabungan.wav'), wav(all));
-  fs.writeFileSync(path.join(outDir, 'tts.json'), JSON.stringify({ schema: 'tts/1', status: 'selesai', ...(tj.tts.bagian ? { bagian: true } : {}), suara: tj.tts.suara, backend: 'windows', kecepatan: tj.tts.kecepatan, jeda_ms: tj.tts.jeda_ms, lufs: -16, usulan: true, gabungan: { file: 'out/vo/gabungan.wav', durasi: t }, file, total_durasi: t }));
+  fs.writeFileSync(path.join(outDir, 'tts.json'), JSON.stringify({ schema: 'tts/1', status: 'selesai', ...(tj.tts.bagian ? { bagian: true } : {}), suara: libra ? (tj.tts.suara && tj.tts.suara !== 'bawaan' ? tj.tts.suara : `libra:${tj.tts.libra_suara ?? 'nina'}`) : tj.tts.suara, backend: libra ? (tj.tts.suara && tj.tts.suara !== 'bawaan' ? tj.tts.suara.split(':')[0] : 'libra') : 'windows', ...(libra ? { model: 'libra', gaya: tj.tts.gaya ?? null, tempo: tj.tts.tempo ?? null, libra_suara: tj.tts.libra_suara ?? 'nina', tukar_suara: !!tj.tts.suara && tj.tts.suara !== 'bawaan', perangkat: 'cpu-onnx', dtk_bikin: Math.round(t * 5 * 10) / 10, kata_perkiraan: true } : {}), kecepatan: tj.tts.kecepatan, jeda_ms: tj.tts.jeda_ms, lufs: -16, usulan: true, gabungan: { file: 'out/vo/gabungan.wav', durasi: t }, file, total_durasi: t }));
   process.exit(0);
 }
 
