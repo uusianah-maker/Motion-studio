@@ -1119,7 +1119,7 @@ export const MOTION_STUDIO_CORE = (() => {
  * config — where its data is (MOTION_ENGINE_DATA) and which app core to use (MOTION_STUDIO_CORE).
  */
 export function engineEnv(env: NodeJS.ProcessEnv = process.env, cfg?: EngineConfig | null): NodeJS.ProcessEnv {
-  const keep = /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|OS|LANG|LC_ALL|CUDA_VISIBLE_DEVICES|PYTHON[A-Z_]*|VIRTUAL_ENV|HF_HOME|XDG_CACHE_HOME|MOTION_(TOOLS_DIR|MODELS_DIR|FONT|FONT_REGULAR|PEKERJA|DEMUCS_MODEL))$/i;
+  const keep = /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|NUMBER_OF_PROCESSORS|PROCESSOR_ARCHITECTURE|OS|LANG|LC_ALL|CUDA_VISIBLE_DEVICES|PYTHON[A-Z_]*|VIRTUAL_ENV|HF_HOME|XDG_CACHE_HOME|MOTION_(TOOLS_DIR|MODELS_DIR|FONT|FONT_REGULAR|PEKERJA|DEMUCS_MODEL|LIBRA_ONNX_VENV|LIBRA_VENV|LIBRA_MODEL|LIBRA_KODE|LIBRA_PERANGKAT|LIBRA_GPU_MIN_MB))$/i;
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (keep.test(k) && v !== undefined) out[k] = v;
   return { ...out, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', ...(cfg ? { MOTION_ENGINE_DATA: cfg.root, MOTION_STUDIO_CORE } : {}) };
@@ -1166,7 +1166,7 @@ export async function runEngineJob(
   let terlalu_lama = false;
   let kena_mutlak = false; // batas mutlak Pisah (6 jam) tercapai walau kemajuan masih ada
   // Latihan suara dan pembaca ekspresif sering lebih lama dari batas biasa: batasnya juga dari kemajuan.
-  const suaraLama = mode === 'suara_profil' || (mode === 'tts' && ['chatterbox'].includes((await readJson<{ tts?: { model?: string } }>(path.join(jdir, 'job.json')).catch(() => null))?.tts?.model ?? ''));
+  const suaraLama = mode === 'suara_profil' || (mode === 'tts' && ['chatterbox', 'libra'].includes((await readJson<{ tts?: { model?: string } }>(path.join(jdir, 'job.json')).catch(() => null))?.tts?.model ?? ''));
   let code = await new Promise<number>((resolve) => {
     if (opts.signal?.aborted) {
       log += '[Motion Studio] dibatalkan sebelum mesin mulai';

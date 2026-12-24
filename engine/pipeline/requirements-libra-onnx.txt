@@ -1,0 +1,11 @@
+# §37 pembaca Libra, jalur komputer biasa (tanpa kartu grafis): venv libra-onnx-venv (wajib Python 3.12+; numpy 2.5.5 minta >=3.12).
+# Pasang:  python -m venv <TOOLS>/libra-onnx-venv
+#          <TOOLS>/libra-onnx-venv/Scripts/python -m pip install -r pipeline/requirements-libra-onnx.txt
+# Lalu pasang kode Libra (Apache-2.0; https://github.com/ekambrar100/Libra-TTS versi 0.1.2, commit 700cd13010f71a99f0ae8e84910351fcafff9fe7) TANPA ikut menarik torch:
+#          <TOOLS>/libra-onnx-venv/Scripts/python -m pip install --no-deps <TOOLS>/libra-unduh/src/Libra-TTS-main
+# Versi di bawah = yang diukur 24 Des 2026 (tokenizers 1.0.0 TIDAK jalan dengan Libra 0.1.2: dikunci 0.22.2).
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.22.2
+soundfile==0.14.0
+huggingface_hub==1.33.0

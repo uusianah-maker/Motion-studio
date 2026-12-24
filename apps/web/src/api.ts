@@ -810,8 +810,8 @@ export interface TtsVoice {
   gender: string;
   backend: string;
 }
-/** §28 readers: andika (Windows) | chatterbox; `gaya` = the reader understands speaking styles. */
-export type TtsModelId = 'andika' | 'chatterbox';
+/** §28 readers: andika (Windows) | chatterbox | §38 libra; `gaya` = the reader understands speaking styles. */
+export type TtsModelId = 'andika' | 'chatterbox' | 'libra';
 export interface TtsModelInfo {
   id: TtsModelId;
   nama: string;
@@ -832,6 +832,9 @@ export interface TtsRequest {
   model?: TtsModelId;
   gaya?: string;
   perkuat_warna?: boolean;
+  /** §38 Libra only. */
+  tempo?: 'pelan' | 'cepat';
+  libra_suara?: string;
   seed?: number;
   bagian?: boolean;
 }

@@ -18,6 +18,12 @@ job.json (engine-job/1) bagian "tts":
            ikut rekaman aslinya, jadi model/gaya tidak dipakai; kecepatan tetap berlaku. Maks 10 menit.
   Cap waktu kata model neural = PERKIRAAN (dibagi menurut panjang huruf di bagian bersuara); laporan "kata_perkiraan".
 
+§38 "libra": pembaca baru (Libra TTS, Apache-2.0), PILIHAN di samping Andika & Chatterbox. Lihat tts_libra.py.
+  "gaya": hangat... (id Inggris warm cheerful excited sad frightened calm serious wry tender whispering dramatic documentary),
+  "tempo": "pelan"|"cepat" (kosong = biasa), "libra_suara": nina sofia aliya omar jon bob maya sam (bawaan nina),
+  "suara": kosong/"bawaan" = suara Libra apa adanya (tanpa tukar suara); nama profil (owner/grace/julia) = hasil Libra
+  ditukar ke suara profil lewat Applio seperti pembaca lain. Chatterbox/ZONOS/Andika tidak berubah.
+
 §36: angka/Rp/%/ukuran dibacakan sebagai kata (angka_kata.py); "seed" = angka acak model neural (buat ulang);
   "bagian": true = potongan cerita panjang; ubah suara ikut menulis isi rekaman (teks + waktu kata per kalimat);
   "audio" + "hanya_tulis": true = hanya menulis isi rekaman (laporan "tulisan", tanpa suara).
@@ -53,6 +59,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import angka_kata  # noqa: E402
+import tts_libra  # noqa: E402
 
 SKRIP = Path(__file__).resolve().parent / "tts_windows.ps1"  # folder KODE (rilis), bukan DATA
 MAKS_KALIMAT = 60
@@ -62,9 +69,10 @@ IDLE = 0x40  # IDLE_PRIORITY_CLASS: PC kantor = server live
 BAWAAN_SUARA = "windows:Andika"
 MAKS_HURUF_NEURAL = 250  # §36: Chatterbox memotong suara ±40 dtk per panggilan; kalimat panjang dibacakan per potongan
 THREAD_AI = max(1, min(os.cpu_count() or 2, int(os.environ.get("MOTION_PEKERJA") or 2)))  # §36: PC kantor = server live: bawaan 2
-MODEL = ("andika", "chatterbox")
+MODEL = ("andika", "chatterbox", "libra")
 MAKS_UBAH_DTK = 600
 MAKS_KALIMAT_NEURAL = 25  # job mesin dibatasi 30 menit oleh server
+PROFIL = ("owner", "grace", "julia", "niar")  # nama backend profil suara
 # §28 gaya bicara -> parameter model. Chatterbox: exaggeration (ekspresi), cfg_weight (rendah = tempo lebih santai),
 # temperature (variasi). ZONOS3 dihapus (owner 23 Des): semua suara profil memakai Chatterbox.
 GAYA = {
@@ -83,8 +91,7 @@ GAYA = {
 }
 
 
-class Ditolak(Exception):
-    pass
+Ditolak = tts_libra.Ditolak  # satu kelas untuk semua pembaca (tts_libra tidak boleh mengimpor tts)
 
 
 def progres(tahap: str, persen: int, pesan: str = "") -> None:
@@ -277,7 +284,9 @@ def daftar_model() -> list[dict]:
     m, py = _alat()
     bobot = {"chatterbox": m / "chatterbox-id" / "t3_cfg.safetensors"}
     return [{"id": "andika", "nama": "Andika (cepat, kaku)", "siap": os.name == "nt", "gaya": False},
-            {"id": "chatterbox", "nama": "Chatterbox (natural, meniru rekaman asli)", "siap": py["chatterbox"].exists() and bobot["chatterbox"].exists(), "gaya": True}]
+            {"id": "chatterbox", "nama": "Chatterbox (natural, meniru rekaman asli)", "siap": py["chatterbox"].exists() and bobot["chatterbox"].exists(), "gaya": True},
+            {"id": "libra", "nama": "Libra (12 gaya bicara, 8 suara bawaan)", "siap": tts_libra.status()["siap"], "gaya": True,
+             "suara_bawaan": True}]
 
 
 def contoh_ref(profil: str, keluar: Path) -> None:
@@ -373,6 +382,55 @@ def ucapkan_neural(model: str, profil: str, gaya: str, item: list[tuple[str, Pat
     else:
         for a, (_, b) in zip(mentah, item):
             shutil.copy2(a, b)
+
+
+def ucapkan_libra(gaya: str | None, pace: str | None, suara_libra: str, profil: str | None, item: list[tuple[str, Path]],
+                  tmp: Path, seed: int = 0) -> dict:
+    """§38 Libra membaca tiap kalimat (suara bawaan Libra) -> bila `profil`: ditukar ke suara profil lewat Applio
+    (sama seperti pembaca neural lain) -> file di `item`. Di bawah kunci AI global. Mengembalikan {"perangkat","dtk_bikin"}."""
+    import suara_profil as sp
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "visual"))
+    import beban
+    mentah = [tmp / f"l{i:02d}.wav" for i in range(len(item))]
+    n = len(item)
+    akhir = 45 if profil else 58
+    ada = {}
+
+    def kabar(j: dict) -> None:
+        if "kalimat" in j:
+            progres("tts", 5 + round((akhir - 5) * j["kalimat"] / max(1, j["dari"])),
+                    f"libra: kalimat {j['kalimat']}/{j['dari']} ({j.get('perangkat')})")
+        elif j.get("info"):
+            progres("tts", 5, j["info"])
+    with beban.kunci_ai("tts_libra"):
+        beban.tunggu_ram()
+        ada = tts_libra.ucapkan([{"teks": t, "keluar": str(m), "suara": suara_libra, "gaya": gaya, "tempo": pace}
+                                 for (t, _), m in zip(item, mentah)], seed, 0.3, tmp, THREAD_AI, kabar)
+    if profil:  # jalan_mesin mengambil kunci AI sendiri
+        sp.jalan_mesin("ubah", {"model_dir": str(sp.folder_profil(profil) / "model"),
+                                "masuk": [str(x) for x in mentah], "keluar": [str(q) for _, q in item]}, (akhir, 58))
+    else:
+        for a, (_, b) in zip(mentah, item):
+            shutil.copy2(a, b)
+    return ada
+
+
+def libra_gaya_diminta(cfg: dict) -> bool:
+    return bool(str(cfg.get("gaya") or "").strip())
+
+
+def urai_suara_libra(s: str | None) -> tuple[str, str]:
+    """§38: suara kosong/"bawaan" -> ("libra", "bawaan"); nama profil polos ("grace") atau id ("grace:Suara Grace") -> profil."""
+    t = str(s or "").strip()
+    if t.lower() in tts_libra.BAWAAN_NAMA:
+        return "libra", "bawaan"
+    k = t.partition(":")[0].lower()
+    if k in PROFIL:
+        return k, (t.partition(":")[2] or k)
+    be, nama = urai_suara(t)
+    if be == "windows":
+        raise Ditolak("pembaca Libra memakai suara bawaannya sendiri ('bawaan') atau suara profil (Ayu/Grace/Julia), bukan suara Windows")
+    return be, nama
 
 
 def env_ai() -> dict:
@@ -475,13 +533,18 @@ def jalankan(job_dir: Path) -> int:
         if cfg.get("daftar_suara"):
             semua = [s for b in BACKEND.values() for s in b.daftar()]
             (out / "tts.json").write_text(json.dumps({"schema": "tts/1", "status": "selesai", "suara": semua, "model": daftar_model(),
-                                                      "gaya": [{"id": k, "label": v["label"], "jeda_ms": v["jeda_ms"]} for k, v in GAYA.items()]},
+                                                      "gaya": [{"id": k, "label": v["label"], "jeda_ms": v["jeda_ms"]} for k, v in GAYA.items()],
+                                                      "libra": {"gaya": [{"id": k, "label": v} for k, v in tts_libra.GAYA.items()],
+                                                                "suara": [{"id": k, "nama": v[0], "ciri": v[1]} for k, v in tts_libra.SUARA.items()],
+                                                                "tempo": [{"id": "pelan", "label": "Pelan"}, {"id": "cepat", "label": "Cepat"}],
+                                                                "bawaan": tts_libra.SUARA_BAWAAN}},
                                                      ensure_ascii=False, indent=2), encoding="utf-8")
             progres("selesai", 100, f"{len(semua)} suara")
             return 0
         if cfg.get("hanya_tulis"):
             return tulis_saja(job, cfg, job_dir, out, laporan)
-        be, nama = urai_suara(cfg.get("suara"))
+        libra = str(cfg.get("model") or "") == "libra" and not cfg.get("audio")
+        be, nama = urai_suara_libra(cfg.get("suara")) if libra else urai_suara(cfg.get("suara"))
         kec = angka_dari(cfg, "kecepatan", 1.0, 0.5, 2.0, "kecepatan")
         if cfg.get("audio"):
             return ubah_suara(job, cfg, job_dir, out, laporan, be, nama, kec)
@@ -489,16 +552,30 @@ def jalankan(job_dir: Path) -> int:
         model = str(cfg.get("model") or "andika")
         if model not in MODEL:
             raise Ditolak(f"model '{model}' tidak dikenal (ada: {', '.join(MODEL)})")
-        gaya = str(cfg.get("gaya") or "natural")
-        if gaya not in GAYA:
-            raise Ditolak(f"gaya '{gaya}' tidak dikenal (ada: {', '.join(GAYA)})")
-        if model != "andika" and be == "windows":
-            raise Ditolak(f"model {model} meniru rekaman asli: pilih suara profil (Ayu/Grace/Julia), bukan suara Windows")
-        if model != "andika" and not BACKEND[be].daftar():
-            raise Ditolak(f"Profil suara '{be}' belum siap: latih profil dulu")
-        if model != "andika" and len(kal) > MAKS_KALIMAT_NEURAL:
-            raise Ditolak(f"model {model} maksimal {MAKS_KALIMAT_NEURAL} kalimat per job (±4 menit proses per 30 dtk suara)")
-        perkuat = bool(cfg.get("perkuat_warna", True))
+        if libra:
+            gaya, pace, suara_libra = tts_libra.cek_pilihan(cfg.get("gaya"), cfg.get("tempo"), cfg.get("libra_suara"))
+            profil = be if be != "libra" else None
+            if not profil:
+                nama = suara_libra  # laporan: libra:nina
+            if profil and not BACKEND[profil].daftar():
+                raise Ditolak(f"Profil suara '{profil}' belum siap: latih profil dulu")
+            if len(kal) > MAKS_KALIMAT_NEURAL:
+                raise Ditolak(f"pembaca Libra maksimal {MAKS_KALIMAT_NEURAL} kalimat per job")
+            if not tts_libra.status()["siap"]:
+                raise Ditolak("pembaca Libra belum terpasang di server ini")
+            perkuat = bool(profil)
+        else:
+            gaya = str(cfg.get("gaya") or "natural")
+            if gaya not in GAYA:
+                raise Ditolak(f"gaya '{gaya}' tidak dikenal (ada: {', '.join(GAYA)})")
+            if model != "andika" and be == "windows":
+                raise Ditolak(f"model {model} meniru rekaman asli: pilih suara profil (Ayu/Grace/Julia), bukan suara Windows")
+            if model != "andika" and not BACKEND[be].daftar():
+                raise Ditolak(f"Profil suara '{be}' belum siap: latih profil dulu")
+            if model != "andika" and len(kal) > MAKS_KALIMAT_NEURAL:
+                raise Ditolak(f"model {model} maksimal {MAKS_KALIMAT_NEURAL} kalimat per job (±4 menit proses per 30 dtk suara)")
+        if not libra:
+            perkuat = bool(cfg.get("perkuat_warna", True))
         jeda = int(angka_dari(cfg, "jeda_ms", 300, 0, 3000, "jeda antar kalimat"))
         lufs = angka_dari(cfg, "lufs", -16, -30, -8, "target loudness")
         seed = int(angka_dari(cfg, "seed", 0, 0, 1_000_000_000, "angka acak"))
@@ -511,7 +588,12 @@ def jalankan(job_dir: Path) -> int:
             raise Ditolak("tts.pelafalan harus objek {tulisan: ucapan}")
         pel.update(cfg.get("pelafalan") or {})
         laporan.update(suara=f"{be}:{nama}", backend=be, kecepatan=kec, jeda_ms=jeda, lufs=lufs, model=model)
-        if model != "andika":
+        if libra:
+            laporan.update(gaya=gaya, tempo=cfg.get("tempo") or None, libra_suara=suara_libra, tukar_suara=bool(profil),
+                           kata_perkiraan=True, seed=seed)
+            if not libra_gaya_diminta(cfg) and gaya:
+                laporan["gaya_otomatis"] = True  # tempo diminta tanpa gaya -> Hangat
+        elif model != "andika":
             laporan.update(gaya=gaya, perkuat_warna=perkuat, kata_perkiraan=True, seed=seed)
         if cfg.get("bagian"):  # §36: potongan cerita panjang; app yang menggabungnya
             laporan["bagian"] = True
@@ -529,7 +611,12 @@ def jalankan(job_dir: Path) -> int:
             else:
                 cues = None
                 asli = [Path(d) / f"a{i:02d}.wav" for i in range(1, len(kal) + 1)]
-                ucapkan_neural(model, be, gaya, [(u[0], p) for u, p in zip(ucap, asli)], perkuat, Path(d), seed)
+                if libra:
+                    info = ucapkan_libra(gaya, pace, suara_libra, profil, [(u[0], p) for u, p in zip(ucap, asli)], Path(d), seed) or {}
+                    laporan["perangkat"] = info.get("perangkat")
+                    laporan["dtk_bikin"] = info.get("dtk_bikin")
+                else:
+                    ucapkan_neural(model, be, gaya, [(u[0], p) for u, p in zip(ucap, asli)], perkuat, Path(d), seed)
                 for a, b in zip(asli, mentah):
                     atempo(a, b, kec) if abs(kec - 1) > 1e-3 else shutil.copy2(a, b)
             progres("tts", 60, "menyamakan format & loudness")

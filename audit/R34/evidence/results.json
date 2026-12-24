@@ -5,7 +5,7 @@
     "detail": ""
   },
   {
-    "id": "R34-02 Kartu \"Suara dari Teks\" ada di 1. Buat video",
+    "id": "R34-02 Kartu \"VO Gen\" ada di 1. Buat video",
     "ok": true,
     "detail": ""
   },
@@ -37,7 +37,7 @@
   {
     "id": "R34-08 VO masuk Brand → Aset (jenis vo) + Media (lengkap + 3 kalimat)",
     "ok": true,
-    "detail": "VO AYS-20261217-001.wav, VO AYS-20261217-001 kalimat 01.wav, VO AYS-20261217-001 kalimat 02.wav, VO AYS-20261217-001 kalimat 03.wav"
+    "detail": "VO AYS-20261224-001.wav, VO AYS-20261224-001 kalimat 01.wav, VO AYS-20261224-001 kalimat 02.wav, VO AYS-20261224-001 kalimat 03.wav"
   },
   {
     "id": "R34-09 Ulang kalimat 2 → pengganti dengan ▶ (hybrid)",
@@ -60,7 +60,7 @@
     "detail": ""
   },
   {
-    "id": "R34-11 Edit: klip VO dikenali (\"VO dari Suara dari Teks\")",
+    "id": "R34-11 Edit: klip VO dikenali (\"VO dari VO Gen\")",
     "ok": true,
     "detail": ""
   },
@@ -92,7 +92,7 @@
   {
     "id": "R34-15b Media: hanya satu suara lengkap untuk cerita panjang (tidak ada file gabungan per bagian)",
     "ok": true,
-    "detail": "VO lengkap AYS-20261217-003.wav"
+    "detail": "VO lengkap AYS-20261224-003.wav"
   },
   {
     "id": "R34-16 Tab \"Ubah rekaman saya\": dua pilihan cara bicara",
@@ -133,6 +133,91 @@
     "id": "R34-21 Coba lagi: hasil utuh 70 kalimat, bagian 1 tidak diulang (3 job)",
     "ok": true,
     "detail": "3 job"
+  },
+  {
+    "id": "R34-22 Pilihan pembaca terlihat langsung (bukan di lanjutan): Libra, Chatterbox, Suara komputer",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-22b Chatterbox mati (belum terpasang) dan Libra menyala di server ini; Suara komputer terpilih lebih dulu",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-23 Libra: 12 gaya dengan nama Indonesia, Hangat terpilih lebih dulu",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-24 Libra: 8 suara bawaan (Nina terpilih), kecepatan Pelan / Biasa / Cepat (Biasa terpilih)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-25 \"Ubah jadi suara\": tanpa karakter terlatih hanya \"Tanpa diubah (suara bawaan)\", terpilih",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-25b Pilihan Chatterbox (jualan, heboh) dan geser kecepatan lama tidak tampil di Libra",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-26 Pilih gaya: keterangan satu kalimat tampil",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-27 Libra: perkiraan waktu berupa angka dari ukuran mesin (tanpa teks \"belum diukur\")",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-28 Job ke mesin: model libra, gaya wry, suara omar, tempo pelan, suara \"bawaan\" (tanpa ubah suara), tanpa perkuat_warna",
+    "ok": true,
+    "detail": "{\"kalimat\":[\"Halo kak.\",\"Cuma 99rb saja!\"],\"suara\":\"bawaan\",\"kecepatan\":1,\"jeda_ms\":300,\"model\":\"libra\",\"gaya\":\"wry\",\"tempo\":\"pelan\",\"libra_suara\":\"omar\"}"
+  },
+  {
+    "id": "R34-29 Hasil Libra tampil dengan 2 kalimat dan suara lengkap",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-29b \"Dengar contoh suara ini\" aktif setelah dipakai",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-30 Buat ulang satu kalimat: gaya, suara, tempo Libra tetap sama, satu kalimat, angka acak baru",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-30b Pengganti kalimat bisa didengar",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-31 \"Ubah jadi suara\": Tanpa diubah (terpilih), Ayu, Grace, Julia",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-31b Setelah Grace dipilih: tertulis hasil Libra diubah jadi suara karakter",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-32 Job: libra + suara grace:Suara Grace + gaya whispering + suara bawaan nina (diubah dengan jalur lama)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "id": "R34-33 Rekaman + gaya baru: Libra terpilih sendiri karena Chatterbox tidak ada; Suara komputer mati",
+    "ok": true,
+    "detail": ""
   },
   {
     "id": "R34-99 0 error JS",
