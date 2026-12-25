@@ -90,7 +90,7 @@ if (( FREE_GB < 30 )); then echo "Disk kosong cuma ${FREE_GB} GB (minimal 30 GB)
 echo "==> Paket dasar (git, FFmpeg) — tidak mengubah Node/Python sistem"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y ca-certificates curl gnupg git ffmpeg xz-utils debian-keyring debian-archive-keyring apt-transport-https
+apt-get install -y ca-certificates curl gnupg git ffmpeg xz-utils libegl1 libgles2 debian-keyring debian-archive-keyring apt-transport-https
 
 echo "==> Swap (dibuat hanya kalau belum ada swap sama sekali dan RAM < 8 GB)"
 RAM_MB="$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)"

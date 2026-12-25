@@ -314,10 +314,22 @@ def usul_look(fids: list[str], katalog: dict, pilihan: dict, rng: random.Random,
 
 # ------------------------------------------------------------------ deteksi orang
 
+DETEKSI_RUSAK: set[str] = set()  # nama file yang pengenal orangnya GAGAL jalan (beda dari "jalan, tetapi tidak ada orang")
+
+
+def teks_tanpa_orang(video: Path) -> str:
+    """Isi peringatan saat potongan tidak bisa mengikuti orang: alat rusak dibedakan dari footage tanpa orang."""
+    if video.name in DETEKSI_RUSAK:
+        return "pengenal orang di server gagal jalan, jadi gambar diambil dari tengah; laporkan ke pengembang"
+    return "tidak ada orang yang terlihat jelas, jadi gambar diambil dari tengah"
+
+
 def deteksi_orang(video: Path, tmp: Path) -> list[dict]:
     """Jalur orang (jalur-posisi/1, MediaPipe di visual-venv). Gagal / tidak terpasang -> [] (crop tengah)."""
     keluar = tmp / f"{video.stem}.deteksi.json"
+    DETEKSI_RUSAK.discard(video.name)
     if not VISUAL_PY.exists():
+        DETEKSI_RUSAK.add(video.name)
         return []
     r = subprocess.run([str(VISUAL_PY), str(Path(__file__).resolve().parents[1] / "visual" / "deteksi.py"), str(video), str(keluar),
                         "--jenis", "objek", "--label", "person", "--hz", str(DETEKSI_HZ)],
@@ -325,6 +337,7 @@ def deteksi_orang(video: Path, tmp: Path) -> list[dict]:
                        env={**os.environ, "MOTION_VISUAL_THREAD": str(PEKERJA_MAKS)})  # PC server: maks 2 pekerja (beban.siapkan_env)
     if r.returncode != 0 or not keluar.exists():
         print(f"[outfit] deteksi {video.name} gagal: {r.stderr.strip()[-300:]}", file=sys.stderr)
+        DETEKSI_RUSAK.add(video.name)
         return []
     d = json.loads(keluar.read_text(encoding="utf-8"))
     return [j for j in d.get("jalur") or [] if j.get("label") == "person" and j.get("titik")]
@@ -407,6 +420,15 @@ def tajam(video: Path, t: float) -> float:
             return 0.0
         g = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
         return float(cv2.Laplacian(g, cv2.CV_64F).var()) if g is not None else 0.0
+
+
+def posisi_footage(kiri: float, kanan: float, sw: float, cw: float) -> float:
+    """Tepi kiri crop supaya letak orang di hasil = letaknya di footage (orang di kiri footage tetap di kiri; tidak ditarik ke
+    tengah). Dibatasi supaya orangnya utuh dengan jarak 4 % lebar crop; orang lebih lebar dari itu: ditengahkan."""
+    pusat = (kiri + kanan) / 2
+    lo, hi = kanan + 0.04 * cw - cw, kiri - 0.04 * cw
+    x0 = min(max(pusat * (1 - cw / sw), lo), hi) if lo <= hi else pusat - cw / 2
+    return min(max(x0, 0.0), sw - cw)
 
 
 def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target: str | None,
@@ -493,7 +515,7 @@ def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target
             # Geser dalam rentang yang masih memuat grup, menjauhi orang lain yang besar (kepala di depan kamera).
             lain = [j for j in jalur if j not in grup]
             lo_x, hi_x = max(0.0, kanan + 0.04 * cw - cw), min(sw - cw, kiri - 0.04 * cw)
-            tengah = (kiri + kanan) / 2 - cw / 2
+            asal = posisi_footage(kiri, kanan, sw, cw)
             if lain and hi_x > lo_x:
                 def tabrak(x0):
                     s = 0.0
@@ -507,16 +529,17 @@ def rencana_jalan(video: Path, info: dict, jalur: list[dict], spb: float, target
                                 s += (a1 - a0) * k["h"]
                     return s
                 xs = [lo_x + (hi_x - lo_x) * i / 20 for i in range(21)]
-                # Tabrakan (lebar x tinggi orang lain, rata-rata per sampel) vs geser dari tengah: imbang.
-                xa = xb = min(xs, key=lambda x0: tabrak(x0) / (cw * len(kot)) + 0.35 * abs(x0 - tengah) / cw)
+                # Tabrakan (lebar x tinggi orang lain, rata-rata per sampel) vs geser dari letak asli di footage: imbang.
+                xa = xb = min(xs, key=lambda x0: tabrak(x0) / (cw * len(kot)) + 0.35 * abs(x0 - asal) / cw)
             else:
-                xa = xb = tengah
-        else:  # geser linear mengikuti pusat grup (garis lurus kuadrat terkecil)
+                xa = xb = asal
+        else:  # geser linear mengikuti letak grup di footage (garis lurus kuadrat terkecil)
             us = [u - mulai for u, _ in kot]
             mu, mc = sum(us) / len(us), sum(cx) / len(cx)
             var = sum((u - mu) ** 2 for u in us) or 1e-6
             b = sum((u - mu) * (c - mc) for u, c in zip(us, cx)) / var
-            xa, xb = mc + b * (0 - mu) - cw / 2, mc + b * (L - mu) - cw / 2
+            lg = max(k["w"] for _, k in kot) * sw / 2
+            xa, xb = (posisi_footage(c - lg, c + lg, sw, cw) for c in (mc + b * (0 - mu), mc + b * (L - mu)))
     else:
         xa = xb = (sw - cw) / 2
         y0 = (sh - ch) / 2
@@ -755,7 +778,7 @@ def siapkan(job_dir: Path, deteksi=deteksi_orang) -> int:
             info = probe(p)
             rj = rencana_jalan(p, info, deteksi(p, tmp), spb, target.get(fid))
             if not rj["deteksi"]:
-                peringatan.append({"level": "warn", "jenis": "orang", "teks": f"{p.name}: orang tidak terdeteksi, crop di tengah"})
+                peringatan.append({"level": "warn", "jenis": "orang", "teks": f"{p.name}: {teks_tanpa_orang(p)}"})
             items.append({"footage": fid, "nama": p.name, "sumber": {"lebar": info["lebar"], "tinggi": info["tinggi"], "fps": round(info["fps"], 3),
                                                                       "durasi": round(info["durasi"], 3)},
                           "jalan": rj})
@@ -1401,7 +1424,7 @@ def siapkan_pola(job_dir: Path, job: dict, o: dict, out: Path, deteksi=deteksi_o
                 peringatan.append({"level": "info", "jenis": "lambat_dikurangi", "teks": f"adegan {i + 1}: jalannya hanya {a['jalan_ketukan']} ketukan, jadi melambatnya "
                                    + (f"dipendekkan jadi {lb} ketukan" if lb else "dilewati")})
             if not rj["deteksi"]:
-                peringatan.append({"level": "warn", "jenis": "orang", "teks": f"adegan {i + 1} ({fid}): orang tidak terdeteksi, crop di tengah"})
+                peringatan.append({"level": "warn", "jenis": "orang", "teks": f"adegan {i + 1} ({fid}): {teks_tanpa_orang(p)}"})
             items.append({"footage": aid, "adegan": aid, "sumber_footage": fid, "nama": p.name,
                           "sumber": {"lebar": info["lebar"], "tinggi": info["tinggi"], "fps": round(info["fps"], 3), "durasi": round(info["durasi"], 3)},
                           "jalan": rj, "diam_ketukan": a["diam_ketukan"], "terkunci": aid in kunci, "perlu_gambar": perlu[aid],

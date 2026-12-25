@@ -1103,6 +1103,58 @@ class BatasThreadFfmpeg(unittest.TestCase):
                 self.assertEqual(beban.thread_dipakai(), harapan, minta)
 
 
+class PosisiSesuaiFootage(unittest.TestCase):
+    """Letak model di hasil = letaknya di footage, bukan selalu ditarik ke tengah (owner 25 Des 2026)."""
+
+    INFO = {"durasi": 4.0, "fps": 30.0, "lebar": 1080, "tinggi": 1920}
+
+    def rencana(self, x0, x1, w=0.16, h=0.3, info=None):
+        titik = [{"t": t / 6, "x": x0 + (x1 - x0) * t / 24, "y": 0.4, "w": w, "h": h, "skor": 0.8} for t in range(25)]
+        with unittest.mock.patch.object(outfit, "tajam", return_value=100.0):
+            return outfit.rencana_jalan(Path("x.mp4"), info or self.INFO, [{"id": "p", "label": "person", "titik": titik}], 0.5, None, jumlah=4)
+
+    def test_model_di_kiri_tetap_kiri_di_kanan_tetap_kanan(self):
+        for x in (0.10, 0.25, 0.42, 0.60, 0.74):
+            r = self.rencana(x, x)
+            self.assertLess(r["crop"]["w"], 1080)  # tetap diperbesar
+            k = r["kotak"]
+            self.assertAlmostEqual(k["x"] + k["w"] / 2, x + 0.08, delta=0.05, msg=str(x))
+
+    def test_model_selalu_utuh_di_dalam_gambar(self):
+        for x in (0.0, 0.03, 0.5, 0.81, 0.84):
+            c = self.rencana(x, x)["crop"]
+            self.assertLessEqual(c["x_awal"], x * 1080 + 1)
+            self.assertGreaterEqual(c["x_awal"] + c["w"], (x + 0.16) * 1080 - 1)
+
+    def test_model_berjalan_menyeberang_diikuti_dan_tidak_terpotong(self):
+        lebar = {"durasi": 4.0, "fps": 30.0, "lebar": 1920, "tinggi": 1080}
+        r = self.rencana(0.05, 0.85, w=0.08, h=0.5, info=lebar)
+        c = r["crop"]
+        self.assertGreater(c["x_akhir"], c["x_awal"] + 200)
+        for tepi, t in ((c["x_awal"], r["mulai"]), (c["x_akhir"], r["mulai"] + 2.0)):
+            x = (0.05 + 0.80 * t / 4) * 1920
+            self.assertLessEqual(tepi, x + 2)
+            self.assertGreaterEqual(tepi + c["w"], x + 0.08 * 1920 - 2)
+
+    def test_peringatan_membedakan_alat_rusak_dan_tanpa_orang(self):
+        v = Path("x.mp4")
+
+        def palsu(kode):
+            def jalan(cmd, **kw):
+                if kode == 0:
+                    Path(cmd[3]).write_text('{"jalur": []}', encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, kode, "", "libEGL.so.1: cannot open")
+            return jalan
+
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(outfit, "VISUAL_PY", Path(sys.executable)):
+            with unittest.mock.patch.object(outfit.subprocess, "run", palsu(1)):
+                self.assertEqual(outfit.deteksi_orang(v, Path(d)), [])
+            self.assertIn("gagal jalan", outfit.teks_tanpa_orang(v))
+            with unittest.mock.patch.object(outfit.subprocess, "run", palsu(0)):
+                self.assertEqual(outfit.deteksi_orang(v, Path(d)), [])
+            self.assertIn("tidak ada orang", outfit.teks_tanpa_orang(v))
+
+
 class WaktuAktifPenutup(unittest.TestCase):
     """waktu_aktif menangkap gerakan pelan (pudar) yang selisih antar-framenya kecil tetapi menumpuk."""
 
