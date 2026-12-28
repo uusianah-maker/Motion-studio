@@ -66,8 +66,17 @@ POLA = {"jalan": (4, 3), "diam": 4, "end": 4}  # ketukan: jalan 4 (atau 3 kalau 
 API_W, API_H = 1024, 1536  # ukuran edit gambar API (2:3); frame 9:16 diberi bingkai kiri-kanan
 PAD_W = int(round(H * API_W / API_H))  # 1280: lebar frame + bingkai pada tinggi 1920
 DETEKSI_HZ = 6.0
-FONT = next((p for p in ("C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") if Path(p).exists()), None)
-FONT_B = next((p for p in ("C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if Path(p).exists()), None)
+
+
+def cari_huruf(env: str, *calon: str) -> str | None:
+    """Berkas huruf pertama yang ada: setelan server (env), Arial di Windows, lalu huruf bawaan Linux."""
+    return next((p for p in (os.environ.get(env), *calon) if p and Path(p).is_file()), None)
+
+
+FONT = cari_huruf("MOTION_FONT_REGULAR", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+FONT_B = cari_huruf("MOTION_FONT", "C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 VISUAL_PY = Path(os.environ.get("MOTION_VISUAL_PY") or venv_py(TOOLS / "visual-venv"))
 
 
@@ -928,7 +937,7 @@ def end_card(looks: list[dict], judul: str, sub: str, keluar: Path) -> None:
     import numpy as np
 
     def font(p, n):
-        return ImageFont.truetype(p, n) if p else ImageFont.load_default()
+        return ImageFont.truetype(p, n) if p else ImageFont.load_default(n)
 
     def bersih(path):
         src = Image.open(path)

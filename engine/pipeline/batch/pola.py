@@ -277,7 +277,7 @@ def _ukuran(lebar: int, tinggi: int, sisi: int) -> tuple[int, int]:
 def _label(im, teks: str, besar: bool = False):
     from PIL import ImageDraw, ImageFont
     dr = ImageDraw.Draw(im)
-    f = ImageFont.truetype(FONT, 20 if besar else 16) if FONT else ImageFont.load_default()
+    f = ImageFont.truetype(FONT, 20 if besar else 16) if FONT else ImageFont.load_default(20 if besar else 16)
     box = dr.textbbox((0, 0), teks, font=f)
     w, h = box[2] - box[0] + 8, box[3] - box[1] + 6
     dr.rectangle((0, 0, w, h), fill=(0, 0, 0))

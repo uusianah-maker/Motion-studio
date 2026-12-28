@@ -1155,6 +1155,44 @@ class PosisiSesuaiFootage(unittest.TestCase):
             self.assertIn("tidak ada orang", outfit.teks_tanpa_orang(v))
 
 
+class HurufPenutup(unittest.TestCase):
+    """Tulisan penutup katalog harus besar di server mana pun (dulu huruf tidak ketemu di Linux = tulisan 10 titik)."""
+
+    def test_urutan_pencarian(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.ttf", Path(d) / "b.ttf"
+            a.touch(); b.touch()  # noqa: E702
+            with unittest.mock.patch.dict(os.environ, {"UJI_HURUF": str(a)}):
+                self.assertEqual(outfit.cari_huruf("UJI_HURUF", str(b)), str(a))
+            with unittest.mock.patch.dict(os.environ, {"UJI_HURUF": str(Path(d) / "hilang.ttf")}):
+                self.assertEqual(outfit.cari_huruf("UJI_HURUF", str(b)), str(b))
+            with unittest.mock.patch.dict(os.environ):
+                os.environ.pop("UJI_HURUF", None)
+                self.assertIsNone(outfit.cari_huruf("UJI_HURUF", str(Path(d) / "hilang.ttf")))
+
+    def test_huruf_ada_di_mesin_ini(self):
+        self.assertTrue(outfit.FONT and outfit.FONT_B)
+
+    def _tinggi_judul(self):
+        import numpy as np
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            foto = Path(d) / "k.png"
+            Image.new("RGB", (300, 400), (30, 60, 120)).save(foto)
+            lk = {"atasan": {"path": str(foto), "nama_produk": "Kemeja", "warna": "Navy"}}
+            outfit.end_card([lk], "JUDUL", "sub", Path(d) / "e.png")
+            a = np.asarray(Image.open(Path(d) / "e.png").convert("L")).astype(int)[300:465]
+            ys = np.where((a < 120).any(axis=1))[0]
+            return int(ys.max() - ys.min() + 1)
+
+    def test_judul_besar(self):
+        self.assertGreater(self._tinggi_judul(), 60)
+
+    def test_judul_tetap_besar_tanpa_berkas_huruf(self):
+        with unittest.mock.patch.object(outfit, "FONT", None), unittest.mock.patch.object(outfit, "FONT_B", None):
+            self.assertGreater(self._tinggi_judul(), 60)
+
+
 class WaktuAktifPenutup(unittest.TestCase):
     """waktu_aktif menangkap gerakan pelan (pudar) yang selisih antar-framenya kecil tetapi menumpuk."""
 
