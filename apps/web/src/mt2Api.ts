@@ -8,6 +8,8 @@ import type {
   Mt2AdeganPilihan,
   Mt2AtributBadan,
   Mt2AturProyek,
+  Mt2CadanganAtur,
+  Mt2CadanganBaru,
   Mt2CatatanKeputusan,
   Mt2GerakPilihan,
   Mt2JenisProduk,
@@ -67,6 +69,12 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
     slotKunci: (slot: Mt2SlotId, api_key: string | null) => call<{ slot: Mt2SlotView }>('POST', `/api/ai/mt2-slot/${slot}/kunci`, { json: { api_key } }).then((r) => r.slot),
     slotTes: (slot: Mt2SlotId) => call<{ slot: Mt2SlotView }>('POST', `/api/ai/mt2-slot/${slot}/tes`, { json: {} }).then((r) => r.slot),
     slotAtur: (slot: Mt2SlotId, atur: Mt2SlotAtur) => call<{ slot: Mt2SlotView }>('POST', `/api/ai/mt2-slot/${slot}/atur`, { json: atur }).then((r) => r.slot),
+
+    // spare 9router keys behind GPT Image: every call answers the whole list
+    cadanganBaru: (b: Mt2CadanganBaru) => call<Mt2SlotDaftar>('POST', '/api/ai/mt2-slot/cadangan', { json: b }),
+    cadanganAtur: (id: string, a: Mt2CadanganAtur) => call<Mt2SlotDaftar>('POST', `/api/ai/mt2-slot/cadangan/${e(id)}/atur`, { json: a }),
+    cadanganTes: (id: string) => call<Mt2SlotDaftar>('POST', `/api/ai/mt2-slot/cadangan/${e(id)}/tes`, { json: {} }),
+    cadanganHapus: (id: string) => call<Mt2SlotDaftar>('POST', `/api/ai/mt2-slot/cadangan/${e(id)}/hapus`, { json: {} }),
 
     // ---- background tasks
     tugas: (q: { project_id?: string; brand_id?: string } = {}) => {

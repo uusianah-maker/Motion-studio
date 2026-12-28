@@ -10,6 +10,7 @@ import {
   ARAH_BADAN,
   MT2_GAMBAR_KOSONG,
   MT2_LOKASI_PRESET,
+  MT2_MAKS_CADANGAN,
   MT2_MAKS_VARIASI,
   MT2_NILAI_QC,
   SUDUT_MUKA,
@@ -28,6 +29,7 @@ import type {
   Mt2JenisBiaya,
   Mt2JenisTugas,
   Mt2Karakter,
+  Mt2KunciCadangan,
   Mt2Lokasi,
   Mt2MesinGambar,
   Mt2Musik,
@@ -260,6 +262,10 @@ const slotAwal = (): Mt2SlotView[] => [
   { slot: 'motion_control', penyedia: 'alatkreator', model: 'motion-control', key_hint: null, asal_kunci: 'tidak_ada', status: 'belum_diisi', pesan: null, dites_at: null, harga: null, catatan: null, alamat: 'https://api.alatkreator.com' },
   { slot: 'penilai', penyedia: null, model: null, key_hint: null, asal_kunci: 'tidak_ada', status: 'belum_diisi', pesan: null, dites_at: null, harga: null, catatan: null },
 ];
+const cadanganAwal = (): Mt2KunciCadangan[] => [
+  { id: 'cad1', nama: '9router kantor', alamat: 'http://192.168.1.20:20128', model: 'cx/gpt-image-2', key_hint: '…7kQm', aktif: true, status: 'tersambung', pesan: 'Tes berhasil (demo)', dites_at: now() - 3_600_000 },
+  { id: 'cad2', nama: '9router rumah', alamat: 'http://192.168.1.30:20128', model: 'cx/gpt-image-2', key_hint: '…p2Zd', aktif: false, status: 'belum_dites', pesan: null, dites_at: null },
+];
 const HARGA_GAMBAR = 1300;
 
 export function createDemoMt2(): Mt2Api {
@@ -268,6 +274,8 @@ export function createDemoMt2(): Mt2Api {
   const pustaka = buatPustaka();
   const proyekMap = new Map<string, Proj>([['mt2-demo', mulaiProyekContoh()]]);
   const slots = slotAwal();
+  const cadangan = cadanganAwal();
+  let cadSeq = cadangan.length;
   let batasHarian: number | null = 300_000;
   let batasPermintaan: number | null = 50_000;
   let terpakai = 12_000;
@@ -427,11 +435,31 @@ export function createDemoMt2(): Mt2Api {
   const ringkas = (p: Proj): Mt2ProyekRingkas => ({ project_id: p.inti.project_id, nama: p.nama, brand_id: p.inti.brand_id, karakter_id: p.inti.karakter_id, variasi_aktif: aktifV(p).length, hasil_siap: p.hasil.filter((h) => h.status === 'siap').length, langkah: langkahDari(p), updated_at: p.inti.updated_at });
   const gambarDariFile = (_f: File) => manualGambar(1);
   const slotView = (id: Mt2SlotId): Mt2SlotView => must(slots.find((s) => s.slot === id));
-  const daftarSlot = (): Mt2SlotDaftar => ({ slot: clone(slots), batas_harian: batasHarian, batas_permintaan: batasPermintaan, hari_ini: { terpakai, batas: batasHarian } });
+  const daftarSlot = (): Mt2SlotDaftar => ({ slot: clone(slots), batas_harian: batasHarian, batas_permintaan: batasPermintaan, hari_ini: { terpakai, batas: batasHarian }, cadangan: clone(cadangan) });
+  const cad = (id: string): Mt2KunciCadangan => must(cadangan.find((c) => c.id === id), 'Kunci cadangan tidak ditemukan');
+  const petunjuk = (key: string): string => {
+    const k = key.trim();
+    if (k.length < 8) throw new ApiError(422, 'VALIDATION', 'Kunci terlalu pendek. Tempel kunci lengkap dari penyedia.');
+    return `…${k.slice(-4)}`;
+  };
+  const tesCad = (c: Mt2KunciCadangan) => {
+    c.status = 'tersambung';
+    c.dites_at = now();
+    c.pesan = 'Tes berhasil (demo: tidak ada panggilan sungguhan)';
+  };
+  const rapiAlamat = (a: string | null | undefined): string => {
+    const u = slotView('gpt_image');
+    return (a?.trim() || (u.penyedia === '9router' && u.alamat) || 'http://127.0.0.1:20128').replace(/\/+$/, '').replace(/\/v1$/, '');
+  };
+  const rapiModel = (m: string | null | undefined): string => {
+    const u = slotView('gpt_image');
+    if (m?.trim() && !m.includes('/')) throw new ApiError(422, 'VALIDATION', 'Nama model harus memakai awalan, misalnya cx/gpt-image-2');
+    return m?.trim() || (u.penyedia === '9router' && u.model) || 'cx/gpt-image-2';
+  };
   const mesinOk = (id: Mt2SlotId) => slotView(id).status === 'tersambung';
 
   const api: Mt2Api = {
-    mesin: async () => ({ gpt_image: mesinOk('gpt_image'), nano_9router: mesinOk('nano_9router'), nano_banana: mesinOk('nano_banana'), omni: mesinOk('omni'), motion_control: mesinOk('motion_control'), penilai: mesinOk('penilai'), biaya_hari_ini: { terpakai, batas: batasHarian, mata_uang: 'IDR' } }),
+    mesin: async () => ({ gpt_image: mesinOk('gpt_image') || cadangan.some((c) => c.aktif && c.status !== 'gagal'), nano_9router: mesinOk('nano_9router'), nano_banana: mesinOk('nano_banana'), omni: mesinOk('omni'), motion_control: mesinOk('motion_control'), penilai: mesinOk('penilai'), biaya_hari_ini: { terpakai, batas: batasHarian, mata_uang: 'IDR' } }),
     slot: async () => daftarSlot(),
     slotBatas: async (b, p) => {
       if (b !== null && (!Number.isFinite(b) || b < 0)) throw new ApiError(422, 'VALIDATION', 'Batas biaya harus angka 0 atau lebih.');
@@ -474,6 +502,43 @@ export function createDemoMt2(): Mt2Api {
       if (a.harga !== undefined) s.harga = a.harga;
       if (a.catatan !== undefined) s.catatan = a.catatan;
       return clone(s);
+    },
+    cadanganBaru: async (b) => {
+      if (cadangan.length >= MT2_MAKS_CADANGAN) throw new ApiError(422, 'VALIDATION', `Paling banyak ${MT2_MAKS_CADANGAN} kunci cadangan.`);
+      // The key itself is dropped here too.
+      const key_hint = petunjuk(b.api_key);
+      const n = ++cadSeq;
+      const c: Mt2KunciCadangan = { id: `cad${n}`, nama: b.nama?.trim() || `Cadangan ${n}`, alamat: rapiAlamat(b.alamat), model: rapiModel(b.model), key_hint, aktif: true, status: 'belum_dites', pesan: null, dites_at: null };
+      tesCad(c);
+      cadangan.push(c);
+      return daftarSlot();
+    },
+    cadanganAtur: async (id, a) => {
+      const c = cad(id);
+      if (a.api_key !== undefined) c.key_hint = petunjuk(a.api_key);
+      if (a.nama !== undefined) c.nama = a.nama.trim() || c.nama;
+      if (a.alamat !== undefined) c.alamat = rapiAlamat(a.alamat);
+      if (a.model !== undefined) c.model = rapiModel(a.model);
+      if (a.aktif !== undefined) c.aktif = a.aktif;
+      if (a.api_key !== undefined || a.alamat !== undefined || a.model !== undefined) tesCad(c);
+      if (a.geser) {
+        const i = cadangan.indexOf(c);
+        const j = i + (a.geser === 'naik' ? -1 : 1);
+        const lain = cadangan[j];
+        if (lain) {
+          cadangan[j] = c;
+          cadangan[i] = lain;
+        }
+      }
+      return daftarSlot();
+    },
+    cadanganTes: async (id) => {
+      tesCad(cad(id));
+      return daftarSlot();
+    },
+    cadanganHapus: async (id) => {
+      cadangan.splice(cadangan.indexOf(cad(id)), 1);
+      return daftarSlot();
     },
     tugas: async (q = {}) => clone(tugas.filter((t) => (!q.project_id || t.project_id === q.project_id) && (!q.brand_id || t.brand_id === q.brand_id)).slice(-60)),
     batalTugas: async (id) => batalKerja((t) => t.tugas_id === id) > 0,

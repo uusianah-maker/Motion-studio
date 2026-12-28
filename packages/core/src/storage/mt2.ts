@@ -541,6 +541,45 @@ export interface Mt2SlotDaftar {
   /** Spend cap for one approved run ("per permintaan", IDR); null = none. */
   batas_permintaan: number | null;
   hari_ini: { terpakai: number; batas: number | null };
+  /** Spare 9router keys behind GPT Image, in the order they are tried. */
+  cadangan: Mt2KunciCadangan[];
+}
+
+/** Most spare 9router keys one site keeps. */
+export const MT2_MAKS_CADANGAN = 20;
+/**
+ * One spare 9router key (owner 28 Des). GPT Image tries the main key first, then the active spares in list order.
+ * Never carries the key itself.
+ */
+export interface Mt2KunciCadangan {
+  id: string;
+  nama: string;
+  /** 9router address, no trailing slash, no /v1. */
+  alamat: string;
+  /** "provider/model"; the server fills its default. */
+  model: string;
+  /** "…abcd" */
+  key_hint: string;
+  aktif: boolean;
+  status: 'belum_dites' | 'tersambung' | 'gagal';
+  pesan: string | null;
+  dites_at: number | null;
+}
+/** POST /api/ai/mt2-slot/cadangan. `alamat` / `model` empty = same as the main GPT Image slot, else the 9router defaults. */
+export interface Mt2CadanganBaru {
+  nama?: string | null;
+  api_key: string;
+  alamat?: string | null;
+  model?: string | null;
+}
+/** POST /api/ai/mt2-slot/cadangan/:id/atur. Only given fields change; `geser` moves it one place. */
+export interface Mt2CadanganAtur {
+  nama?: string;
+  api_key?: string;
+  alamat?: string | null;
+  model?: string | null;
+  aktif?: boolean;
+  geser?: 'naik' | 'turun';
 }
 /** POST /api/ai/mt2-slot/:slot/atur — every field optional; null clears it. */
 export interface Mt2SlotAtur {

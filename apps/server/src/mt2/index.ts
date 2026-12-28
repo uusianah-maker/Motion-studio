@@ -48,7 +48,7 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
   const slots = await openMt2Slot({ stateDir: opts.stateDir, secretKeyEnv: opts.secretKeyEnv, imageAi: opts.imageAi, aiStore: opts.aiStore, now });
   const mesin =
     opts.mesin ??
-    createMt2Mesin({ slots, imageAi: opts.imageAi, aiStore: opts.aiStore, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.devEndpoints ? { devEndpoints: true } : {}), ...(opts.sleep ? { sleep: opts.sleep } : {}) });
+    createMt2Mesin({ slots, imageAi: opts.imageAi, aiStore: opts.aiStore, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.devEndpoints ? { devEndpoints: true } : {}), ...(opts.sleep ? { sleep: opts.sleep } : {}), now });
   const antrean = createMt2Antrean({ now, ...(opts.onError ? { onError: opts.onError } : {}) });
   const biaya = createMt2Biaya({ stateDir: opts.stateDir, batasHarian: () => slots.batasHarian(), batasPermintaan: () => slots.batasPermintaan(), menunggu: () => antrean.biayaAktif(), now });
   const konfirmasi = createMt2Konfirmasi({ mesin, biaya, now });
@@ -100,7 +100,7 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
     slots,
     /** GPT Image for the rest of the app (Beat Spot Ganti Outfit), with its errors in that module's own type. */
     gambar: {
-      siap: async () => !!(await slots.muat('gpt_image')),
+      siap: async () => (await slots.rantaiGambar()).length > 0,
       buat: async (i: ImageEditInput) => {
         try {
           return await mesin.buatGambar({ mesin: 'gpt_image', prompt: i.prompt, acuan: i.images, ukuran: i.size === '1024x1024' ? '1024x1024' : '1024x1536', ...(i.signal ? { signal: i.signal } : {}) });

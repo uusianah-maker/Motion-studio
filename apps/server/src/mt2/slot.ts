@@ -11,7 +11,7 @@ import { readJsonBody } from '../http.js';
 import { onlyKeys } from '../routes.js';
 import { type SecretBox, createSecretBox, loadSecretKey } from '../secrets.js';
 import { terpakaiHariIniFile } from './biaya.js';
-import { MT2_SLOT, type Mt2SlotAtur, type Mt2SlotDaftar, type Mt2SlotId, type Mt2SlotView } from './kontrak.js';
+import { MT2_MAKS_CADANGAN, MT2_SLOT, type Mt2CadanganAtur, type Mt2CadanganBaru, type Mt2KunciCadangan, type Mt2SlotAtur, type Mt2SlotDaftar, type Mt2SlotId, type Mt2SlotView } from './kontrak.js';
 
 /**
  * Motion Transfer v2 AI key slots (team kunci-karakter-lokasi; PRD §7, DESAIN-TEKNIS §6).
@@ -47,6 +47,8 @@ export interface Mt2SlotMuat {
   target?: CallTarget;
   /** Judge slot only: shown name of the text provider / connection. */
   label?: string;
+  /** Set on a spare 9router key; `gagal` = its last connection test failed. */
+  cadangan?: { id: string; gagal: boolean };
 }
 
 export interface Mt2SlotStore {
@@ -73,6 +75,16 @@ export interface Mt2SlotStore {
   view(slot: Mt2SlotId): Promise<Mt2SlotView>;
   /** Is there a text connection ("Tempel API key") with this id? */
   punyaSambungan(id: string): boolean;
+  /** GPT Image keys in the order they are tried: the main one (if usable), then the active spares. Server side only. */
+  rantaiGambar(): Promise<Mt2SlotMuat[]>;
+  /** Spare keys as the owner sees them (never a key). */
+  cadangan(): Mt2KunciCadangan[];
+  /** Returns the new id. */
+  tambahCadangan(b: Mt2CadanganBaru): Promise<string>;
+  /** true = the key or address changed, so it should be tested again. */
+  aturCadangan(id: string, a: Mt2CadanganAtur): Promise<boolean>;
+  tesCadangan(id: string, opts?: { fetchImpl?: typeof fetch }): Promise<void>;
+  hapusCadangan(id: string): Promise<void>;
 }
 
 interface SlotData {
@@ -90,18 +102,30 @@ interface SlotData {
   key_hint: string | null;
   last_test: { at: number; ok: boolean; message: string } | null;
 }
+interface CadanganData {
+  id: string;
+  nama: string;
+  alamat: string;
+  model: string;
+  sealed_key: string;
+  key_hint: string;
+  aktif: boolean;
+  last_test: SlotData['last_test'];
+}
 interface FileShape {
   version: 1;
+  cadangan: CadanganData[];
   batas_harian: number | null;
   batas_permintaan: number | null;
   slots: Record<Mt2SlotId, SlotData>;
   updated_at: number;
 }
 const SLOT_KOSONG = (): SlotData => ({ penyedia: null, model: null, model_terdeteksi: null, tujuan: null, harga: null, catatan: null, alamat: null, sealed_key: null, key_hint: null, last_test: null });
-const KOSONG = (): FileShape => ({ version: 1, batas_harian: null, batas_permintaan: null, slots: { gpt_image: SLOT_KOSONG(), nano_9router: SLOT_KOSONG(), nano_banana: SLOT_KOSONG(), omni: SLOT_KOSONG(), motion_control: SLOT_KOSONG(), penilai: SLOT_KOSONG() }, updated_at: 0 });
+const KOSONG = (): FileShape => ({ version: 1, cadangan: [], batas_harian: null, batas_permintaan: null, slots: { gpt_image: SLOT_KOSONG(), nano_9router: SLOT_KOSONG(), nano_banana: SLOT_KOSONG(), omni: SLOT_KOSONG(), motion_control: SLOT_KOSONG(), penilai: SLOT_KOSONG() }, updated_at: 0 });
 const aadOf = (slot: Mt2SlotId) => `mt2-slot/${slot}`;
 const LOOPBACK_RE = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?(\/[A-Za-z0-9._~/-]*)?$/;
 const bad = (msg: string) => new ApiError(422, 'EDIT_INVALID', msg);
+const aadCadangan = (id: string) => `mt2-slot/cadangan/${id}`;
 
 /** 9router (local AI router, e.g. Codex subscription): default address on this PC + default picture model. */
 export const ALAMAT_9ROUTER = 'http://127.0.0.1:20128';
@@ -186,6 +210,8 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
     for (const s of MT2_SLOT) data.slots[s] = { ...SLOT_KOSONG(), ...(parsed.slots?.[s] ?? {}) };
     // Fail closed: a key sealed with another server key is unusable (never silently dropped).
     for (const s of MT2_SLOT) if (data.slots[s].sealed_key) (await getBox()).open(data.slots[s].sealed_key!, aadOf(s));
+    data.cadangan = Array.isArray(parsed.cadangan) ? parsed.cadangan : [];
+    for (const c of data.cadangan) (await getBox()).open(c.sealed_key, aadCadangan(c.id));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`Kunci API Motion Transfer tidak bisa dibuka (${file}): file rusak atau kunci enkripsi berbeda`);
   }
@@ -366,6 +392,46 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
     }
   }
 
+  const cariCadangan = (id: string): CadanganData => {
+    const c = data.cadangan.find((x) => x.id === id);
+    if (!c) throw new ApiError(404, 'NOT_FOUND', 'Kunci cadangan tidak ada');
+    return c;
+  };
+
+  /** Empty address / model of a spare = the one of the main slot when that is 9router, else the default. */
+  const bawaanCadangan = () => {
+    const g = data.slots.gpt_image.penyedia === '9router' ? data.slots.gpt_image : null;
+    return { alamat: g?.alamat ?? ALAMAT_9ROUTER, model: g?.model?.includes('/') ? g.model : MODEL_9ROUTER };
+  };
+
+  // Call without any await before the change is stored, so two requests cannot both pass.
+  const tolakKembar = (box: SecretBox, utama: Mt2SlotMuat | null, kunci: string, alamat: string, kecuali: string | null) => {
+    if (utama?.penyedia === '9router' && utama.kunci === kunci && utama.alamat === alamat) throw bad('Kunci dan alamat ini sama dengan kunci utama GPT Image');
+    if (data.cadangan.some((c) => c.id !== kecuali && c.alamat === alamat && box.open(c.sealed_key, aadCadangan(c.id)) === kunci)) throw bad('Kunci dan alamat ini sudah ada di daftar cadangan');
+  };
+
+  const rantaiGambar = async (): Promise<Mt2SlotMuat[]> => {
+    const utama = await muat('gpt_image');
+    const aktif = data.cadangan.filter((c) => c.aktif);
+    if (!aktif.length) return utama ? [utama] : [];
+    const box = await getBox();
+    const harga = utama ? utama.harga : data.slots.gpt_image.harga;
+    const serep = aktif.map((c): Mt2SlotMuat => ({
+      slot: 'gpt_image',
+      kunci: box.open(c.sealed_key, aadCadangan(c.id)),
+      asal: 'sendiri',
+      hint: c.key_hint,
+      penyedia: '9router',
+      model: c.model,
+      harga,
+      catatan: null,
+      endpoint_dev: null,
+      alamat: c.alamat,
+      cadangan: { id: c.id, gagal: c.last_test?.ok === false },
+    }));
+    return utama ? [utama, ...serep] : serep;
+  };
+
   /** Judge with a freshly pasted key: find where it belongs by listing models only (free). */
   async function kenaliPenilai(key: string, fetchImpl: typeof fetch): Promise<{ tujuan: TujuanId; model: string } | { gagal: string }> {
     let gagal = 'Kunci ini ditolak oleh semua penyedia teks yang dikenal';
@@ -390,6 +456,78 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
     kunciUntuk: async (slot) => (await muat(slot))?.kunci || null,
     muat,
     punyaSambungan: (id) => !!opts.aiStore.find(id),
+    rantaiGambar,
+    cadangan: () =>
+      data.cadangan.map((c) => ({
+        id: c.id,
+        nama: c.nama,
+        alamat: c.alamat,
+        model: c.model,
+        key_hint: c.key_hint,
+        aktif: c.aktif,
+        status: c.last_test ? (c.last_test.ok ? 'tersambung' : 'gagal') : 'belum_dites',
+        pesan: c.last_test?.message ?? null,
+        dites_at: c.last_test?.at ?? null,
+      })),
+    async tambahCadangan(b) {
+      const box = await getBox();
+      const utama = await muat('gpt_image');
+      if (data.cadangan.length >= MT2_MAKS_CADANGAN) throw bad(`Kunci cadangan sudah penuh (maks ${MT2_MAKS_CADANGAN})`);
+      const bawaan = bawaanCadangan();
+      const alamat = b.alamat ?? bawaan.alamat;
+      tolakKembar(box, utama, b.api_key, alamat, null);
+      const id = `cd-${randomBytes(6).toString('hex')}`;
+      data.cadangan.push({ id, nama: b.nama || `Cadangan ${data.cadangan.length + 1}`, alamat, model: b.model ?? bawaan.model, sealed_key: box.seal(b.api_key, aadCadangan(id)), key_hint: hint(b.api_key), aktif: true, last_test: null });
+      await save();
+      return id;
+    },
+    async aturCadangan(id, a) {
+      const box = await getBox();
+      const utama = await muat('gpt_image');
+      const c = cariCadangan(id);
+      const bawaan = bawaanCadangan();
+      const lama = box.open(c.sealed_key, aadCadangan(id));
+      const kunci = a.api_key ?? lama;
+      const alamat = a.alamat === undefined ? c.alamat : (a.alamat ?? bawaan.alamat);
+      const model = a.model === undefined ? c.model : (a.model ?? bawaan.model);
+      const tesUlang = kunci !== lama || alamat !== c.alamat;
+      if (tesUlang) tolakKembar(box, utama, kunci, alamat, id);
+      if (tesUlang || model !== c.model) c.last_test = null;
+      if (kunci !== lama) {
+        c.sealed_key = box.seal(kunci, aadCadangan(id));
+        c.key_hint = hint(kunci);
+      }
+      c.alamat = alamat;
+      c.model = model;
+      if (a.nama !== undefined) c.nama = a.nama || `Cadangan ${data.cadangan.indexOf(c) + 1}`;
+      if (a.aktif !== undefined) c.aktif = a.aktif;
+      if (a.geser) {
+        const i = data.cadangan.indexOf(c);
+        const j = a.geser === 'naik' ? i - 1 : i + 1;
+        const lain = data.cadangan[j];
+        if (lain) {
+          data.cadangan[j] = c;
+          data.cadangan[i] = lain;
+        }
+      }
+      await save();
+      return tesUlang;
+    },
+    async tesCadangan(id, o = {}) {
+      const box = await getBox();
+      const c = cariCadangan(id);
+      const { sealed_key, alamat, model } = c;
+      const m: Mt2SlotMuat = { slot: 'gpt_image', kunci: box.open(sealed_key, aadCadangan(id)), asal: 'sendiri', hint: c.key_hint, penyedia: '9router', model, harga: null, catatan: null, endpoint_dev: null, alamat };
+      const r = await jalankanTes('gpt_image', m, o.fetchImpl ?? fetch, false);
+      // The entry may have changed while the check was running: an old result is dropped.
+      if (c.sealed_key !== sealed_key || c.alamat !== alamat || c.model !== model) return;
+      c.last_test = { at: now(), ok: r.ok, message: r.message };
+      await save();
+    },
+    async hapusCadangan(id) {
+      data.cadangan.splice(data.cadangan.indexOf(cariCadangan(id)), 1);
+      await save();
+    },
     batasHarian: async () => data.batas_harian,
     batasPermintaan: async () => data.batas_permintaan,
     hariIni: async () => ({ terpakai: await terpakaiHariIniFile(opts.stateDir, now), batas: data.batas_harian }),
@@ -466,15 +604,97 @@ const slotDari = (x: string | undefined): Mt2SlotId => {
   return x as Mt2SlotId;
 };
 
-/** GET /api/ai/mt2-slot · POST /api/ai/mt2-slot/batas · POST /api/ai/mt2-slot/:slot/{kunci,tes,atur} (owner only, roles.ts). */
+const kunciSah = (k: unknown): string => {
+  if (typeof k !== 'string' || k.length < 8 || k.length > 400 || /\s/.test(k)) throw bad('Kunci API tidak valid (8–400 karakter, tanpa spasi)');
+  return k;
+};
+const modelSah = (m: unknown): string | null => {
+  const v = m === '' ? null : m;
+  if (v !== null && (typeof v !== 'string' || v.length > 100 || /\s/.test(v))) throw bad('Model maks 100 karakter, tanpa spasi');
+  return v;
+};
+const alamatSah = (x: unknown): string | null => {
+  const v = x === '' ? null : x;
+  if (v !== null && (typeof v !== 'string' || v.length > 200)) throw bad('Alamat 9router maks 200 karakter');
+  const r = v === null ? null : rapikanAlamat(v);
+  if (v !== null && !r) throw bad('Alamat 9router tidak valid. Contoh: http://127.0.0.1:20128 (http hanya untuk PC ini / jaringan kantor, selain itu harus https)');
+  return r;
+};
+/** Name / address / model of a spare key; only the given fields are returned. */
+const isiCadangan = (body: Record<string, unknown>): { nama?: string; alamat?: string | null; model?: string | null } => {
+  const out: { nama?: string; alamat?: string | null; model?: string | null } = {};
+  if (body.nama !== undefined) {
+    const n = body.nama === null ? '' : body.nama;
+    if (typeof n !== 'string' || n.trim().length > 60) throw bad('Nama maks 60 karakter');
+    out.nama = n.trim();
+  }
+  if (body.alamat !== undefined) out.alamat = body.alamat === null ? null : alamatSah(body.alamat);
+  if (body.model !== undefined) {
+    out.model = body.model === null ? null : modelSah(body.model);
+    if (out.model !== null && !out.model.includes('/')) throw bad(`Nama model harus memakai awalan, misalnya ${MODEL_9ROUTER}`);
+  }
+  return out;
+};
+
+/** GET /api/ai/mt2-slot · POST /api/ai/mt2-slot/batas · POST /api/ai/mt2-slot/:slot/{kunci,tes,atur} · POST /api/ai/mt2-slot/cadangan[/:id/{atur,tes,hapus}] (owner only, roles.ts). */
 export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fetch; devEndpoints?: boolean; sleep?: (ms: number) => Promise<void> }): Route[] {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const dev = deps.devEndpoints === true;
   const daftar = async (): Promise<Mt2SlotDaftar> => {
     const h = await slots.hariIni();
-    return { slot: await slots.lihat(), batas_harian: h.batas, batas_permintaan: await slots.batasPermintaan(), hari_ini: h };
+    return { slot: await slots.lihat(), batas_harian: h.batas, batas_permintaan: await slots.batasPermintaan(), hari_ini: h, cadangan: slots.cadangan() };
   };
   return [
+    {
+      method: 'POST',
+      path: '/api/ai/mt2-slot/cadangan',
+      handle: async ({ req }) => {
+        const body = await readJsonBody(req);
+        onlyKeys(body, ['nama', 'api_key', 'alamat', 'model']);
+        const api_key = kunciSah(body.api_key);
+        const id = await slots.tambahCadangan({ ...isiCadangan(body), api_key });
+        await slots.tesCadangan(id, { fetchImpl });
+        return daftar();
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/ai/mt2-slot/cadangan/:id/atur',
+      handle: async ({ req, params }) => {
+        const body = await readJsonBody(req);
+        onlyKeys(body, ['nama', 'api_key', 'alamat', 'model', 'aktif', 'geser']);
+        const a: Mt2CadanganAtur = isiCadangan(body);
+        if (body.api_key !== undefined) a.api_key = kunciSah(body.api_key);
+        if (body.aktif !== undefined) {
+          if (typeof body.aktif !== 'boolean') throw bad('Pilihan aktif tidak valid');
+          a.aktif = body.aktif;
+        }
+        if (body.geser !== undefined) {
+          if (body.geser !== 'naik' && body.geser !== 'turun') throw bad('Arah geser harus naik atau turun');
+          a.geser = body.geser;
+        }
+        if (await slots.aturCadangan(params.id!, a)) await slots.tesCadangan(params.id!, { fetchImpl });
+        return daftar();
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/ai/mt2-slot/cadangan/:id/tes',
+      handle: async ({ req, params }) => {
+        onlyKeys(await readJsonBody(req), []);
+        await slots.tesCadangan(params.id!, { fetchImpl });
+        return daftar();
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/ai/mt2-slot/cadangan/:id/hapus',
+      handle: async ({ req, params }) => {
+        onlyKeys(await readJsonBody(req), []);
+        await slots.hapusCadangan(params.id!);
+        return daftar();
+      },
+    },
     { method: 'GET', path: '/api/ai/mt2-slot', handle: daftar },
     {
       method: 'POST',
@@ -508,8 +728,7 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
           await slots.setKunci(slot, null);
           return { slot: await slots.view(slot) };
         }
-        if (typeof k !== 'string' || k.length < 8 || k.length > 400 || /\s/.test(k)) throw bad('Kunci API tidak valid (8–400 karakter, tanpa spasi)');
-        await slots.setKunci(slot, k);
+        await slots.setKunci(slot, kunciSah(k));
         // Paste → tested at once (light check, nothing is made or billed).
         return { slot: await slots.tes(slot, { fetchImpl, devEndpoints: dev }) };
       },
@@ -541,9 +760,7 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
           a.penyedia = p;
         }
         if (body.model !== undefined) {
-          const m = body.model === '' ? null : body.model;
-          if (m !== null && (typeof m !== 'string' || m.length > 100 || /\s/.test(m))) throw bad('Model maks 100 karakter, tanpa spasi');
-          a.model = m;
+          a.model = modelSah(body.model);
         }
         if (body.harga !== undefined) {
           const h = body.harga;
@@ -567,9 +784,7 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
             await slots.atur(slot, a);
             return { slot: await slots.view(slot) };
           }
-          const r = v === null ? null : rapikanAlamat(v);
-          if (v !== null && !r) throw bad('Alamat 9router tidak valid. Contoh: http://127.0.0.1:20128 (http hanya untuk PC ini / jaringan kantor, selain itu harus https)');
-          a.alamat = r;
+          a.alamat = alamatSah(v);
         }
         await slots.atur(slot, a);
         return { slot: await slots.view(slot) };

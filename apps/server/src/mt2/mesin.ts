@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { AiCallError, completeJson, parseJsonObject } from '../ai/adapters.js';
 import { ImageGenError, type ImageAiStore, apimartEdit, beliapiTask, ratioOf } from '../ai/imageAi.js';
 import type { AiStore } from '../ai/store.js';
@@ -12,6 +13,8 @@ import { MODEL_9ROUTER, MODEL_NANO_9ROUTER, type Mt2SlotMuat, type Mt2SlotStore,
  *   or apimart (ai/imageAi.ts apimartEdit) — model from the slot, default gpt-image-1 / gpt-image-2.
  * - buatGambar gpt_image via 9router (local router, e.g. Codex subscription): JSON images/generations with the
  *   references as data URIs in `images` (9router has no images/edits); address + model from the slot.
+ * - gpt_image failover: spare 9router keys (slots.rantaiGambar) are tried only after a refusal that surely
+ *   made no picture (KunciDitolak), so one picture is never paid twice.
  * - buatGambar nano_9router: the same 9router door with Google's model ("ag/…", up to 10 references).
  * - buatGambar nano_banana: beliapiTask (ai/imageAi.ts) model nano-banana-2.1, max 4 references.
  * - gerakkan: beliapiTask model omni-1.2 (ai/videoAi.ts VIDEO_MODEL), mode 'sfv' (picture = first frame).
@@ -36,6 +39,35 @@ const MAKS_TUNGGU_VIDEO_MS = 20 * 60_000;
 const MAKS_TUNGGU_MC_MS = 190 * 60_000;
 const JEDA_CEK_MC_MS = 15_000;
 const MAKS_HASIL_MC_BYTES = 300 * 1024 * 1024;
+
+/** A key refused (401/402/403/429) is tried last for this long. */
+const ISTIRAHAT_KUNCI_MS = 10 * 60_000;
+const TOLAK_KUNCI = new Set([401, 402, 403, 429]);
+const MODEL_TAK_ADA = /no (active )?credentials|model not found|unknown model|model\b[^.]{0,60}not supported/i;
+/** 503 texts that may mean the picture was already being made (or refused for its content). */
+const MUNGKIN_JALAN = /time[d -]*out|ETIMEDOUT|ECONNRESET|socket|terminated|abort|safety|moderation|policy/i;
+const BELUM_TERSAMBUNG = /\b(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT)\b/;
+/**
+ * 9router answers 502 both when it never reached the provider (the text names the connect error) and when ChatGPT took
+ * the job but sent no picture ("Codex completed without an image…"): only the first is safe. 503 = no account was free.
+ */
+const AKUN_HABIS = /all accounts|unavailable|reset after/i;
+const takSampai = (status: number, teks: string): boolean => (status === 502 ? BELUM_TERSAMBUNG.test(teks) : status === 503 && AKUN_HABIS.test(teks) && !MUNGKIN_JALAN.test(teks));
+const belumTersambung = (e: unknown): boolean => {
+  const c = (e as { cause?: { code?: unknown; syscall?: unknown } } | null)?.cause;
+  return BELUM_TERSAMBUNG.test(String(c?.code)) || (c?.syscall === 'connect' && (c.code === 'EHOSTUNREACH' || c.code === 'ENETUNREACH'));
+};
+
+/** No picture was made or billed: the next key may be tried. `istirahat` = the key itself was refused. */
+class KunciDitolak extends Mt2MesinError {
+  constructor(
+    message: string,
+    kind: Mt2MesinError['kind'],
+    readonly istirahat = false,
+  ) {
+    super(message, kind);
+  }
+}
 
 /** A failed Motion Control job's reason (English, from the provider) → plain Indonesian for the team. */
 export function alasanMc(err: string): string {
@@ -133,9 +165,13 @@ export function tolakan9router(status: number, asli: string, msg: string): strin
   return `${akun} di 9router ditolak penyedianya (HTTP ${status}). Kunci 9router tidak bermasalah. Pilih mesin gambar lain dan hubungi owner untuk mengecek akunnya`;
 }
 
-export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStore; aiStore: AiStore; fetchImpl?: typeof fetch; devEndpoints?: boolean; sleep?: (ms: number) => Promise<void> }): Mt2MesinAi {
+export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStore; aiStore: AiStore; fetchImpl?: typeof fetch; devEndpoints?: boolean; sleep?: (ms: number) => Promise<void>; now?: () => number }): Mt2MesinAi {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const dev = deps.devEndpoints === true;
+  const now = deps.now ?? Date.now;
+  /** Fingerprint of a refused key -> until when it goes last. */
+  const istirahat = new Map<string, number>();
+  const sidik = (m: Mt2SlotMuat) => createHash('sha256').update(`${m.penyedia}\n${m.alamat ?? ''}\n${m.kunci}`).digest('hex');
 
   async function perlu(slot: Mt2SlotId, nama: string): Promise<Mt2SlotMuat> {
     const m = await deps.slots.muat(slot);
@@ -170,14 +206,15 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
       }
     } catch (e) {
       if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
-      throw new Mt2MesinError(`Tidak bisa menghubungi penyedia AI gambar (${e instanceof Error ? e.name : 'error'})`, 'jaringan');
+      const Galat = belumTersambung(e) ? KunciDitolak : Mt2MesinError;
+      throw new Galat(`Tidak bisa menghubungi penyedia AI gambar (${e instanceof Error ? e.name : 'error'})`, 'jaringan');
     }
     const body = (await r.json().catch(() => null)) as { data?: { b64_json?: unknown }[]; error?: { message?: unknown } } | null;
     if (!r.ok) {
       const mentah = (typeof body?.error?.message === 'string' ? body.error.message : `HTTP ${r.status}`).replaceAll(m.kunci || '\0', '…').replace(/\s+/g, ' ').slice(0, 140);
       const msg = terjemahDetail(mentah) ?? `HTTP ${r.status}`;
-      if (r.status === 401 || r.status === 403) throw new Mt2MesinError(`Kunci GPT Image ditolak penyedia (${msg})`, 'key');
-      if (r.status === 402 || r.status === 429) throw new Mt2MesinError(`Kuota / saldo / batas kecepatan penyedia tercapai (${msg})`, 'quota');
+      if (r.status === 401 || r.status === 403) throw new KunciDitolak(`Kunci GPT Image ditolak penyedia (${msg})`, 'key', true);
+      if (r.status === 402 || r.status === 429) throw new KunciDitolak(`Kuota / saldo / batas kecepatan penyedia tercapai (${msg})`, 'quota', true);
       if (r.status === 400 && /safety|moderation|policy/i.test(mentah)) throw new Mt2MesinError(`Ditolak aturan penyedia (${msg})`, 'ditolak');
       throw new Mt2MesinError(`Penyedia AI gambar gagal (${msg})`, 'lain');
     }
@@ -202,19 +239,23 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
       });
     } catch (e) {
       if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
-      throw new Mt2MesinError(`Tidak bisa menghubungi 9router (${e instanceof Error ? e.name : 'error'}). Pastikan 9router menyala di PC itu`, 'jaringan');
+      const Galat = belumTersambung(e) ? KunciDitolak : Mt2MesinError;
+      throw new Galat(`Tidak bisa menghubungi 9router (${e instanceof Error ? e.name : 'error'}). Pastikan 9router menyala di PC itu`, 'jaringan');
     }
     const body = (await r.json().catch(() => null)) as { data?: { b64_json?: unknown; url?: unknown }[]; error?: { message?: unknown } | string } | null;
     if (!r.ok) {
       const err = typeof body?.error === 'string' ? body.error : body?.error?.message;
       const mentah = (typeof err === 'string' ? err : `HTTP ${r.status}`).replaceAll(m.kunci || '\0', '…').replace(/\s+/g, ' ').slice(0, 140);
       const msg = terjemahDetail(mentah) ?? `HTTP ${r.status}`;
-      if (r.status === 401 || r.status === 403) throw new Mt2MesinError(tolakan9router(r.status, typeof err === 'string' ? err : '', msg), 'key');
-      if (r.status === 402 || r.status === 429) throw new Mt2MesinError(`Kuota / batas kecepatan 9router tercapai (${msg})`, 'quota');
+      if (r.status === 401 || r.status === 403) throw new KunciDitolak(tolakan9router(r.status, typeof err === 'string' ? err : '', msg), 'key', true);
+      if (r.status === 402 || r.status === 429) throw new KunciDitolak(`Kuota / batas kecepatan 9router tercapai (${msg})`, 'quota', true);
+      const penuh = typeof err === 'string' ? err : '';
+      const takDibuat = ((r.status === 400 || r.status === 404) && MODEL_TAK_ADA.test(penuh)) || takSampai(r.status, penuh);
+      const Galat = takDibuat ? KunciDitolak : Mt2MesinError;
       if (google && /no credentials|no active credentials/i.test(mentah)) throw new Mt2MesinError('Akun Google belum tersambung di 9router. Sambungkan di halaman 9router, atau pilih mesin gambar lain', 'config');
-      if (/no credentials|model not found|missing model|not supported|unknown model/i.test(mentah)) throw new Mt2MesinError(`Nama model "${model}" tidak dikenali 9router. ${google ? 'Cek nama model Google di halaman 9router' : `Pakai model Codex, misalnya ${MODEL_9ROUTER}`}`, 'config');
+      if (/no credentials|model not found|missing model|not supported|unknown model/i.test(mentah)) throw new Galat(`Nama model "${model}" tidak dikenali 9router. ${google ? 'Cek nama model Google di halaman 9router' : `Pakai model Codex, misalnya ${MODEL_9ROUTER}`}`, 'config');
       if (r.status === 400 && /safety|moderation|policy/i.test(mentah)) throw new Mt2MesinError(`Ditolak aturan penyedia (${msg})`, 'ditolak');
-      throw new Mt2MesinError(`9router gagal membuat gambar (${msg})`, 'lain');
+      throw new Galat(`9router gagal membuat gambar (${msg})`, 'lain');
     }
     const d = body?.data?.[0];
     if (typeof d?.b64_json === 'string' && d.b64_json) return { bytes: Buffer.from(d.b64_json, 'base64'), model };
@@ -230,8 +271,28 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
     throw new Mt2MesinError('9router tidak mengirim gambar', 'lain');
   }
 
-  const apimartGambar = (m: Mt2SlotMuat, i: MintaGambar) =>
-    apimartEdit(m.kunci, basisPenyedia('apimart', m.endpoint_dev, dev), m.model ?? 'gpt-image-2', { images: i.acuan, prompt: i.prompt, size: i.ukuran, ...(i.signal ? { signal: i.signal } : {}) }, fetchImpl, deps.sleep);
+  async function apimartGambar(m: Mt2SlotMuat, i: MintaGambar): Promise<{ bytes: Buffer; model: string }> {
+    // Only the submit (the one POST) decides: once apimart has the job, a later failure may be billed.
+    let status = 0;
+    let putus = false;
+    const intip = (async (url: string | URL | Request, init?: RequestInit) => {
+      const kirim = init?.method === 'POST';
+      try {
+        const r = await fetchImpl(url, init);
+        if (kirim) status = r.status;
+        return r;
+      } catch (e) {
+        if (kirim) putus = belumTersambung(e);
+        throw e;
+      }
+    }) as typeof fetch;
+    try {
+      return await apimartEdit(m.kunci, basisPenyedia('apimart', m.endpoint_dev, dev), m.model ?? 'gpt-image-2', { images: i.acuan, prompt: i.prompt, size: i.ukuran, ...(i.signal ? { signal: i.signal } : {}) }, intip, deps.sleep);
+    } catch (e) {
+      if (e instanceof ImageGenError && !i.signal?.aborted && (putus || TOLAK_KUNCI.has(status))) throw new KunciDitolak(bersih(e.message, m.kunci), e.kind, !putus);
+      throw e;
+    }
+  }
 
   async function nanoGambar(m: Mt2SlotMuat, i: MintaGambar): Promise<{ bytes: Buffer; model: string }> {
     const model = m.model ?? 'nano-banana-2.1';
@@ -249,11 +310,12 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
         return v.asal_kunci !== 'tidak_ada' && v.status !== 'gagal';
       };
       const h = await deps.slots.hariIni();
-      return { gpt_image: await siap('gpt_image'), nano_9router: (await deps.slots.view('nano_9router')).status === 'tersambung', nano_banana: await siap('nano_banana'), omni: await siap('omni'), motion_control: await siap('motion_control'), penilai: await siap('penilai'), biaya_hari_ini: { terpakai: h.terpakai, batas: h.batas, mata_uang: 'IDR' } };
+      const cadanganSiap = (await deps.slots.rantaiGambar()).some((m) => m.cadangan && !m.cadangan.gagal);
+      return { gpt_image: (await siap('gpt_image')) || cadanganSiap, nano_9router: (await deps.slots.view('nano_9router')).status === 'tersambung', nano_banana: await siap('nano_banana'), omni: await siap('omni'), motion_control: await siap('motion_control'), penilai: await siap('penilai'), biaya_hari_ini: { terpakai: h.terpakai, batas: h.batas, mata_uang: 'IDR' } };
     },
 
     async harga() {
-      const [g, r, n, o, mc] = await Promise.all([deps.slots.muat('gpt_image'), deps.slots.muat('nano_9router'), deps.slots.muat('nano_banana'), deps.slots.muat('omni'), deps.slots.muat('motion_control')]);
+      const [[g], r, n, o, mc] = await Promise.all([deps.slots.rantaiGambar(), deps.slots.muat('nano_9router'), deps.slots.muat('nano_banana'), deps.slots.muat('omni'), deps.slots.muat('motion_control')]);
       return {
         // Owner 15 Des: no price has to be filled in — an empty price counts as Rp 0 (quota runs out = wait for tomorrow).
         per_gambar: { gpt_image: g?.harga ?? 0, nano_9router: r?.harga ?? 0, nano_banana: n?.harga ?? 0 },
@@ -266,12 +328,28 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
 
     async buatGambar(i) {
       if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
-      const m = await perlu(i.mesin, i.mesin === 'gpt_image' ? 'GPT Image' : i.mesin === 'nano_9router' ? 'Nano Banana 3 (9router)' : 'Nano Banana');
-      try {
-        const r = i.mesin === 'nano_banana' ? await nanoGambar(m, i) : i.mesin === 'nano_9router' ? await sembilanGambar(m, i, true) : m.penyedia === 'apimart' ? await apimartGambar(m, i) : m.penyedia === '9router' ? await sembilanGambar(m, i) : await openaiGambar(m, i);
-        return { bytes: r.bytes, mime: mimeGambar(r.bytes) ?? 'image/png', model: r.model };
-      } catch (e) {
-        throw ubahError(e, m.kunci, i.signal);
+      let rantai = i.mesin === 'gpt_image' ? await deps.slots.rantaiGambar() : [];
+      if (!rantai.length) rantai = [await perlu(i.mesin, i.mesin === 'gpt_image' ? 'GPT Image' : i.mesin === 'nano_9router' ? 'Nano Banana 3 (9router)' : 'Nano Banana')];
+      const mulai = now();
+      // Only GPT Image rests a key: Nano Banana 3 may borrow the same key for another account.
+      const gpt = i.mesin === 'gpt_image';
+      const dingin = (m: Mt2SlotMuat) => Number(gpt && (istirahat.get(sidik(m)) ?? 0) > mulai);
+      const antre = [...rantai].sort((a, b) => dingin(a) - dingin(b));
+      for (let n = 0; ; n++) {
+        const m = antre[n]!;
+        if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
+        try {
+          const r = i.mesin === 'nano_banana' ? await nanoGambar(m, i) : i.mesin === 'nano_9router' ? await sembilanGambar(m, i, true) : m.penyedia === 'apimart' ? await apimartGambar(m, i) : m.penyedia === '9router' ? await sembilanGambar(m, i) : await openaiGambar(m, i);
+          if (gpt) istirahat.delete(sidik(m));
+          return { bytes: r.bytes, mime: mimeGambar(r.bytes) ?? 'image/png', model: r.model };
+        } catch (e) {
+          const galat = ubahError(e, m.kunci, i.signal);
+          if (!(galat instanceof KunciDitolak)) throw galat;
+          if (gpt && galat.istirahat) istirahat.set(sidik(m), now() + ISTIRAHAT_KUNCI_MS);
+          if (n + 1 < antre.length) continue;
+          if (n === 0) throw galat;
+          throw new Mt2MesinError(`${antre.length} kunci sudah dicoba, semua gagal. Yang terakhir: ${galat.message}`, galat.kind);
+        }
       }
     },
 
