@@ -39,6 +39,8 @@ import {
   proxyPath,
   proxyReady,
   STABIL_LEVELS,
+  ensureFotoKecil,
+  fotoKecilPath,
   type StabilLevel,
   makeStabil,
   stabilPath,
@@ -1002,6 +1004,8 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
       path: '/api/media/:version_id/stream-url',
       handle: async ({ ws, params, url }) => {
         const v = await playable(ws, params.version_id!);
+        // Product pickers ask for the small copy; anything that is not a photo falls through to the original.
+        if (url.searchParams.get('kecil') === '1' && (await ensureFotoKecil(ws, v.version_id, v.rel_path))) return { ...signer.signKecil(v.version_id), mime: 'image/jpeg', probe: v.probe ?? null, proxy: false };
         // R23f: a stabilised clip plays its stabilised copy once it exists (same picture as the render).
         const lv = url.searchParams.get('stabil');
         if (lv && STABIL_LEVELS.includes(lv as StabilLevel) && (await stabilReady(ws, v.version_id, lv as StabilLevel))) return { ...signer.signStabil(v.version_id, lv), mime: 'video/mp4', probe: v.probe ?? null, proxy: false, stabil: lv };
@@ -1028,6 +1032,15 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
           const st = await fsp.stat(file).catch(() => null);
           if (!st?.isFile()) throw new ApiError(404, 'NOT_FOUND', 'Video stabil belum ada');
           await sendBytes(req, res, { size: st.size, mime: 'video/mp4', open: async (range) => createReadStream(file, range ? { start: range.start, end: range.end } : {}) });
+          return undefined;
+        }
+        if (url.searchParams.get('kecil') === '1') {
+          signer.verifyKecil(params.version_id!, url.searchParams.get('exp'), url.searchParams.get('sig'));
+          await playable(ws, params.version_id!);
+          const file = fotoKecilPath(ws, params.version_id!);
+          const st = await fsp.stat(file).catch(() => null);
+          if (!st?.isFile()) throw new ApiError(404, 'NOT_FOUND', 'Gambar kecil belum ada');
+          await sendBytes(req, res, { size: st.size, mime: 'image/jpeg', open: async (range) => createReadStream(file, range ? { start: range.start, end: range.end } : {}) });
           return undefined;
         }
         if (url.searchParams.get('proxy') === '1') {

@@ -37,6 +37,14 @@ export function createStreamSigner(now: () => number = Date.now) {
     verifyProxy(versionId: string, expRaw: string | null, sig: string | null): void {
       check(`proxy:${versionId}`, expRaw, sig, 'pemutaran');
     },
+    /** The small copy of a photo, for pickers (its own subject). */
+    signKecil(versionId: string, ttlMs = STREAM_TTL_MS): { url: string; expires_at: number } {
+      const exp = now() + ttlMs;
+      return { url: `/api/stream/${encodeURIComponent(versionId)}?kecil=1&exp=${exp}&sig=${mac(`kecil:${versionId}`, exp)}`, expires_at: exp };
+    },
+    verifyKecil(versionId: string, expRaw: string | null, sig: string | null): void {
+      check(`kecil:${versionId}`, expRaw, sig, 'pemutaran');
+    },
     /** R23f: link to a version's stabilised copy (its own subject). */
     signStabil(versionId: string, level: string, ttlMs = STREAM_TTL_MS): { url: string; expires_at: number } {
       const exp = now() + ttlMs;

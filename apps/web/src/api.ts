@@ -1340,7 +1340,7 @@ export function createApi(token: string | null, base = '') {
     /** Short-lived signed playback URL for one media version (W07). */
     /** R14: ask for the light preview copy (made in the background). */
     makeProxy: (versionId: string) => call<{ proxy: 'siap' | 'proses' | 'tidak_perlu' }>('POST', `/api/media/${encodeURIComponent(versionId)}/proxy`, { json: {} }).then((r) => r.proxy),
-    streamUrl: (versionId: string, opts: { stabil?: string } = {}) => call<{ url: string; expires_at: number; mime: string; stabil?: string }>('GET', `/api/media/${encodeURIComponent(versionId)}/stream-url${opts.stabil ? `?stabil=${encodeURIComponent(opts.stabil)}` : ''}`),
+    streamUrl: (versionId: string, opts: { stabil?: string; kecil?: boolean } = {}) => call<{ url: string; expires_at: number; mime: string; stabil?: string }>('GET', `/api/media/${encodeURIComponent(versionId)}/stream-url${opts.stabil ? `?stabil=${encodeURIComponent(opts.stabil)}` : opts.kecil ? '?kecil=1' : ''}`),
     /** R23f: stabilised copy of a video version (background job). */
     stabilStatus: (versionId: string, level: string) => call<{ stabil: 'siap' | 'proses' | 'gagal' | null; alasan: string | null }>('GET', `/api/media/${encodeURIComponent(versionId)}/stabil?level=${encodeURIComponent(level)}`),
     stabilStart: (versionId: string, level: string) => call<{ stabil: 'siap' | 'proses' }>('POST', `/api/media/${encodeURIComponent(versionId)}/stabil`, { json: { level } }),

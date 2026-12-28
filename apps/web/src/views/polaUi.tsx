@@ -27,24 +27,32 @@ export function BlobImg({ load, dep, alt, className, style }: { load: () => Prom
 
 /** Foto katalog (media bersama) lewat tautan bertanda tangan; dipakai ulang antar kartu selama 4 menit. */
 const urlCache = new Map<string, { at: number; p: Promise<string> }>();
-export function mediaUrl(api: Api, versionId: string): Promise<string> {
-  const k = versionId;
+export function mediaUrl(api: Api, versionId: string, kecil = false): Promise<string> {
+  const k = kecil ? `${versionId}?kecil` : versionId;
   const hit = urlCache.get(k);
   if (hit && Date.now() - hit.at < 240_000) return hit.p;
-  const p = api.streamUrl(versionId).then((r) => r.url);
+  const p = (kecil ? api.streamUrl(versionId, { kecil: true }) : api.streamUrl(versionId)).then((r) => r.url);
   urlCache.set(k, { at: Date.now(), p });
   p.catch(() => urlCache.delete(k));
   return p;
 }
 export function KatFoto({ api, versionId, alt, className }: { api: Api; versionId: string; alt: string; className?: string }) {
   const [url, setUrl] = useState<string | null>(null);
+  // A picture that fails (expired link, dropped connection) gets a fresh link, twice at most.
+  const [gagal, setGagal] = useState({ id: versionId, kali: 0 });
+  const kali = gagal.id === versionId ? gagal.kali : 0;
   useEffect(() => {
     let stale = false;
     setUrl(null);
-    void mediaUrl(api, versionId).then((u) => !stale && setUrl(u), () => undefined);
+    void mediaUrl(api, versionId, true).then((u) => !stale && setUrl(u), () => undefined);
     return () => {
       stale = true;
     };
-  }, [api, versionId]);
-  return url ? <img src={url} alt={alt} className={className} loading="lazy" /> : <div className={`bpImgWait ${className ?? ''}`} role="img" aria-label={alt} />;
+  }, [api, versionId, kali]);
+  const ulang = () => {
+    if (kali >= 2) return;
+    urlCache.delete(`${versionId}?kecil`);
+    setGagal({ id: versionId, kali: kali + 1 });
+  };
+  return url ? <img src={url} alt={alt} className={className} loading="lazy" onError={ulang} /> : <div className={`bpImgWait ${className ?? ''}`} role="img" aria-label={alt} />;
 }

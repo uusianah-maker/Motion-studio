@@ -101,6 +101,7 @@ async function forgetMedia(ws: Workspace, projectId: string): Promise<void> {
       }
     }
     await fsp.rm(path.join(ws.root, LAYOUT.meta, 'proxy', `${v.version_id}.mp4`), { force: true }).catch(() => undefined);
+    await fsp.rm(path.join(ws.root, LAYOUT.meta, 'foto-kecil', `${v.version_id}.jpg`), { force: true }).catch(() => undefined);
     await fsp.rm(path.join(ws.root, LAYOUT.meta, 'visuals', `${v.version_id}.json`), { force: true }).catch(() => undefined);
   }
 }
