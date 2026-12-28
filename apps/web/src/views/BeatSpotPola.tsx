@@ -1485,7 +1485,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
 const TAHAP_TEKS: Record<OutfitView['tahap'], string> = {
   menyiapkan: 'Mesin menyiapkan footage',
   menunggu_gambar: 'Siap, gambar AI belum dibuat',
-  membuat_gambar: 'Membuat gambar AI (satu per satu)',
+  membuat_gambar: 'Membuat gambar AI (tiga sekaligus)',
   merakit: 'Merakit tepat di ketukan',
   siap: 'Siap dicek',
   ditolak: 'Ditolak',

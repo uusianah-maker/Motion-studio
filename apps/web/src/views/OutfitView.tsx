@@ -12,7 +12,7 @@ const sec = (n: number | null | undefined) => (typeof n === 'number' ? `${n.toFi
 const TAHAP: Record<OutfitViewData['tahap'], string> = {
   menyiapkan: 'Mesin menyiapkan footage (orang, crop, frame diam, look)',
   menunggu_gambar: 'Siap. Gambar AI belum dibuat: tekan "Buat gambar"',
-  membuat_gambar: 'Membuat gambar AI (satu per satu)',
+  membuat_gambar: 'Membuat gambar AI (tiga sekaligus)',
   merakit: 'Merakit tepat di ketukan',
   siap: 'Siap dicek',
   ditolak: 'Ditolak',

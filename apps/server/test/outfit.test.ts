@@ -158,6 +158,25 @@ describe('§29 Ganti Outfit API', () => {
     expect(t.seen).toHaveLength(0); // beliapi (or any other provider) is never called
   });
 
+  it.skipIf(!hasFfmpeg)('28 Des: the pictures of one run are made at the same time', async () => {
+    let jalan = 0;
+    let puncak = 0;
+    const t = await setup({
+      siap: async () => true,
+      buat: async () => {
+        puncak = Math.max(puncak, ++jalan);
+        await new Promise((ok) => setTimeout(ok, 1500));
+        jalan--;
+        return { bytes: PNG, model: 'cx/gpt-image-2' };
+      },
+    });
+    await t.call(`/api/katalog/${t.brandId}`, { produk: t.katalog, expected_revision: 0 });
+    const start = await t.call('/api/projects/b/outfit', { sources: t.sources, outfit: { sound: '$sumber:snd', model_sendiri: true } });
+    const v = await t.until(start.json.job.job_id, ['siap']);
+    expect(v.items.map((i: { gambar: { status: string } }) => i.gambar.status)).toEqual(['siap', 'siap']);
+    expect(puncak).toBe(2); // two scenes, both in flight together (limit is three)
+  }, 120_000);
+
   it.skipIf(!hasFfmpeg)('katalog → siapkan → pictures with the saved key → rakit → plan applied; make again is limited', async () => {
     const t = await setup();
     // Katalog Produk (editor may edit; optimistic revision).

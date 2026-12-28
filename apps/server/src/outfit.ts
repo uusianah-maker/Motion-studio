@@ -78,13 +78,16 @@ const jobParam = (j: string | undefined) => {
 };
 const FID = /^[A-Za-z0-9_-]{1,40}$/;
 
+const GAMBAR_SEKALIGUS = 3;
+
 export function createOutfit(ws: Workspace, deps: OutfitDeps) {
   const now = deps.now ?? Date.now;
   const ledgerFile = path.join(deps.stateDir, 'ai-gambar-pakai.jsonl');
   const queue: { p: string; j: string; fid: string }[] = [];
-  let busy: { p: string; j: string; fid: string } | null = null;
+  // Owner 28 Des: three pictures at a time instead of one (five scenes took about six minutes).
+  const jalan = new Set<{ p: string; j: string; fid: string }>();
+  const pekerja = new Set<Promise<void>>();
   let stopped = false;
-  let worker: Promise<void> | null = null;
 
   const readLedger = async (): Promise<Pakai[]> => {
     const raw = await fsp.readFile(ledgerFile, 'utf8').catch(() => '');
@@ -113,15 +116,24 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → Motion Transfer — Kunci API, baris GPT Image)');
   };
   /** Budget gate before every picture (blocks, never bills past the limit). */
-  const checkBudget = async (role?: Role) => {
+  const checkBudget = async (role?: Role, dipesan = 0) => {
     const u = await usage();
     if (u.batas === null) return;
     // Menu AI hanya bisa dibuka owner: peran lain (dan alasan yang tersimpan di job, terlihat semua peran) hanya diminta menghubungi owner.
     if (u.harga_per_gambar === null) throw new ImageGenError(role === 'owner' ? 'Batas biaya AI gambar aktif: isi "perkiraan harga per gambar" dulu (menu AI → AI gambar)' : 'Harga AI gambar belum diisi owner, hubungi owner', 'config');
-    if (u.biaya + u.harga_per_gambar > u.batas) throw new ImageGenError('Batas biaya AI gambar bulan ini tercapai, hubungi owner', 'quota'); // tanpa angka: isian ini terlihat semua peran (angka batas hanya untuk owner)
+    if (u.biaya + u.harga_per_gambar * (dipesan + 1) > u.batas) throw new ImageGenError('Batas biaya AI gambar bulan ini tercapai, hubungi owner', 'quota'); // tanpa angka: isian ini terlihat semua peran (angka batas hanya untuk owner)
   };
 
-  const queued = (p: string, j: string, fid: string) => queue.some((q) => q.p === p && q.j === j && q.fid === fid) || (busy?.p === p && busy.j === j && busy.fid === fid);
+  const queued = (p: string, j: string, fid: string) => [...queue, ...jalan].some((q) => q.p === p && q.j === j && q.fid === fid);
+
+  // Pictures being made count against the limit too: checking and recording take turns, so three at once cannot pass it together.
+  let dipesan = 0;
+  let giliran: Promise<unknown> = Promise.resolve();
+  const bergantian = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = giliran.then(fn);
+    giliran = next.catch(() => undefined);
+    return next;
+  };
 
   /** All pictures ready → (re)assemble once; a changed picture cleared `rakit_job`. */
   const rakitLock = new Map<string, Promise<void>>();
@@ -152,24 +164,24 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
   };
 
   const pump = () => {
-    if (worker || stopped) return;
-    worker = (async () => {
-      while (!stopped && queue.length) {
-        const t = queue.shift()!;
-        busy = t;
+    while (!stopped && queue.length && pekerja.size < GAMBAR_SEKALIGUS) {
+      const t = queue.shift()!;
+      jalan.add(t);
+      const w: Promise<void> = (async () => {
         try {
           await makeOne(t.p, t.j, t.fid);
           await maybeRakit(t.p, t.j);
         } catch (e) {
           deps.onError?.(e);
         } finally {
-          busy = null;
+          jalan.delete(t);
         }
-      }
-    })().finally(() => {
-      worker = null;
-      if (queue.length && !stopped) pump();
-    });
+      })().finally(() => {
+        pekerja.delete(w);
+        pump();
+      });
+      pekerja.add(w);
+    }
   };
 
   const makeOne = async (p: string, j: string, fid: string) => {
@@ -180,25 +192,38 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     });
     const cfg = deps.imageAi.raw();
     let model: string | null = null;
+    let pesan = false;
+    const catat = (x: Pakai) =>
+      bergantian(async () => {
+        await appendLedger(x);
+        if (pesan) dipesan -= 1;
+        pesan = false;
+      });
     try {
-      await checkBudget();
+      await bergantian(async () => {
+        await checkBudget(undefined, dipesan);
+        dipesan += 1;
+        pesan = true;
+      });
       const req = await outfitRequest(ws, p, j, fid);
       const minta = { images: req.images, prompt: req.prompt, size: req.size };
       const r = deps.gambarMt && !(await kunciGambarSendiri(deps.imageAi)) ? await deps.gambarMt.buat(minta) : await generateImageEdit(deps.imageAi, minta, deps.fetchImpl ?? fetch, { devEndpoints: deps.devEndpoints === true });
       model = r.model;
       await fsp.writeFile(req.hasil, r.bytes);
-      await appendLedger({ at: now(), project_id: p, job_id: j, footage: fid, model, ok: true, biaya: cfg.harga_per_gambar, mata_uang: cfg.budget.currency });
+      await catat({ at: now(), project_id: p, job_id: j, footage: fid, model, ok: true, biaya: cfg.harga_per_gambar, mata_uang: cfg.budget.currency });
       await updateOutfitState(ws, p, j, (x) => {
         x.gambar[fid] = { ...(x.gambar[fid] ?? { ulang: 0 }), status: 'siap', alasan: null, model, at: now(), dipakai_ulang: false };
       });
       await audit(ws, { op: 'outfit.gambar', actor: 'system', outcome: 'ok', project_id: p, job_id: j, footage: fid, model });
     } catch (e) {
       const alasan = e instanceof ImageGenError ? e.message : `Gagal membuat gambar: ${e instanceof Error ? e.message : String(e)}`;
-      if (!(e instanceof ImageGenError && e.kind === 'config')) await appendLedger({ at: now(), project_id: p, job_id: j, footage: fid, model, ok: false, biaya: null, mata_uang: cfg.budget.currency });
+      if (!(e instanceof ImageGenError && e.kind === 'config')) await catat({ at: now(), project_id: p, job_id: j, footage: fid, model, ok: false, biaya: null, mata_uang: cfg.budget.currency });
       await updateOutfitState(ws, p, j, (x) => {
         x.gambar[fid] = { ...(x.gambar[fid] ?? { ulang: 0, model: null }), status: 'gagal', alasan, at: now() };
       });
       await audit(ws, { op: 'outfit.gambar', actor: 'system', outcome: 'failed', project_id: p, job_id: j, footage: fid, alasan: alasan.slice(0, 200) });
+    } finally {
+      if (pesan) dipesan -= 1; // nothing was recorded (a setting problem): give the reservation back
     }
   };
   const appendLedger = async (x: Pakai) => {
@@ -610,15 +635,15 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
   return {
     routes,
     onSettled,
-    /** Server stop: no new picture starts; the one in flight finishes (or times out). */
+    /** Server stop: no new picture starts; those in flight finish (or time out). */
     stop: async () => {
       stopped = true;
       queue.length = 0;
-      await worker;
+      await Promise.all(pekerja);
     },
     /** Test helper: wait until the picture queue is empty. */
     idle: async () => {
-      while (worker) await worker;
+      while (pekerja.size) await Promise.all(pekerja);
     },
   };
 }
