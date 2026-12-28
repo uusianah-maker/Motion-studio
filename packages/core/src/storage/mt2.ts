@@ -39,10 +39,12 @@ export const MT2_MAKS_KARAKTER = 50;
 
 export type Mt2Ref = { media_id: string; version_id: string };
 /** Picture engines. gpt_image = GPT Image via OpenAI / apimart (main); nano_banana = beliapi (backup); nano_9router = Google's Nano Banana through 9router (22 Des). */
-export type Mt2MesinGambar = 'gpt_image' | 'nano_9router' | 'nano_banana';
-export const MT2_MESIN_GAMBAR_LABEL: Record<Mt2MesinGambar, string> = { gpt_image: 'GPT Image (Codex)', nano_9router: 'Nano Banana 3 (9router)', nano_banana: 'Nano Banana (beliapi)' };
+export type Mt2MesinGambar = 'otomatis' | 'gpt_image' | 'nano_9router' | 'nano_banana';
+export const MT2_MESIN_GAMBAR_LABEL: Record<Mt2MesinGambar, string> = { otomatis: 'Otomatis (GPT Image, lalu Gemini)', gpt_image: 'GPT Image (Codex)', nano_9router: 'Nano Banana 3 (9router)', nano_banana: 'Nano Banana (beliapi)' };
 /** Offered on screen. beliapi (nano_banana, omni) retired by the owner 25 Des 2026: old pictures / clips keep their label, nothing new uses it. */
-export const MT2_MESIN_GAMBAR_PILIHAN: readonly Mt2MesinGambar[] = ['gpt_image', 'nano_9router'];
+export const MT2_MESIN_GAMBAR_PILIHAN: readonly Mt2MesinGambar[] = ['otomatis', 'gpt_image', 'nano_9router'];
+/** `otomatis`: the engines tried in this order until one gives a picture (owner 28 Des). */
+export const MT2_URUTAN_OTOMATIS = ['gpt_image', 'nano_9router'] as const;
 
 /**
  * Motion engines (step 6). omni = Omni Flash 1.2 (picture + motion sentence); motion_control = the scene

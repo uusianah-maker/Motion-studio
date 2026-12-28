@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PilihMesinGambar, type PilihMesin } from './PilihMesinGambar';
 import type { Api, BrandKit, ButirBanding, DiffItem, EditPlan, EngineQc, EngineRencana, Katalog, LogoPola, OutfitItem, OutfitView, PolaDaftarItem, PolaView, ProjectSummary, Role } from '../api';
 import { ErrorNotice, useBrandRev, useSessionState } from '../ui';
 import { DRIVE, LAMBAT_BAWAAN, LAMBAT_PILIHAN, butuhDetik, cukupPanjang, dtk, ketCek, lambatEfektif, sourceIds, tempoTeks } from './beatspotLib';
@@ -625,6 +626,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
       return n;
     });
   const usulUlang = () => setPilihLook((x) => usulkanLook(katalog?.produk ?? [], kartu, x, kunci));
+  const [mesin, setMesin] = useState<PilihMesin>('otomatis');
   const buatGambar = () =>
     act('Memulai pembuatan gambar…', async () => {
       if (readOnly) return;
@@ -638,7 +640,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
         if (p.name !== namaProyek.trim()) await api.updateProject(projectId, p.revision, { name: namaProyek.trim() });
         onProjectsChanged?.();
       }
-      const r = await api.outfitBuatGambar(projectId, outfitCur.job_id, { look, kunci: [...kunci].filter((k) => look[k]), logo_pola: logoPola, penutup, lambat_ketukan: lambat, ...(teksAtas.trim() ? { teks_atas: teksAtas.trim() } : {}) });
+      const r = await api.outfitBuatGambar(projectId, outfitCur.job_id, { look, kunci: [...kunci].filter((k) => look[k]), logo_pola: logoPola, penutup, lambat_ketukan: lambat, mesin, ...(teksAtas.trim() ? { teks_atas: teksAtas.trim() } : {}) });
       if (r.job.job_id !== outfitCur.job_id) setOutfitCur({ project_id: projectId, job_id: r.job.job_id });
       else ov.reload();
       setPlan(null);
@@ -703,7 +705,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
   const ulangGambar = (id: string) =>
     act('Membuat ulang gambar…', async () => {
       if (!outfitCur) return;
-      ov.setView(await api.outfitUlang(outfitCur.project_id, outfitCur.job_id, id));
+      ov.setView(await api.outfitUlang(outfitCur.project_id, outfitCur.job_id, id, mesin));
       ov.reload();
     });
   const hentikan = () =>
@@ -1310,6 +1312,11 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                 </label>
               </div>
             </details>
+            {!lama && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+                <PilihMesinGambar value={mesin} onChange={setMesin} disabled={readOnly || !!busy} />
+              </div>
+            )}
             <div className="bpFoot">
               <button className="btn" onClick={() => setStep(2)}>← Kembali</button>
               <button
@@ -1355,6 +1362,7 @@ export function BeatSpotPola({ api, role = 'owner', projects: _projects, active 
                     <button className="btn small" disabled={!!busy} onClick={() => void hentikan()}>Hentikan</button>
                   )}
                   {ovView.tahap === 'menunggu_gambar' && <span>Gambar belum dibuat. Kembali ke langkah 3 lalu tekan "Buat gambar".</span>}
+                  {!readOnly && <PilihMesinGambar value={mesin} onChange={setMesin} disabled={!!busy} />}
                   {ovView.rakit?.state === 'gagal' && <span style={{ color: 'var(--red)' }}>Rakit gagal: {ovView.rakit.alasan}</span>}
                 </div>
                 {ovView.peringatan.length > 0 && <div className="notice warn small">{ovView.peringatan.map((p) => <div key={p}>{p}</div>)}</div>}

@@ -89,6 +89,23 @@ describe('MT2 kunci cadangan: pindah otomatis (fetch palsu)', () => {
     expect(t.dicoba()).toEqual([UTAMA]);
   });
 
+  it('otomatis: GPT Image berhasil = Gemini tidak disentuh', async () => {
+    const t = await siapkan(() => jadi(), { cadangan: [] });
+    await expect(t.mesin.buatGambar({ ...minta, mesin: 'otomatis' })).resolves.toMatchObject({ model: MODEL_9ROUTER });
+    expect(t.f.calls).toHaveLength(1);
+  });
+
+  it('otomatis: GPT Image gagal = pindah ke Gemini; dua-duanya gagal = pesan menyebut keduanya', async () => {
+    let semua = false;
+    let n = 0;
+    const t = await siapkan(() => (semua || ++n === 1 ? gagal(500, 'rusak') : jadi()), { cadangan: [] });
+    const r = await t.mesin.buatGambar({ ...minta, mesin: 'otomatis' });
+    expect(r.model.startsWith('ag/')).toBe(true);
+    expect(t.f.calls).toHaveLength(2);
+    semua = true;
+    expect((await galat(t.mesin.buatGambar({ ...minta, mesin: 'otomatis' }))).message).toMatch(/^GPT Image gagal: .*Gemini juga gagal: /);
+  });
+
   it('dibatalkan di antara percobaan: kunci berikutnya tidak dipakai', async () => {
     const c = new AbortController();
     const t = await siapkan(() => {

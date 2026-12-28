@@ -76,7 +76,7 @@ describe('MT2 GPT Image lewat 9router (fetch palsu, tanpa biaya)', () => {
   it('harga tidak perlu diisi: kosong dihitung Rp 0, tidak memblokir', async () => {
     const { mesin } = await siapkan(fetchPalsu(() => jawabJson({}, 400)).fetch);
     const h = await mesin.harga();
-    expect(h.per_gambar).toEqual({ gpt_image: 0, nano_9router: 0, nano_banana: 0 });
+    expect(h.per_gambar).toEqual({ otomatis: 0, gpt_image: 0, nano_9router: 0, nano_banana: 0 });
     expect(h.per_potongan).toBe(0);
   });
 

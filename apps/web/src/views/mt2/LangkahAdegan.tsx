@@ -82,7 +82,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
               {MT2_MESIN_GAMBAR_PILIHAN.map((m) => (
                 <option key={m} value={m}>
                   Mesin: {MT2_MESIN_GAMBAR_LABEL[m]}
-                  {ctx.mesin && !ctx.mesin[m] ? ' · belum tersambung' : ''}
+                  {ctx.mesin && !(m === 'otomatis' ? ctx.mesin.gpt_image || ctx.mesin.nano_9router : ctx.mesin[m]) ? ' · belum tersambung' : ''}
                 </option>
               ))}
             </select>

@@ -5,6 +5,7 @@ import type { AiStore } from '../ai/store.js';
 import { VIDEO_MODEL } from '../ai/videoAi.js';
 import { type Mt2Berkas, type Mt2MesinAi, Mt2MesinError, type Mt2MesinStatus, type Mt2SlotId, type Mt2Ukuran } from './kontrak.js';
 import { mimeGambar } from './simpan.js';
+import { MT2_URUTAN_OTOMATIS } from '../../../../packages/core/dist/storage/mt2.js';
 import { MODEL_9ROUTER, MODEL_NANO_9ROUTER, type Mt2SlotMuat, type Mt2SlotStore, basisPenyedia } from './slot.js';
 
 /**
@@ -318,7 +319,7 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
       const [[g], r, n, o, mc] = await Promise.all([deps.slots.rantaiGambar(), deps.slots.muat('nano_9router'), deps.slots.muat('nano_banana'), deps.slots.muat('omni'), deps.slots.muat('motion_control')]);
       return {
         // Owner 15 Des: no price has to be filled in — an empty price counts as Rp 0 (quota runs out = wait for tomorrow).
-        per_gambar: { gpt_image: g?.harga ?? 0, nano_9router: r?.harga ?? 0, nano_banana: n?.harga ?? 0 },
+        per_gambar: { otomatis: g?.harga ?? 0, gpt_image: g?.harga ?? 0, nano_9router: r?.harga ?? 0, nano_banana: n?.harga ?? 0 },
         per_potongan: o?.harga ?? 0,
         per_potongan_mc: mc?.harga ?? 0,
         batas_harian: await deps.slots.batasHarian(),
@@ -328,6 +329,19 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
 
     async buatGambar(i) {
       if (i.signal?.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
+      if (i.mesin === 'otomatis') {
+        const gagal: Mt2MesinError[] = [];
+        for (const mesin of MT2_URUTAN_OTOMATIS) {
+          try {
+            return await this.buatGambar({ ...i, mesin });
+          } catch (e) {
+            if (!(e instanceof Mt2MesinError) || e.kind === 'batal') throw e;
+            gagal.push(e);
+          }
+        }
+        const [satu, dua] = gagal;
+        throw new Mt2MesinError(`GPT Image gagal: ${satu!.message}. Gemini juga gagal: ${dua!.message}`, satu!.kind);
+      }
       let rantai = i.mesin === 'gpt_image' ? await deps.slots.rantaiGambar() : [];
       if (!rantai.length) rantai = [await perlu(i.mesin, i.mesin === 'gpt_image' ? 'GPT Image' : i.mesin === 'nano_9router' ? 'Nano Banana 3 (9router)' : 'Nano Banana')];
       const mulai = now();

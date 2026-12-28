@@ -52,7 +52,7 @@ export interface OutfitDeps {
   engine: { enqueue: (projectId: string, prepare: () => Promise<EngineStatus>) => Promise<EngineStatus>; isActive: (projectId: string, jobId: string) => boolean };
   imageAi: ImageAiStore;
   /** Motion Transfer's "GPT Image" engine: used when "AI gambar" has no usable key of its own (beliapi retired 25 Des). */
-  gambarMt?: { siap: () => Promise<boolean>; buat: (input: ImageEditInput) => Promise<{ bytes: Buffer; model: string }> };
+  gambarMt?: { siap: (mesin?: PilihMesin) => Promise<boolean>; buat: (input: ImageEditInput, mesin?: PilihMesin) => Promise<{ bytes: Buffer; model: string }> };
   stateDir: string;
   fetchImpl?: typeof fetch;
   devEndpoints?: boolean;
@@ -79,6 +79,13 @@ const jobParam = (j: string | undefined) => {
 const FID = /^[A-Za-z0-9_-]{1,40}$/;
 
 const GAMBAR_SEKALIGUS = 3;
+type PilihMesin = 'otomatis' | 'gpt_image' | 'nano_9router';
+/** Engine picked in the request body; undefined = not sent. */
+const mesinDari = (v: unknown): PilihMesin | undefined => {
+  if (v === undefined) return undefined;
+  if (v === 'otomatis' || v === 'gpt_image' || v === 'nano_9router') return v;
+  throw new ApiError(400, 'BAD_REQUEST', 'Pilihan AI gambar tidak dikenal: muat ulang halaman');
+};
 
 export function createOutfit(ws: Workspace, deps: OutfitDeps) {
   const now = deps.now ?? Date.now;
@@ -111,8 +118,9 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     return { bulan, gambar: ini.length, biaya: ini.reduce((a, x) => a + (x.biaya ?? 0), 0), batas: cfg.budget.amount, mata_uang: cfg.budget.currency, harga_per_gambar: cfg.harga_per_gambar };
   };
   /** A picture engine must be ready before anything is queued: the own "AI gambar" key, else Motion Transfer's GPT Image. */
-  const harusSiap = async () => {
-    if (deps.gambarMt ? (await kunciGambarSendiri(deps.imageAi)) || (await deps.gambarMt.siap()) : !!deps.imageAi.raw().sealed_key) return;
+  const harusSiap = async (mesin: PilihMesin = 'otomatis') => {
+    if (deps.gambarMt ? (mesin === 'otomatis' && (await kunciGambarSendiri(deps.imageAi))) || (await deps.gambarMt.siap(mesin)) : !!deps.imageAi.raw().sealed_key) return;
+    if (mesin === 'nano_9router') throw new ApiError(409, 'NOT_READY', 'Gemini (Nano Banana 3) belum tersambung: owner menyambungkannya di menu AI → Motion Transfer — Kunci API');
     throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → Motion Transfer — Kunci API, baris GPT Image)');
   };
   /** Budget gate before every picture (blocks, never bills past the limit). */
@@ -207,7 +215,9 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
       });
       const req = await outfitRequest(ws, p, j, fid);
       const minta = { images: req.images, prompt: req.prompt, size: req.size };
-      const r = deps.gambarMt && !(await kunciGambarSendiri(deps.imageAi)) ? await deps.gambarMt.buat(minta) : await generateImageEdit(deps.imageAi, minta, deps.fetchImpl ?? fetch, { devEndpoints: deps.devEndpoints === true });
+      const mesin = st.mesin ?? 'otomatis';
+      // A manual choice always goes to that engine; 'otomatis' keeps the owner's own "AI gambar" key first.
+      const r = deps.gambarMt && (mesin !== 'otomatis' || !(await kunciGambarSendiri(deps.imageAi))) ? await deps.gambarMt.buat(minta, mesin) : await generateImageEdit(deps.imageAi, minta, deps.fetchImpl ?? fetch, { devEndpoints: deps.devEndpoints === true });
       model = r.model;
       await fsp.writeFile(req.hasil, r.bytes);
       await catat({ at: now(), project_id: p, job_id: j, footage: fid, model, ok: true, biaya: cfg.harga_per_gambar, mata_uang: cfg.budget.currency });
@@ -459,7 +469,9 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const j = jobParam(params.job_id);
         await needSiapkan(p, j);
         const body = await readJsonBody(req);
-        onlyKeys(body, ['footage']);
+        onlyKeys(body, ['footage', 'mesin']);
+        const mesin = mesinDari(body.mesin);
+        if (mesin) await harusSiap(mesin);
         const fid = typeof body.footage === 'string' && FID.test(body.footage) ? body.footage : null;
         const doc = await readSiapkanDoc(ws, p, j);
         if (!fid || !doc?.items.some((i) => i.footage === fid)) throw new ApiError(400, 'BAD_REQUEST', 'footage tidak ada di job ini');
@@ -473,6 +485,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         await updateOutfitState(ws, p, j, (x) => {
           x.berhenti = false;
           x.rakit_job = null;
+          if (mesin) x.mesin = mesin;
           x.gambar[fid] = { ...(x.gambar[fid] ?? { model: null }), status: 'menunggu', ulang: (x.gambar[fid]?.ulang ?? 0) + (hitung ? 1 : 0), alasan: null, at: now(), dipakai_ulang: false };
         });
         queue.push({ p, j, fid });
@@ -509,6 +522,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
             prepareEngineJob(ws, input).then(async (s) => {
               await updateOutfitState(ws, p, s.job_id, (x) => {
                 x.salin_dari = j;
+                if (lama.mesin) x.mesin = lama.mesin;
                 if (berpola || lama.mulai_gambar === false) x.mulai_gambar = false;
               });
               if (berpola) {
@@ -536,7 +550,9 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const j = jobParam(params.job_id);
         await needSiapkan(p, j);
         const body = await readJsonBody(req);
-        onlyKeys(body, ['look', 'kunci', 'logo_pola', 'penutup', 'lambat_ketukan', 'teks_atas']);
+        const { mesin: mesinIn, ...isi } = body as Record<string, unknown>;
+        onlyKeys(isi, ['look', 'kunci', 'logo_pola', 'penutup', 'lambat_ketukan', 'teks_atas']);
+        const mesin = mesinDari(mesinIn);
         // Gambar berbayar tidak boleh dimulai dua kali dari job yang sama (dua tab, dua anggota tim, halaman lama):
         // satu permintaan sekali jalan per job, dan job yang sudah digantikan job baru tidak bisa dipakai lagi.
         const kunciMulai = `${p}/${j}`;
@@ -544,8 +560,9 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         sedangMulai.add(kunciMulai);
         try {
           if ((await readOutfitState(ws, p, j)).diganti_oleh) throw new ApiError(409, 'BUSY', 'Gambar sudah dimulai di job baru, muat ulang halaman');
-          await harusSiap();
-          const input = await outfitChangeInput(ws, p, j, { ...body, mulai_gambar: true });
+          const dipilih = mesin ?? (await readOutfitState(ws, p, j)).mesin ?? 'otomatis';
+          await harusSiap(dipilih);
+          const input = await outfitChangeInput(ws, p, j, { ...isi, mulai_gambar: true });
           const jumlah = (await readSiapkanDoc(ws, p, j))?.items.filter((i) => i.perlu_gambar !== false).length ?? 0;
           try {
             await checkBudget(role);
@@ -566,6 +583,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
             await updateOutfitState(ws, p, j, (x) => {
               x.mulai_gambar = true;
               x.berhenti = false;
+              x.mesin = dipilih;
             });
             await audit(ws, { op: 'outfit.buat_gambar', actor, outcome: 'ok', project_id: p, job_id: j, baru: false });
             await ensure(p, j).catch((e: unknown) => deps.onError?.(e));
@@ -577,6 +595,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
               await updateOutfitState(ws, p, s.job_id, (x) => {
                 x.salin_dari = j;
                 x.mulai_gambar = true;
+                x.mesin = dipilih;
               });
               await updateOutfitState(ws, p, j, (x) => {
                 x.diganti_oleh = s.job_id;

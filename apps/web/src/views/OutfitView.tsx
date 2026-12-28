@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PilihMesinGambar, type PilihMesin } from './PilihMesinGambar';
 import type { Api, BrandKit, DiffItem, EditPlan, EngineQc, EngineRencana, Katalog, KatalogProduk, OutfitItem, OutfitView as OutfitViewData, Role } from '../api';
 import { ErrorNotice } from '../ui';
 import { EngineProgress, PlanCard, useEngineJob } from './GenerateView';
@@ -299,9 +300,10 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
       setBusy(false);
     }
   };
+  const [mesin, setMesin] = useState<PilihMesin>('otomatis');
   const ulang = (it: OutfitItem) => act(async () => {
     if (!current) return;
-    setView(await api.outfitUlang(current.project_id, current.job_id, it.footage));
+    setView(await api.outfitUlang(current.project_id, current.job_id, it.footage, mesin));
     setPlan(null);
     // Keep polling until the new picture + assembly are done.
     setCurrent({ ...current });
@@ -354,8 +356,9 @@ export function OutfitRun({ api, role = 'owner', brandId, current, setCurrent, o
                     Pola {view.pola.adegan} adegan{view.penutup ? ` · penutup ${view.penutup.jenis === 'brand' ? 'brand' : view.penutup.jenis === 'katalog' ? 'foto katalog' : 'tanpa'}${view.penutup.ketukan ? ` ${view.penutup.ketukan} ketukan` : ''}` : ''}
                   </span>
                 )}
+                {!readOnly && <PilihMesinGambar value={mesin} onChange={setMesin} disabled={busy} />}
                 {view.tahap === 'menunggu_gambar' && !readOnly && (
-                  <button className="btn primary small" disabled={busy} onClick={() => void act(async () => { await api.outfitBuatGambar(current.project_id, current.job_id); })}>
+                  <button className="btn primary small" disabled={busy} onClick={() => void act(async () => { await api.outfitBuatGambar(current.project_id, current.job_id, { mesin }); })}>
                     Buat gambar ({view.perkiraan_gambar} gambar
                     {view.perkiraan_biaya?.total !== null && view.perkiraan_biaya?.total !== undefined ? `, perkiraan ${view.perkiraan_biaya.total} ${view.perkiraan_biaya.mata_uang}` : ''})
                   </button>

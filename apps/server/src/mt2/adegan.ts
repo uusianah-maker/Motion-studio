@@ -60,9 +60,9 @@ import { bungkusStorage, muatInti, olehDari, susunProyekView } from './tampilan.
  * estimate) / ganti manual (upload, logged). Writes ONLY adegan.json + adegan/*.img.
  */
 
-const MESIN: readonly Mt2MesinGambar[] = ['gpt_image', 'nano_9router', 'nano_banana'];
+const MESIN: readonly Mt2MesinGambar[] = ['otomatis', 'gpt_image', 'nano_9router', 'nano_banana'];
 /** References each engine can take (Nano Banana: 4, see mesin.ts; GPT Image: plenty, we send 8 at most). */
-const BATAS_ACUAN: Record<Mt2MesinGambar, number> = { gpt_image: 8, nano_9router: 8, nano_banana: 4 };
+const BATAS_ACUAN: Record<Mt2MesinGambar, number> = { otomatis: 8, gpt_image: 8, nano_9router: 8, nano_banana: 4 };
 const bad = (m: string) => new ApiError(400, 'BAD_REQUEST', m);
 const pre = (m: string) => new ApiError(422, 'PRECONDITION', m);
 

@@ -100,10 +100,11 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
     slots,
     /** GPT Image for the rest of the app (Beat Spot Ganti Outfit), with its errors in that module's own type. */
     gambar: {
-      siap: async () => (await slots.rantaiGambar()).length > 0,
-      buat: async (i: ImageEditInput) => {
+      siap: async (pilih: 'otomatis' | 'gpt_image' | 'nano_9router' = 'gpt_image') =>
+        (pilih !== 'nano_9router' && (await slots.rantaiGambar()).length > 0) || (pilih !== 'gpt_image' && (await slots.view('nano_9router')).status === 'tersambung'),
+      buat: async (i: ImageEditInput, pilih: 'otomatis' | 'gpt_image' | 'nano_9router' = 'gpt_image') => {
         try {
-          return await mesin.buatGambar({ mesin: 'gpt_image', prompt: i.prompt, acuan: i.images, ukuran: i.size === '1024x1024' ? '1024x1024' : '1024x1536', ...(i.signal ? { signal: i.signal } : {}) });
+          return await mesin.buatGambar({ mesin: pilih, prompt: i.prompt, acuan: i.images, ukuran: i.size === '1024x1024' ? '1024x1024' : '1024x1536', ...(i.signal ? { signal: i.signal } : {}) });
         } catch (e) {
           if (e instanceof Mt2MesinError) throw new ImageGenError(e.message, e.kind === 'batal' ? 'lain' : e.kind);
           throw e;

@@ -40,6 +40,8 @@ export interface OutfitAppState {
    * Tidak ada = `true` (run lama berjalan seperti dulu).
    */
   mulai_gambar?: boolean;
+  /** Picture engine the team picked for this run; absent = 'otomatis'. */
+  mesin?: 'otomatis' | 'gpt_image' | 'nano_9router';
 }
 
 export interface OutfitItem {

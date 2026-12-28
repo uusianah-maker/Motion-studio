@@ -154,7 +154,7 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
 `) });
   // Ganti Outfit without its own picture key uses Motion Transfer's GPT Image (e.g. 9router); mt2 is created just below.
   let gambarMt: Mt2['gambar'] | null = null;
-  const outfit = createOutfit(ws, { engine, imageAi, stateDir, gambarMt: { siap: async () => (await gambarMt?.siap()) ?? false, buat: (i) => (gambarMt ? gambarMt.buat(i) : Promise.reject(new Error('Mesin gambar belum siap, coba lagi'))) }, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] ganti outfit: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
+  const outfit = createOutfit(ws, { engine, imageAi, stateDir, gambarMt: { siap: async (m) => (await gambarMt?.siap(m)) ?? false, buat: (i, m) => (gambarMt ? gambarMt.buat(i, m) : Promise.reject(new Error('Mesin gambar belum siap, coba lagi'))) }, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] ganti outfit: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
   outfitSettled = outfit.onSettled;
   // Beat Spot ikut video contoh: mesin membaca video contoh, lalu AI pemeriksa (kunci Copilot) memeriksanya.
   const pola = createPola(ws, { engine: { enqueue: engine.enqueue, tersedia: !!engineCfg }, ai: createPolaAi(aiStore, aiRouter), onError: (e) => process.stderr.write(`[server] pola: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });

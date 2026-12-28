@@ -177,6 +177,26 @@ describe('§29 Ganti Outfit API', () => {
     expect(puncak).toBe(2); // two scenes, both in flight together (limit is three)
   }, 120_000);
 
+  it.skipIf(!hasFfmpeg)('28 Des: the team picks who makes the pictures; default is otomatis', async () => {
+    const dipakai: string[] = [];
+    const t = await setup({
+      siap: async () => true,
+      buat: async (_i, mesin) => {
+        dipakai.push(mesin ?? '-');
+        return { bytes: PNG, model: 'x' };
+      },
+    });
+    await t.call(`/api/katalog/${t.brandId}`, { produk: t.katalog, expected_revision: 0 });
+    const start = await t.call('/api/projects/b/outfit', { sources: t.sources, outfit: { sound: '$sumber:snd', model_sendiri: true } });
+    const jid = start.json.job.job_id as string;
+    await t.until(jid, ['siap']);
+    expect(dipakai).toEqual(['otomatis', 'otomatis']);
+    expect((await t.call(`/api/projects/b/outfit/${jid}/ulang`, { footage: 'jalan-1', mesin: 'lain' })).status).toBe(400);
+    expect((await t.call(`/api/projects/b/outfit/${jid}/ulang`, { footage: 'jalan-1', mesin: 'nano_9router' })).status).toBe(200);
+    await t.until(jid, ['siap']);
+    expect(dipakai[2]).toBe('nano_9router');
+  }, 120_000);
+
   it.skipIf(!hasFfmpeg)('katalog → siapkan → pictures with the saved key → rakit → plan applied; make again is limited', async () => {
     const t = await setup();
     // Katalog Produk (editor may edit; optimistic revision).

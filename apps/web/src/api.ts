@@ -1411,11 +1411,11 @@ export function createApi(token: string | null, base = '') {
     outfitStart: (id: string, sources: { kunci: string; ref: { media_id: string; version_id: string } }[], outfit: OutfitSettingsInput) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit`, { json: { sources, outfit } }).then((r) => r.job),
     outfit: (id: string, jobId: string) => call<{ outfit: OutfitView; ulang_maks: number }>('GET', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}`),
-    outfitUlang: (id: string, jobId: string, footage: string) => call<{ outfit: OutfitView }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ulang`, { json: { footage } }).then((r) => r.outfit),
+    outfitUlang: (id: string, jobId: string, footage: string, mesin?: 'otomatis' | 'gpt_image' | 'nano_9router') => call<{ outfit: OutfitView }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ulang`, { json: { footage, ...(mesin ? { mesin } : {}) } }).then((r) => r.outfit),
     outfitUbah: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; target?: OutfitSettingsInput['target']; teks_atas?: string | null; judul_akhir?: string | null; sub_akhir?: string | null; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa'; lambat_ketukan?: number }) =>
       call<{ job: EngineJob }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/ubah`, { json: change }).then((r) => r.job),
     /** §33.4 langkah 3: mulai membuat gambar AI (isi sama = job ini jalan; beda = job siapkan baru). */
-    outfitBuatGambar: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa'; lambat_ketukan?: number; teks_atas?: string | null } = {}) =>
+    outfitBuatGambar: (id: string, jobId: string, change: { look?: OutfitSettingsInput['look']; kunci?: string[]; logo_pola?: LogoPola; penutup?: 'brand' | 'katalog' | 'tanpa'; lambat_ketukan?: number; teks_atas?: string | null; mesin?: 'otomatis' | 'gpt_image' | 'nano_9router' } = {}) =>
       call<{ job: EngineJob; baru: boolean }>('POST', `/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/buat-gambar`, { json: change }),
     /** Alamat klip jalan satu adegan (pratinjau kasar). */
     outfitKlipUrl: (id: string, jobId: string, adegan: string) => `${base}/api/projects/${encodeURIComponent(id)}/outfit/${encodeURIComponent(jobId)}/klip/${encodeURIComponent(adegan)}`,
