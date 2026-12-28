@@ -79,6 +79,8 @@ export interface Mt2SlotStore {
   rantaiGambar(): Promise<Mt2SlotMuat[]>;
   /** Spare keys as the owner sees them (never a key). */
   cadangan(): Mt2KunciCadangan[];
+  /** Ids of the spares that hold the same key as the main GPT Image slot. */
+  cadanganSamaUtama(): Promise<Set<string>>;
   /** Returns the new id. */
   tambahCadangan(b: Mt2CadanganBaru): Promise<string>;
   /** true = the key or address changed, so it should be tested again. */
@@ -360,12 +362,12 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
         if (r.status === 401 || r.status === 403) return { ok: false, message: `Kunci ditolak 9router (HTTP ${r.status})` };
         if (r.status === 404) return { ok: false, message: 'Alamat itu bukan 9router (jalur gambar tidak ada)' };
         if (r.status >= 500 && r.status !== 501) return { ok: false, message: `9router menjawab HTTP ${r.status}` };
-        if (slot === 'nano_9router') {
+        if (slot === 'nano_9router' || m.model?.startsWith('ag/')) {
           // The key is right, but pictures need the Google account too: 9router lists only the models of signed-in accounts.
           const awalan = `${m.model!.split('/')[0]}/`;
           const l = await fetchImpl(`${m.alamat}/v1/models/image`, { headers: { authorization: `Bearer ${m.kunci}` }, signal: timeout(), redirect: 'error' });
           const isi = l.ok ? ((await l.json().catch(() => null)) as { data?: { id?: unknown }[] } | null) : null;
-          if (Array.isArray(isi?.data) && !isi.data.some((x) => typeof x?.id === 'string' && x.id.startsWith(awalan))) return { ok: false, message: `Kunci 9router benar, tapi akun Google (${awalan.slice(0, -1)}) belum tersambung di 9router. Sambungkan dulu di halaman 9router, lalu klik Tes ulang` };
+          if (Array.isArray(isi?.data) && !isi.data.some((x) => typeof x?.id === 'string' && x.id.startsWith(awalan))) return { ok: false, message: `Kunci 9router benar, tapi akun Google (${awalan.slice(0, -1)}) belum tersambung di 9router. Sambungkan dulu di halaman 9router, lalu klik Tes` };
         }
         return { ok: true, message: `Koneksi 9router berhasil · model gambar: ${m.model}` };
       }
@@ -469,6 +471,12 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
         pesan: c.last_test?.message ?? null,
         dites_at: c.last_test?.at ?? null,
       })),
+    async cadanganSamaUtama() {
+      const utama = await muat('gpt_image');
+      if (utama?.penyedia !== '9router' || !data.cadangan.length) return new Set();
+      const box = await getBox();
+      return new Set(data.cadangan.filter((c) => box.open(c.sealed_key, aadCadangan(c.id)) === utama.kunci).map((c) => c.id));
+    },
     async tambahCadangan(b) {
       const box = await getBox();
       const utama = await muat('gpt_image');
@@ -490,9 +498,11 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       const kunci = a.api_key ?? lama;
       const alamat = a.alamat === undefined ? c.alamat : (a.alamat ?? bawaan.alamat);
       const model = a.model === undefined ? c.model : (a.model ?? bawaan.model);
-      const tesUlang = kunci !== lama || alamat !== c.alamat;
-      if (tesUlang) tolakKembar(box, utama, kunci, alamat, id);
-      if (tesUlang || model !== c.model) c.last_test = null;
+      const pindah = kunci !== lama || alamat !== c.alamat;
+      // A new model may need another account behind 9router, so it is checked again too.
+      const tesUlang = pindah || model !== c.model;
+      if (pindah) tolakKembar(box, utama, kunci, alamat, id);
+      if (tesUlang) c.last_test = null;
       if (kunci !== lama) {
         c.sealed_key = box.seal(kunci, aadCadangan(id));
         c.key_hint = hint(kunci);
@@ -642,7 +652,8 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
   const dev = deps.devEndpoints === true;
   const daftar = async (): Promise<Mt2SlotDaftar> => {
     const h = await slots.hariIni();
-    return { slot: await slots.lihat(), batas_harian: h.batas, batas_permintaan: await slots.batasPermintaan(), hari_ini: h, cadangan: slots.cadangan() };
+    const sama = await slots.cadanganSamaUtama();
+    return { slot: await slots.lihat(), batas_harian: h.batas, batas_permintaan: await slots.batasPermintaan(), hari_ini: h, cadangan: slots.cadangan().map((c) => ({ ...c, sama_utama: sama.has(c.id) })) };
   };
   return [
     {

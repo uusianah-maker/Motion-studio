@@ -15,9 +15,15 @@ const tombol = (html: string, awal: string) => [...html.matchAll(/<button[^>]*>/
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Kunci 9router cadangan: screen', () => {
+  it('warns only on a spare that holds the main key, and names the AI in everyday words', () => {
+    const html = tampil([cad({ sama_utama: true, model: 'ag/gemini-nano-banana-3' }), cad({ id: 'b' })]);
+    expect(html.match(/sama dengan kunci utama/g)).toHaveLength(1);
+    expect(html).toContain('Google Gemini');
+    expect(html).toContain('ChatGPT');
+  });
   it('lists the spares in order with hint, address, model, status and message', () => {
     const html = tampil([cad(), cad({ id: 'b', nama: 'Rumah', aktif: false, status: 'gagal', pesan: 'Kunci ditolak' })]);
-    for (const t of ['1.', '2.', 'Kantor', 'Rumah', '…WXYZ', 'http://10.0.0.2:20128', 'cx/gpt-image-2', '✓ tersambung', '✕ gagal', 'Kunci ditolak', 'dimatikan', 'Matikan', 'Nyalakan', 'Tes ulang', '＋ Tambah kunci 9router', 'dari atas ke bawah', '9router lain']) expect(html).toContain(t);
+    for (const t of ['Kantor', 'Rumah', '…WXYZ', 'http://10.0.0.2:20128', 'cx/gpt-image-2', '✓ tersambung', '✕ gagal', 'Kunci ditolak', 'dimatikan', 'Matikan', 'Nyalakan', 'Tes', '＋ Tambah kunci cadangan', 'dari atas ke bawah']) expect(html).toContain(t);
     expect(html).not.toContain('……');
     expect(tombol(html, 'Naik')[0]).toContain('disabled');
     expect(tombol(html, 'Naik')[1]).not.toContain('disabled');
@@ -31,7 +37,7 @@ describe('Kunci 9router cadangan: screen', () => {
   });
   it('stops adding at the limit and says why', () => {
     const html = tampil(Array.from({ length: MT2_MAKS_CADANGAN }, (_, i) => cad({ id: `c${i}` })));
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>＋ Tambah kunci 9router/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>＋ Tambah kunci cadangan/);
     expect(html).toContain(`Sudah ${MT2_MAKS_CADANGAN} kunci cadangan`);
   });
   it('prefills address and model only from a 9router main slot', () => {

@@ -263,7 +263,7 @@ const slotAwal = (): Mt2SlotView[] => [
   { slot: 'penilai', penyedia: null, model: null, key_hint: null, asal_kunci: 'tidak_ada', status: 'belum_diisi', pesan: null, dites_at: null, harga: null, catatan: null },
 ];
 const cadanganAwal = (): Mt2KunciCadangan[] => [
-  { id: 'cad1', nama: '9router kantor', alamat: 'http://192.168.1.20:20128', model: 'cx/gpt-image-2', key_hint: '…7kQm', aktif: true, status: 'tersambung', pesan: 'Tes berhasil (demo)', dites_at: now() - 3_600_000 },
+  { id: 'cad1', nama: '9router kantor', alamat: 'http://192.168.1.20:20128', model: 'cx/gpt-image-2', key_hint: '…7kQm', aktif: true, status: 'tersambung', pesan: 'Tes berhasil (demo)', dites_at: now() - 3_600_000, sama_utama: true },
   { id: 'cad2', nama: '9router rumah', alamat: 'http://192.168.1.30:20128', model: 'cx/gpt-image-2', key_hint: '…p2Zd', aktif: false, status: 'belum_dites', pesan: null, dites_at: null },
 ];
 const HARGA_GAMBAR = 1300;
@@ -515,7 +515,10 @@ export function createDemoMt2(): Mt2Api {
     },
     cadanganAtur: async (id, a) => {
       const c = cad(id);
-      if (a.api_key !== undefined) c.key_hint = petunjuk(a.api_key);
+      if (a.api_key !== undefined) {
+        c.key_hint = petunjuk(a.api_key);
+        c.sama_utama = false;
+      }
       if (a.nama !== undefined) c.nama = a.nama.trim() || c.nama;
       if (a.alamat !== undefined) c.alamat = rapiAlamat(a.alamat);
       if (a.model !== undefined) c.model = rapiModel(a.model);

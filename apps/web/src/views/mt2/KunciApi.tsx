@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
-import { MT2_MAKS_CADANGAN, MT2_SLOT_LABEL, MT2_SLOT_TAMPIL } from '../../../../../packages/core/dist/storage/mt2.js';
+import { MT2_MAKS_CADANGAN, MT2_SLOT_LABEL, MT2_SLOT_TAMPIL, type Mt2SlotId } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Api } from '../../api';
 import type { Mt2CadanganAtur, Mt2CadanganBaru, Mt2KunciCadangan, Mt2SlotAtur, Mt2SlotDaftar, Mt2SlotView } from '../../mt2Api';
 import { Galat } from './pieces';
@@ -15,8 +15,28 @@ const ASAL_KUNCI: Record<Mt2SlotView['asal_kunci'], string> = { sendiri: 'kunci 
 const PENYEDIA_GAMBAR = [
   { id: 'openai', teks: 'OpenAI' },
   { id: 'apimart', teks: 'apimart' },
-  { id: '9router', teks: '9router (Codex lokal)' },
+  { id: '9router', teks: '9router' },
 ];
+
+/** Everyday titles of this screen; the technical name stays in "Pengaturan lanjutan" (messages elsewhere use it). */
+const JUDUL: Partial<Record<Mt2SlotId, { judul: string; guna: string }>> = {
+  gpt_image: { judul: 'Pembuat gambar utama', guna: 'Muka, badan, lokasi, gambar adegan, dan Ganti Outfit' },
+  nano_9router: { judul: 'Pembuat gambar pilihan', guna: 'Bisa dipilih untuk gambar adegan' },
+  motion_control: { judul: 'Pembuat video gerak', guna: 'Meniru gerakan dari video contoh' },
+  penilai: { judul: 'Penilai mutu (boleh kosong)', guna: 'Mengecek hasil lebih teliti' },
+};
+
+/** "cx/gpt-image-2" → "ChatGPT": the brand people know, else the model name itself. */
+export function namaMesin(model: string | null): string {
+  if (!model) return '';
+  if (/^ag\/|gemini|nano-banana/i.test(model)) return 'Google Gemini';
+  if (/^cx\/|gpt/i.test(model)) return 'ChatGPT';
+  if (model === 'motion-control') return 'Motion Control';
+  return model;
+}
+
+const kapanDicek = (at: number | null) => (at ? `dicek ${new Date(at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : null);
+const labelKunci = (sembilan: boolean) => `Kunci API${sembilan ? ' dari 9router' : ''} (bukan password)`;
 
 /** Text shown under a slot title: what the status means in plain words. */
 export function ketSlot(s: Mt2SlotView): string {
@@ -31,6 +51,8 @@ export function ketSlot(s: Mt2SlotView): string {
 export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotView; onGanti: (v: Mt2SlotView) => void; readOnly: boolean }) {
   const label = MT2_SLOT_LABEL[s.slot];
   const [kunci, setKunci] = useState('');
+  const [buka, setBuka] = useState(false);
+  const [yakin, setYakin] = useState(false);
   const [catatan, setCatatan] = useState(s.catatan ?? '');
   const [sibuk, setSibuk] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -55,7 +77,7 @@ export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotV
     const k = nilai.trim();
     if (!k) return;
     setKunci('');
-    await jalan(() => api.mt2.slotKunci(s.slot, k));
+    if (await jalan(() => api.mt2.slotKunci(s.slot, k))) setBuka(false);
   };
   const tempel = (e: ClipboardEvent<HTMLInputElement>) => {
     const t = e.clipboardData.getData('text').trim();
@@ -65,78 +87,125 @@ export function SlotBaris({ api, s, onGanti, readOnly }: { api: Api; s: Mt2SlotV
   };
   const atur = (a: Mt2SlotAtur) => void jalan(() => api.mt2.slotAtur(s.slot, a));
   const st = SLOT_STATUS[s.status];
+  const teks = JUDUL[s.slot] ?? label;
+  const mesin = namaMesin(s.model);
+  const sembilan = s.slot === 'nano_9router' || (s.slot === 'gpt_image' && s.penyedia === '9router');
+  // The balance of Motion Control and every failure are worth reading; "connected" already says the rest.
+  const pesan = s.status === 'gagal' || s.slot === 'motion_control' ? s.pesan : null;
+  const mati = sibuk || readOnly;
   return (
     <div className="mt2KeyRow" data-slot={s.slot}>
-      <div>
-        <b>{label.judul}</b>
-        <div className="mt2Meta">{label.guna}</div>
-        <div className="mt2Meta">{ketSlot(s)}</div>
-      </div>
-      <div className="mt2KeyMid">
-        {s.slot === 'gpt_image' && (
-          <label className="mt2Inline">
-            Penyedia
-            <select aria-label="Penyedia GPT Image" value={s.penyedia ?? 'openai'} disabled={sibuk || readOnly} onChange={(e) => atur({ penyedia: e.target.value })}>
-              {PENYEDIA_GAMBAR.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.teks}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {(s.slot === 'nano_9router' || (s.slot === 'gpt_image' && s.penyedia === '9router')) && <Sembilan s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
-        {s.slot === 'motion_control' && <AlamatMc s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
-        <input
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          aria-label={`Tempel kunci untuk ${label.judul}`}
-          placeholder={s.slot === 'nano_9router' ? (s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci 9router yang sudah ada' : 'tempel kunci API 9router di sini, otomatis dites') : s.penyedia === '9router' && s.slot === 'gpt_image' ? 'tempel kunci API 9router di sini, otomatis dites' : s.slot === 'motion_control' ? 'tempel kunci Motion Control (sk_…) di sini, otomatis dites' : s.asal_kunci === 'pinjam' ? 'kosong = pakai kunci yang sudah ada' : s.slot === 'penilai' ? 'kosong = cek mutu cara lokal' : 'tempel kunci di sini, otomatis dites'}
-          value={kunci}
-          disabled={sibuk || readOnly}
-          onChange={(e) => setKunci(e.target.value)}
-          onPaste={tempel}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void kirim(kunci);
-          }}
-        />
+      <div className="mt2KeyKepala">
+        <div className="mt2CadIsi">
+          <div className="row wrap" style={{ gap: 8 }}>
+            <b>
+              {teks.judul}
+              {mesin && s.status !== 'belum_diisi' && `: ${mesin}`}
+            </b>
+            <span className={`badge ${st.kelas}`}>{sibuk ? 'mengecek…' : st.teks}</span>
+          </div>
+          <div className="mt2Meta">{[teks.guna, s.asal_kunci === 'pinjam' && 'kuncinya ikut yang sudah ada', kapanDicek(s.dites_at)].filter(Boolean).join(' · ')}</div>
+          {pesan && <div className="mt2Meta">{pesan}</div>}
+          {s.catatan && <div className="mt2Meta">Catatan: {s.catatan}</div>}
+        </div>
         <div className="row wrap" style={{ gap: 6 }}>
-          {kunci.trim() && (
-            <button className="btn small primary" disabled={sibuk} onClick={() => void kirim(kunci)}>
-              Simpan &amp; tes
-            </button>
-          )}
           {s.status !== 'belum_diisi' && (
-            <button className="btn small" disabled={sibuk || readOnly} onClick={() => void jalan(() => api.mt2.slotTes(s.slot))}>
-              Tes ulang
+            <button type="button" className="btn small" aria-label={`Tes: ${teks.judul}`} disabled={mati} onClick={() => void jalan(() => api.mt2.slotTes(s.slot))}>
+              Tes
             </button>
           )}
-          {s.asal_kunci === 'sendiri' && (
-            <button className="btn small" disabled={sibuk || readOnly} onClick={() => void jalan(() => api.mt2.slotKunci(s.slot, null))}>
-              Hapus kunci
-            </button>
+          <button
+            type="button"
+            className="btn small"
+            aria-expanded={buka}
+            aria-label={`${s.asal_kunci === 'sendiri' ? 'Ganti kunci' : 'Pasang kunci'}: ${teks.judul}`}
+            disabled={mati}
+            onClick={() => {
+              setKunci('');
+              setBuka(!buka);
+            }}
+          >
+            {buka ? 'Batal' : s.asal_kunci === 'sendiri' ? 'Ganti kunci' : 'Pasang kunci'}
+          </button>
+        </div>
+      </div>
+      {buka && (
+        <div className="mt2CadForm">
+          <label className="mt2Inline">
+            {labelKunci(sembilan)}
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              aria-label={`Tempel kunci untuk ${label.judul}`}
+              placeholder="tempel di sini, langsung disimpan dan dites"
+              value={kunci}
+              disabled={mati}
+              onChange={(e) => setKunci(e.target.value)}
+              onPaste={tempel}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void kirim(kunci);
+              }}
+            />
+          </label>
+          {kunci.trim() && (
+            <div>
+              <button type="button" className="btn small primary" disabled={mati} onClick={() => void kirim(kunci)}>
+                Simpan &amp; tes
+              </button>
+            </div>
           )}
         </div>
-        <label className="mt2Inline">
-          Catatan
-          <input
-            aria-label={`Catatan untuk ${label.judul}`}
-            value={catatan}
-            maxLength={200}
-            placeholder="mis. Paket unlimited s/d 24 Des 2026"
-            disabled={sibuk || readOnly}
-            onChange={(e) => setCatatan(e.target.value)}
-            onBlur={() => (catatan.trim() || null) !== s.catatan && atur({ catatan: catatan.trim() || null })}
-          />
-        </label>
-        <Galat error={error} />
-      </div>
-      <div className="mt2KeyStat">
-        <span className={`badge ${st.kelas}`}>{st.teks}</span>
-        {s.pesan && <span className="mt2Meta">{s.pesan}</span>}
-        {s.catatan && <span className="mt2Meta">{s.catatan}</span>}
-      </div>
+      )}
+      <Galat error={error} />
+      <details className="mt2Lanjut">
+        <summary>Pengaturan lanjutan</summary>
+        <div className="mt2LanjutIsi">
+          <div className="mt2Meta">
+            {label.judul} · {ketSlot(s)}
+          </div>
+          {s.slot === 'gpt_image' && (
+            <label className="mt2Inline">
+              Penyedia
+              <select aria-label="Penyedia GPT Image" value={s.penyedia ?? 'openai'} disabled={mati} onChange={(e) => atur({ penyedia: e.target.value })}>
+                {PENYEDIA_GAMBAR.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.teks}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {sembilan && <Sembilan s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
+          {s.slot === 'gpt_image' && !sembilan && <ModelBaris s={s} readOnly={mati} onSimpan={(model) => atur({ model })} />}
+          {s.slot === 'motion_control' && <AlamatMc s={s} sibuk={sibuk} readOnly={readOnly} atur={atur} />}
+          <label className="mt2Inline">
+            Catatan
+            <input
+              aria-label={`Catatan untuk ${label.judul}`}
+              value={catatan}
+              maxLength={200}
+              placeholder="pengingat buat sendiri, boleh kosong"
+              disabled={mati}
+              onChange={(e) => setCatatan(e.target.value)}
+              onBlur={() => (catatan.trim() || null) !== s.catatan && atur({ catatan: catatan.trim() || null })}
+            />
+          </label>
+          {s.asal_kunci === 'sendiri' && (
+            <div>
+              <button type="button" className="btn small" aria-label={`${yakin ? 'Ya, hapus kunci' : 'Hapus kunci'}: ${teks.judul}`} disabled={mati} onClick={() => (yakin ? void jalan(() => api.mt2.slotKunci(s.slot, null)).then(() => setYakin(false)) : setYakin(true))}>
+                {yakin ? 'Ya, hapus kunci' : 'Hapus kunci'}
+              </button>{' '}
+              {yakin && (
+                <button type="button" className="btn small" onClick={() => setYakin(false)}>
+                  Batal
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </details>
     </div>
   );
 }
@@ -209,100 +278,118 @@ export function KunciCadangan({ api, daftar, utama, readOnly, onDaftar }: { api:
   const penuh = daftar.length >= MT2_MAKS_CADANGAN;
   return (
     <div className="mt2Cadangan" role="group" aria-label="Kunci 9router cadangan">
-      <b>Kunci 9router cadangan</b>
-      <div className="mt2Meta">Kalau kunci utama ditolak atau jatahnya habis, sistem pindah sendiri ke kunci di bawah ini, dari atas ke bawah.</div>
-      <div className="mt2Meta">Kunci dari 9router yang sama biasanya memakai akun yang sama di belakangnya, jadi cadangan paling berguna kalau dari 9router lain.</div>
+      <b>Kunci cadangan</b>
+      <div className="mt2Meta">Dipakai otomatis kalau kunci utama ditolak atau jatahnya habis{daftar.length > 1 ? ', dicoba dari atas ke bawah' : ''}.</div>
       {daftar.map((c, i) => {
         const nama = c.nama || 'Tanpa nama';
         const sebut = `kunci cadangan ${i + 1} (${nama})`;
         const st = SLOT_STATUS[c.status];
         return (
           <div className="mt2CadBaris" key={c.id} data-cadangan={c.id}>
-            <b>{i + 1}.</b>
             <div className="mt2CadIsi">
-              <b>{nama}</b>
-              <div className="mt2Meta">
-                …{c.key_hint.replace(/^…/, '')} · {c.alamat} · {c.model}
-              </div>
-              <div className="row wrap" style={{ gap: 6 }}>
+              <div className="row wrap" style={{ gap: 8 }}>
+                <b>
+                  {nama}: {namaMesin(c.model)}
+                </b>
                 <span className={`badge ${st.kelas}`}>{st.teks}</span>
                 {!c.aktif && <span className="badge">dimatikan</span>}
-                {c.pesan && <span className="mt2Meta">{c.pesan}</span>}
               </div>
-            </div>
-            <div className="row wrap" style={{ gap: 6 }}>
-              <button type="button" className="btn small" aria-label={`Naik: ${sebut}`} disabled={mati || i === 0} onClick={() => atur(c.id, { geser: 'naik' })}>
-                Naik
-              </button>
-              <button type="button" className="btn small" aria-label={`Turun: ${sebut}`} disabled={mati || i === daftar.length - 1} onClick={() => atur(c.id, { geser: 'turun' })}>
-                Turun
-              </button>
-              <button type="button" className="btn small" aria-label={`Tes ulang: ${sebut}`} disabled={mati} onClick={() => void jalan(() => api.mt2.cadanganTes(c.id))}>
-                Tes ulang
-              </button>
-              <button
-                type="button"
-                className="btn small"
-                aria-label={`Ubah: ${sebut}`}
-                disabled={mati}
-                onClick={() => {
-                  setKunci('');
-                  setForm({ id: c.id, nama: c.nama, alamat: c.alamat, model: c.model });
-                }}
-              >
-                Ubah
-              </button>
-              <button type="button" className="btn small" aria-label={`${c.aktif ? 'Matikan' : 'Nyalakan'}: ${sebut}`} disabled={mati} onClick={() => atur(c.id, { aktif: !c.aktif })}>
-                {c.aktif ? 'Matikan' : 'Nyalakan'}
-              </button>
-              {yakin === c.id ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn small"
-                    aria-label={`Ya, hapus: ${sebut}`}
-                    disabled={mati}
-                    onClick={() => {
-                      setYakin(null);
-                      void jalan(() => api.mt2.cadanganHapus(c.id));
-                    }}
-                  >
-                    Ya, hapus
-                  </button>
-                  <button type="button" className="btn small" aria-label={`Batal hapus: ${sebut}`} onClick={() => setYakin(null)}>
-                    Batal
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="btn small" aria-label={`Hapus: ${sebut}`} disabled={mati} onClick={() => setYakin(c.id)}>
-                  Hapus
-                </button>
+              {c.status === 'gagal' && c.pesan && <div className="mt2Meta">{c.pesan}</div>}
+              {c.sama_utama && (
+                <div className="mt2Awas" role="note">
+                  ⚠ Kunci ini sama dengan kunci utama. Kalau kuncinya ditolak atau 9router-nya mati, cadangan ini ikut mati.
+                </div>
               )}
             </div>
+            <details className="mt2Lanjut">
+              <summary aria-label={`Atur ${sebut}`}>⋯ Atur</summary>
+              <div className="mt2LanjutIsi">
+                <div className="mt2Meta">
+                  …{c.key_hint.replace(/^…/, '')} · {c.alamat} · {c.model}
+                  {c.dites_at ? ` · ${kapanDicek(c.dites_at)}` : ''}
+                </div>
+              <div className="row wrap" style={{ gap: 6 }}>
+                <button type="button" className="btn small" aria-label={`Naik: ${sebut}`} disabled={mati || i === 0} onClick={() => atur(c.id, { geser: 'naik' })}>
+                  Naik
+                </button>
+                <button type="button" className="btn small" aria-label={`Turun: ${sebut}`} disabled={mati || i === daftar.length - 1} onClick={() => atur(c.id, { geser: 'turun' })}>
+                  Turun
+                </button>
+                <button type="button" className="btn small" aria-label={`Tes: ${sebut}`} disabled={mati} onClick={() => void jalan(() => api.mt2.cadanganTes(c.id))}>
+                  Tes
+                </button>
+                <button
+                  type="button"
+                  className="btn small"
+                  aria-label={`Ubah: ${sebut}`}
+                  disabled={mati}
+                  onClick={() => {
+                    setKunci('');
+                    setForm({ id: c.id, nama: c.nama, alamat: c.alamat, model: c.model });
+                  }}
+                >
+                  Ubah
+                </button>
+                <button type="button" className="btn small" aria-label={`${c.aktif ? 'Matikan' : 'Nyalakan'}: ${sebut}`} disabled={mati} onClick={() => atur(c.id, { aktif: !c.aktif })}>
+                  {c.aktif ? 'Matikan' : 'Nyalakan'}
+                </button>
+                {yakin === c.id ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn small"
+                      aria-label={`Ya, hapus: ${sebut}`}
+                      disabled={mati}
+                      onClick={() => {
+                        setYakin(null);
+                        void jalan(() => api.mt2.cadanganHapus(c.id));
+                      }}
+                    >
+                      Ya, hapus
+                    </button>
+                    <button type="button" className="btn small" aria-label={`Batal hapus: ${sebut}`} onClick={() => setYakin(null)}>
+                      Batal
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="btn small" aria-label={`Hapus: ${sebut}`} disabled={mati} onClick={() => setYakin(c.id)}>
+                    Hapus
+                  </button>
+                )}
+              </div>
+              </div>
+            </details>
           </div>
         );
       })}
       <Galat error={error} />
       {form && !readOnly ? (
         // Not a <form>: browsers would treat name + password as a sign-in and fill or save it.
-        <div className="mt2CadForm" role="group" aria-label={form.id ? 'Ubah kunci 9router' : 'Tambah kunci 9router'} onKeyDown={enter}>
-          <b>{form.id ? `Ubah ${diubah?.nama ?? 'kunci'}` : 'Tambah kunci 9router'}</b>
+        <div className="mt2CadForm" role="group" aria-label={form.id ? 'Ubah kunci cadangan' : 'Tambah kunci cadangan'} onKeyDown={enter}>
+          <b>{form.id ? `Ubah ${diubah?.nama ?? 'kunci'}` : 'Tambah kunci cadangan'}</b>
           <label className="mt2Inline">
-            Nama (boleh kosong)
-            <input aria-label="Nama kunci cadangan" autoComplete="off" maxLength={60} value={form.nama} disabled={sibuk} onChange={(e) => setForm({ ...form, nama: e.target.value })} />
+            {labelKunci(true)}
+            {form.id ? ', kosong = tetap yang lama' : ''}
+            <input type="password" autoComplete="new-password" spellCheck={false} aria-label="Kunci 9router cadangan baru" placeholder="tempel di sini" value={kunci} disabled={sibuk} onChange={(e) => setKunci(e.target.value)} />
           </label>
-          <label className="mt2Inline">
-            {form.id ? 'Kunci baru (kosong = tetap yang lama)' : 'Kunci'}
-            <input type="password" autoComplete="new-password" spellCheck={false} aria-label="Kunci 9router cadangan baru" value={kunci} disabled={sibuk} onChange={(e) => setKunci(e.target.value)} />
-          </label>
-          <label className="mt2Inline">
-            Alamat 9router (URL)
-            <input aria-label="Alamat 9router cadangan" spellCheck={false} placeholder="http://127.0.0.1:20128" value={form.alamat} disabled={sibuk} onChange={(e) => setForm({ ...form, alamat: e.target.value })} />
-          </label>
-          <label className="mt2Inline">
-            Nama model
-            <input aria-label="Nama model cadangan" spellCheck={false} placeholder="cx/gpt-image-2" value={form.model} disabled={sibuk} onChange={(e) => setForm({ ...form, model: e.target.value })} />
-          </label>
+          <div className="mt2Meta">Paling berguna kalau kuncinya dari 9router lain. Kalau begitu, isi juga alamatnya di Pengaturan lanjutan.</div>
+          <details className="mt2Lanjut" open={!!form.id}>
+            <summary>Pengaturan lanjutan (sudah terisi sendiri)</summary>
+            <div className="mt2LanjutIsi">
+              <label className="mt2Inline">
+                Nama (boleh kosong)
+                <input aria-label="Nama kunci cadangan" autoComplete="off" maxLength={60} value={form.nama} disabled={sibuk} onChange={(e) => setForm({ ...form, nama: e.target.value })} />
+              </label>
+              <label className="mt2Inline">
+                Alamat 9router
+                <input aria-label="Alamat 9router cadangan" spellCheck={false} placeholder="http://127.0.0.1:20128" value={form.alamat} disabled={sibuk} onChange={(e) => setForm({ ...form, alamat: e.target.value })} />
+              </label>
+              <label className="mt2Inline">
+                AI yang dipakai (nama model)
+                <input aria-label="Nama model cadangan" spellCheck={false} placeholder="cx/gpt-image-2" value={form.model} disabled={sibuk} onChange={(e) => setForm({ ...form, model: e.target.value })} />
+              </label>
+            </div>
+          </details>
           <div className="row wrap" style={{ gap: 6 }}>
             <button type="button" className="btn small primary" disabled={!bisaSimpan} onClick={() => void simpan()}>
               Simpan &amp; tes
@@ -315,7 +402,7 @@ export function KunciCadangan({ api, daftar, utama, readOnly, onDaftar }: { api:
       ) : (
         <div className="row wrap" style={{ gap: 6 }}>
           <button type="button" className="btn small" disabled={mati || penuh} onClick={() => setForm(formCadangan(utama))}>
-            ＋ Tambah kunci 9router
+            ＋ Tambah kunci cadangan
           </button>
           {penuh && <span className="mt2Meta">Sudah {MT2_MAKS_CADANGAN} kunci cadangan (paling banyak). Hapus satu dulu untuk menambah.</span>}
         </div>
@@ -356,7 +443,7 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
   return (
     <section className="card mt2Kunci aiSection" aria-label="Motion Transfer — Kunci API">
       <H>⚙ Motion Transfer — Kunci API</H>
-      <p className="muted small">Cukup tempel kunci, langsung dites. Kunci disimpan terkunci di server dan tidak pernah ditampilkan utuh lagi.</p>
+      <p className="muted small">Kunci API menyambungkan Motion Studio ke AI. Ini bukan password akun. Tempel sekali, langsung dites. Kunci disimpan terkunci di server dan tidak pernah ditampilkan utuh lagi.</p>
       <Galat error={error} />
       {!d && !error && <p className="muted small">Memuat…</p>}
       {d && (
@@ -372,16 +459,6 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
               ) : null;
             })}
           </div>
-          <details className="mt2Adv">
-            <summary className="small">Pengaturan lanjutan (model)</summary>
-            <div className="mt2AdvBody">
-              {d.slot
-                .filter((s) => MT2_SLOT_TAMPIL.includes(s.slot) && s.slot !== 'penilai' && s.slot !== 'motion_control' && s.slot !== 'nano_9router')
-                .map((s) => (
-                  <ModelBaris key={s.slot} s={s} readOnly={readOnly} onSimpan={(model) => void api.mt2.slotAtur(s.slot, { model }).then(ganti, setError)} />
-                ))}
-            </div>
-          </details>
         </>
       )}
     </section>
@@ -423,7 +500,7 @@ function Sembilan({ s, sibuk, readOnly, atur }: { s: Mt2SlotView; sibuk: boolean
           style={{ width: 180 }}
         />
       </label>
-      <div className="mt2Meta">{google ? 'Akun Google harus sudah tersambung di halaman 9router. ' : ''}Kunci API 9router ditempel di kotak kunci di bawah.</div>
+      <div className="mt2Meta">{google ? 'Akun Google harus sudah tersambung di halaman 9router. ' : ''}Kunci API-nya ditempel lewat tombol Ganti kunci.</div>
     </div>
   );
 }

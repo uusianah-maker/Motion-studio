@@ -211,15 +211,15 @@ describe('MT2 kunci cadangan: rute', () => {
 
     const n = t.f.calls.length;
     d = await t.post(`/cadangan/${a}/atur`, { model: 'cx/baru' });
-    expect(d.cadangan[0]).toMatchObject({ model: 'cx/baru', status: 'belum_dites', pesan: null });
-    expect(t.f.calls).toHaveLength(n);
+    expect(d.cadangan[0]).toMatchObject({ model: 'cx/baru', status: 'tersambung' });
+    expect(t.f.calls).toHaveLength(n + 1);
     d = await t.post(`/cadangan/${a}/atur`, { alamat: 'http://192.168.1.30:20128' });
     expect(d.cadangan[0]!.status).toBe('tersambung');
-    expect(t.f.calls).toHaveLength(n + 1);
+    expect(t.f.calls).toHaveLength(n + 2);
     d = await t.post(`/cadangan/${b}/atur`, { api_key: 'sk-9router-RAHASIAtiga-3333', geser: 'naik', aktif: false });
     expect(d.cadangan[0]).toMatchObject({ id: b, key_hint: '…3333', status: 'tersambung', aktif: false });
     d = await t.post(`/cadangan/${a}/tes`);
-    expect(t.f.calls).toHaveLength(n + 3);
+    expect(t.f.calls).toHaveLength(n + 4);
     expect(JSON.stringify(d)).not.toContain('RAHASIA');
     expect(JSON.stringify(await t.panggil('GET', '/api/ai/mt2-slot'))).not.toContain('RAHASIA');
     d = await t.post(`/cadangan/${b}/hapus`);
@@ -258,5 +258,27 @@ describe('MT2 kunci cadangan: rute', () => {
     const rute = mt2SlotRoutes({} as never, {}).filter((r) => r.path.includes('/cadangan'));
     expect(rute).toHaveLength(4);
     for (const r of rute) expect(allowedRoles(r.method, r.path)).toEqual(['owner']);
+  });
+});
+
+describe('MT2 kunci cadangan: kunci sama + akun Google (fetch palsu)', () => {
+  it('menandai cadangan yang kuncinya sama dengan kunci utama', async () => {
+    const t = await siapkan(() => jadi());
+    expect([...(await t.slots.cadanganSamaUtama())]).toEqual([]);
+    await t.slots.setKunci('gpt_image', A);
+    expect([...(await t.slots.cadanganSamaUtama())]).toEqual([t.slots.cadangan()[0]!.id]);
+    await t.slots.atur('gpt_image', { penyedia: 'openai' });
+    expect((await t.slots.cadanganSamaUtama()).size).toBe(0);
+  });
+
+  it('cadangan Google: tes gagal kalau akun Google belum ada di 9router, tersambung kalau ada', async () => {
+    const t = await siapkan(() => jadi(), { cadangan: [A] });
+    const id = t.slots.cadangan()[0]!.id;
+    const jawab = (ids: string[]) => fetchPalsu((c) => (c.url.endsWith('/v1/models/image') ? jawabJson({ data: ids.map((x) => ({ id: x })) }) : gagal(400))).fetch;
+    expect(await t.slots.aturCadangan(id, { model: 'ag/gemini-nano-banana-3' })).toBe(true);
+    await t.slots.tesCadangan(id, { fetchImpl: jawab(['cx/gpt-image-2']) });
+    expect(t.slots.cadangan()[0]).toMatchObject({ status: 'gagal', pesan: expect.stringContaining('akun Google (ag) belum tersambung') });
+    await t.slots.tesCadangan(id, { fetchImpl: jawab(['ag/gemini-3.1-flash-image']) });
+    expect(t.slots.cadangan()[0]!.status).toBe('tersambung');
   });
 });

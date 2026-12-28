@@ -564,6 +564,8 @@ export interface Mt2KunciCadangan {
   status: 'belum_dites' | 'tersambung' | 'gagal';
   pesan: string | null;
   dites_at: number | null;
+  /** true = the very same key as the main GPT Image slot, so both fail together. */
+  sama_utama?: boolean;
 }
 /** POST /api/ai/mt2-slot/cadangan. `alamat` / `model` empty = same as the main GPT Image slot, else the 9router defaults. */
 export interface Mt2CadanganBaru {
