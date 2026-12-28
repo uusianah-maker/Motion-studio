@@ -16,7 +16,7 @@ import { LAYOUT, type Workspace, listProjectIds, projectRel, readProject, withWo
 
 /**
  * Hapus permanen proyek (owner, 23 Des): a project already in Trash is removed from disk with the
- * media that belongs to it, so the workspace stays small. Manual only, never AI or scheduler.
+ * media that belongs to it, so the workspace stays small. A person, or autoPurge.ts after TRASH_HARI days; never AI.
  *
  * Kept: shared media (it ages into Trash by itself once unused), Brand Kit, catalogue, and every
  * file another project still uses — then that project is refused with the reason, nothing is guessed.
@@ -120,8 +120,8 @@ async function finishParked(ws: Workspace): Promise<number> {
   return freed;
 }
 
-export async function purgeProjects(ws: Workspace, input: { project_ids: string[]; typed_phrase: string; actor: Actor; engineRoot?: string }): Promise<PurgeProjectsResult> {
-  await guard(ws, input.actor, 'purge', { project_ids: input.project_ids, step: 'project' });
+export async function purgeProjects(ws: Workspace, input: { project_ids: string[]; typed_phrase: string; actor: Actor; engineRoot?: string; otomatis?: boolean }): Promise<PurgeProjectsResult> {
+  await guard(ws, input.actor, input.otomatis ? 'auto_purge' : 'purge', { project_ids: input.project_ids, step: 'project' });
   if (input.typed_phrase !== PURGE_PHRASE) throw new StorageError('FORBIDDEN', `Ketik ${PURGE_PHRASE} untuk melanjutkan`);
   const ids = [...new Set(input.project_ids)];
   if (!ids.length) throw new StorageError('PRECONDITION', 'Pilih minimal satu proyek');

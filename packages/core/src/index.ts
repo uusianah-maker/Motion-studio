@@ -32,6 +32,7 @@ export { type Dashboard, diskSpace, estimateSpace, getDashboard } from './storag
 export { type ImportResult, type MediaRecord, type MediaScope, type Registry, type VersionRecord, loadRegistry } from './storage/registry.js';
 export type { RestoreResult } from './storage/restore.js';
 export { type CycleResult, GcScheduler } from './storage/scheduler.js';
+export { type AutoPurgeResult, TRASH_HARI, runAutoPurge } from './storage/autoPurge.js';
 export { recoverOnStartup, type RecoveryReport } from './storage/recovery.js';
 export { StorageService, describeOps } from './storage/service.js';
 export { type ClipEffect, RAMP_MS, ZOOM_THROUGH_MS, ZOOM_Y_BAWAAN, ZT_PEAK, validateEffect, zoomAt, zoomThroughStart } from './storage/effects.js';

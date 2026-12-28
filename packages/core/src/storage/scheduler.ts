@@ -1,4 +1,5 @@
 import { audit } from './audit.js';
+import { type AutoPurgeResult, runAutoPurge } from './autoPurge.js';
 import { isStorageError } from './errors.js';
 import { type RecoveryReport, recoverOnStartup } from './recovery.js';
 import { type ScanReport, scanCandidates } from './scanner.js';
@@ -24,12 +25,13 @@ export interface CycleResult {
   status: 'ok' | 'skipped-overlap' | 'skipped-locked' | 'blocked' | 'error';
   scan?: ScanReport;
   trash?: AutoTrashResult;
+  purge?: AutoPurgeResult;
   error?: string;
 }
 
 /**
  * Smart GC scheduler (PRD v0.8 §E): runs at app launch and on a background interval
- * *while the app is running* — no promise of work while closed. Never purges.
+ * *while the app is running* — no promise of work while closed. Purges only with `autoPurge` (Trash older than TRASH_HARI).
  * Cycles never overlap; a locked workspace just skips to the next tick.
  */
 export class GcScheduler {
@@ -40,7 +42,7 @@ export class GcScheduler {
 
   constructor(
     private readonly ws: Workspace,
-    private readonly opts: { busy?: () => ReadonlySet<string>; timers?: Timers; autoTrash?: boolean } = {},
+    private readonly opts: { busy?: () => ReadonlySet<string>; timers?: Timers; autoTrash?: boolean; autoPurge?: boolean; engineRoot?: string } = {},
   ) {}
 
   /** App launch: crash recovery, then an immediate cycle, then the interval. */
@@ -72,9 +74,9 @@ export class GcScheduler {
       const busy = this.opts.busy?.() ?? new Set<string>();
       const scan = await scanCandidates(this.ws, { actor: 'scheduler', busy });
       if (!scan.ok) return this.record({ at, status: 'blocked', scan });
-      if (this.opts.autoTrash === false || scan.candidates.length === 0) return this.record({ at, status: 'ok', scan });
-      const trash = await runAutoTrash(this.ws, { actor: 'scheduler', busy });
-      return this.record({ at, status: trash.ok ? 'ok' : 'error', scan, trash });
+      const trash = this.opts.autoTrash === false || scan.candidates.length === 0 ? undefined : await runAutoTrash(this.ws, { actor: 'scheduler', busy });
+      const purge = this.opts.autoPurge ? await runAutoPurge(this.ws, this.opts.engineRoot ? { engineRoot: this.opts.engineRoot } : {}) : undefined;
+      return this.record({ at, status: trash && !trash.ok ? 'error' : 'ok', scan, ...(trash ? { trash } : {}), ...(purge ? { purge } : {}) });
     } catch (e) {
       if (isStorageError(e, 'WORKSPACE_LOCKED')) return this.record({ at, status: 'skipped-locked' });
       const error = String(e);

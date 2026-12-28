@@ -176,7 +176,7 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
 
   let recovery: RecoveryReport;
   let firstCycle: CycleResult | null = null;
-  const scheduler = gc === 'off' ? null : app.svc.createScheduler({ autoTrash: gc === 'on' });
+  const scheduler = gc === 'off' ? null : app.svc.createScheduler({ autoTrash: gc === 'on', autoPurge: gc === 'on', ...(engineCfg ? { engineRoot: engineCfg.root } : {}) });
   if (scheduler) {
     firstCycle = await scheduler.start();
     recovery = scheduler.lastRecovery!;

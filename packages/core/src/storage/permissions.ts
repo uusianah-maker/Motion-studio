@@ -13,6 +13,7 @@ export type Operation =
   | 'auto_trash'
   | 'restore'
   | 'purge'
+  | 'auto_purge'
   | 'cache_cleanup'
   | 'manage_lease'
   | 'render_preflight';
@@ -25,8 +26,10 @@ const MATRIX: Record<Operation, readonly Actor[]> = {
   set_protection: ['user'],
   auto_trash: ['user', 'scheduler'],
   restore: ['user'],
-  // Permanent delete is manual only: never AI, never scheduler (Option A).
+  // Permanent delete on request: a person only, never AI or scheduler (Option A).
   purge: ['user'],
+  // Owner 28 Des: the scheduler empties what has sat in Trash for TRASH_HARI days (autoPurge.ts). Never AI.
+  auto_purge: ['scheduler'],
   cache_cleanup: ['user', 'scheduler'],
   manage_lease: ['user', 'scheduler'],
   render_preflight: ['user', 'scheduler'],

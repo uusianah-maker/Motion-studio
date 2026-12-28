@@ -90,8 +90,8 @@ async function blockersFor(ws: Workspace, reg: Registry, versionId: string, hold
  * Step 1: build the purge dialog content (filename, size, IDs, referencing projects,
  * irreversibility, backup verification) and issue a single-use confirmation token.
  */
-export async function preparePurge(ws: Workspace, input: { version_ids: string[]; actor: Actor }): Promise<PurgePlan> {
-  await guard(ws, input.actor, 'purge', { version_ids: input.version_ids, step: 'prepare' });
+export async function preparePurge(ws: Workspace, input: { version_ids: string[]; actor: Actor; otomatis?: boolean }): Promise<PurgePlan> {
+  await guard(ws, input.actor, input.otomatis ? 'auto_purge' : 'purge', { version_ids: input.version_ids, step: 'prepare' });
   if (!input.version_ids.length) throw new StorageError('PRECONDITION', 'Pilih minimal satu item Trash');
   return withWorkspaceLock(ws, 'preparePurge', async () => {
     const idx = await buildIndex(ws);
@@ -143,10 +143,10 @@ export interface PurgeResult {
 /**
  * Step 2: permanent delete. Requires the single-use token AND the typed phrase, then runs a
  * fresh, locked dependency audit; any reference, protection, unknown index, active job or
- * integrity error blocks that item. Never callable by AI or scheduler. Every attempt audited.
+ * integrity error blocks that item. Never callable by AI; the scheduler only through autoPurge.ts.
  */
-export async function executePurge(ws: Workspace, input: { request_id: string; confirmation_token: string; typed_phrase: string; actor: Actor }): Promise<PurgeResult> {
-  await guard(ws, input.actor, 'purge', { request_id: input.request_id, step: 'execute' });
+export async function executePurge(ws: Workspace, input: { request_id: string; confirmation_token: string; typed_phrase: string; actor: Actor; otomatis?: boolean }): Promise<PurgeResult> {
+  await guard(ws, input.actor, input.otomatis ? 'auto_purge' : 'purge', { request_id: input.request_id, step: 'execute' });
   return withWorkspaceLock(ws, 'executePurge', async () => {
     const now = ws.clock.now();
     const f = await loadRequests(ws);

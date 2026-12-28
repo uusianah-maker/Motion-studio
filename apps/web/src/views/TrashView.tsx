@@ -91,7 +91,7 @@ export function TrashView({ api, role = 'owner', onProjectsChanged }: { api: Api
       </header>
       <div className="body">
         <div className="notice info">
-          Media yang 30 hari tidak dipakai proyek mana pun dipindah ke sini otomatis. <b>Tidak ada yang dihapus otomatis</b> — hapus permanen hanya lewat tombol di atas, dengan konfirmasi ketik frasa.
+          Media yang 30 hari tidak dipakai proyek mana pun dipindah ke sini otomatis. <b>Proyek dan file yang sudah 7 hari di Trash dihapus permanen otomatis</b> dan tidak bisa dipulihkan lagi. Pulihkan sebelum itu kalau masih dipakai.
         </div>
         <ErrorNotice error={error} />
         {projects && projects.length > 0 && (
