@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/errors.js';
+import { ImageGenError } from '../src/ai/imageAi.js';
+import { Mt2MesinError } from '../src/mt2/kontrak.js';
 import { createMt2Antrean } from '../src/mt2/antrean.js';
-import { siapkanMt2 } from './mt2/bantu.js';
+import { mesinPalsu, siapkanMt2 } from './mt2/bantu.js';
 
 /** Motion Transfer v2 skeleton: shared infrastructure every team builds on. */
 describe('MT2 kerangka', () => {
@@ -18,6 +20,30 @@ describe('MT2 kerangka', () => {
     const t = await siapkanMt2();
     const r = await t.panggil<{ mesin: { omni: boolean } }>('GET', '/api/mt2/mesin');
     expect(r.mesin.omni).toBe(true);
+  });
+
+  it('GPT Image for Ganti Outfit: same engine, errors in that module\'s own type; a new project starts with Motion Control', async () => {
+    const minta: { mesin: string; ukuran: string; acuan: number }[] = [];
+    let gagal = false;
+    const t = await siapkanMt2({
+      mesin: mesinPalsu({
+        buatGambar: async (i) => {
+          minta.push({ mesin: i.mesin, ukuran: i.ukuran, acuan: i.acuan.length });
+          if (gagal) throw new Mt2MesinError('Akun ditolak', 'key');
+          return { bytes: Buffer.from('x'), mime: 'image/png', model: 'cx/gpt-image-2' };
+        },
+      }),
+    });
+    expect(await t.mt2.gambar.siap()).toBe(false);
+    const i = { images: [{ name: 'a.png', bytes: Buffer.from('a'), mime: 'image/png' }], prompt: 'p', size: '1024x1536' };
+    expect((await t.mt2.gambar.buat(i)).model).toBe('cx/gpt-image-2');
+    expect(minta).toEqual([{ mesin: 'gpt_image', ukuran: '1024x1536', acuan: 1 }]);
+    gagal = true;
+    const e = await t.mt2.gambar.buat(i).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ImageGenError);
+    expect(e).toMatchObject({ message: 'Akun ditolak', kind: 'key' });
+    const p = await t.panggil<{ proyek: { inti: { mesin_gerak: string } } }>('POST', '/api/mt2/proyek', { nama: 'Baru', brand_id: 'b1' });
+    expect(p.proyek.inti.mesin_gerak).toBe('motion_control');
   });
 
   it('antrean: at most 2 AI tasks at once, cancel stops a running one', async () => {

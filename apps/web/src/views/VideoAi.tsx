@@ -64,6 +64,9 @@ export function useVideoAi(api: Api, projectId: string | null, onReady: (j: Vide
   return { jobs, active, start, refresh };
 }
 
+/** Off since 25 Des 2026: Video AI only worked through beliapi, which the owner stopped using. No replacement engine yet. */
+export const VIDEO_AI_AKTIF: boolean = false;
+
 const STATUS: Record<string, string> = { queued: 'antre di beliapi', ready: 'siap diproses', submitting: 'dikirim', processing: 'sedang dibuat' };
 export const jobLabel = (j: VideoAiJob) => (j.state === 'antre' ? 'menunggu giliran' : j.state === 'membuat' ? (STATUS[j.status ?? ''] ?? 'dibuat') : j.state === 'siap' ? 'selesai' : `gagal: ${j.alasan ?? ''}`);
 

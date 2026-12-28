@@ -116,7 +116,6 @@ export const lokasiRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
   const pilihMesin = async (): Promise<Mt2MesinGambar> => {
     const s = await deps.mesin.status();
     if (s.gpt_image) return 'gpt_image';
-    if (s.nano_banana) return 'nano_banana';
     if (s.nano_9router) return 'nano_9router';
     throw bad('Belum ada kunci AI gambar yang siap. Isi di menu AI → Motion Transfer — Kunci API.');
   };

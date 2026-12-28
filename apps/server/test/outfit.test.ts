@@ -13,7 +13,7 @@ import { HOST, createApp } from '../src/app.js';
 import { createCopilot } from '../src/copilot.js';
 import { type EngineConfig, StorageService, createProject, engineJobDir, initWorkspace, readBrandFor, readProject } from '../src/core.js';
 import { createEngine } from '../src/engine.js';
-import { createOutfit } from '../src/outfit.js';
+import { type OutfitDeps, createOutfit } from '../src/outfit.js';
 import type { Role } from '../src/roles.js';
 import { apiRoutes } from '../src/routes.js';
 
@@ -34,7 +34,7 @@ afterEach(async () => {
   while (cleanup.length) await cleanup.pop()!();
 });
 
-async function setup() {
+async function setup(gambarMt?: OutfitDeps['gambarMt']) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-outfit-'));
   cleanup.push(() => fsp.rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   const ws = await initWorkspace(path.join(dir, 'ws'));
@@ -76,7 +76,7 @@ async function setup() {
   const copilot = createCopilot(ws);
   let settled: (s: Parameters<NonNullable<Parameters<typeof createEngine>[1]['onSettled']>>[0]) => void = () => undefined;
   const engine = createEngine(ws, { copilot, config, onSettled: (s) => settled(s) });
-  const outfit = createOutfit(ws, { engine, imageAi, stateDir, fetchImpl });
+  const outfit = createOutfit(ws, { engine, imageAi, stateDir, fetchImpl, ...(gambarMt ? { gambarMt } : {}) });
   settled = outfit.onSettled;
   const app = createApp({ ws, roleOf: () => role, routes: [...apiRoutes({ tmpDir: dir }), ...copilot.routes, ...engine.routes, ...outfit.routes] });
   const port = await app.listen(0);
@@ -131,6 +131,31 @@ describe('§29 Ganti Outfit API', () => {
     expect(providerFromKey('xyz')).toBeNull();
     expect(newestImageModel(['gpt-4o', 'gpt-image-1', 'gpt-image-1-mini', 'gpt-image-1.5', 'dall-e-3'])).toBe('gpt-image-1.5');
     expect(newestImageModel(['gpt-4o'])).toBeNull();
+  });
+
+  it.skipIf(!hasFfmpeg)('25 Des: a leftover beliapi key is ignored; pictures come from Motion Transfer GPT Image', async () => {
+    const minta: { gambar: number; ukuran: string; prompt: string }[] = [];
+    let siap = false;
+    const t = await setup({
+      siap: async () => siap,
+      buat: async (i) => {
+        minta.push({ gambar: i.images.length, ukuran: i.size, prompt: i.prompt });
+        return { bytes: PNG, model: 'cx/gpt-image-2' };
+      },
+    });
+    await t.call(`/api/katalog/${t.brandId}`, { produk: t.katalog, expected_revision: 0 });
+    await t.imageAi.setKey('kein_test_key_123456');
+    await t.imageAi.setConfig({ provider: 'beliapi', endpoint: null, model: null, budget: { amount: null, currency: 'IDR' } });
+    const body = { sources: t.sources, outfit: { sound: '$sumber:snd', model_sendiri: true } };
+    expect((await t.call('/api/projects/b/outfit', body)).status).toBe(409); // no engine at all
+    siap = true;
+    const start = await t.call('/api/projects/b/outfit', body);
+    expect([start.status, start.json.error?.message]).toEqual([200, undefined]);
+    const v = await t.until(start.json.job.job_id, ['siap']);
+    expect(v.items.map((i: { gambar: { status: string } }) => i.gambar.status)).toEqual(['siap', 'siap']);
+    expect(minta).toHaveLength(2);
+    expect(minta[0]).toMatchObject({ gambar: 3, ukuran: '1024x1536' });
+    expect(t.seen).toHaveLength(0); // beliapi (or any other provider) is never called
   });
 
   it.skipIf(!hasFfmpeg)('katalog → siapkan → pictures with the saved key → rakit → plan applied; make again is limited', async () => {

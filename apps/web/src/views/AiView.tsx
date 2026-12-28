@@ -508,7 +508,7 @@ function AddConnection({ catalog, busy, onAdd }: { catalog: AiCatalogItem[]; bus
  */
 function ImageAiSection({ api }: { api: Api }) {
   const [v, setV] = useState<ImageAiView | null>(null);
-  const [provider, setProvider] = useState<'' | 'openai' | 'gemini' | 'beliapi' | 'apimart' | 'lainnya'>('');
+  const [provider, setProvider] = useState<'' | 'openai' | 'gemini' | 'apimart' | 'lainnya'>('');
   const [endpoint, setEndpoint] = useState('');
   const [model, setModel] = useState('');
   const [amount, setAmount] = useState('');
@@ -522,7 +522,7 @@ function ImageAiSection({ api }: { api: Api }) {
   const [notice, setNotice] = useState<string | null>(null);
   const fill = (g: ImageAiView) => {
     setV(g);
-    setProvider(g.provider ?? '');
+    setProvider(!g.provider || g.provider === 'beliapi' ? '' : g.provider);
     setEndpoint(g.endpoint ?? '');
     setModel(g.model ?? '');
     setAmount(g.budget.amount === null ? '' : String(g.budget.amount));
@@ -558,8 +558,13 @@ function ImageAiSection({ api }: { api: Api }) {
     <section className="card aiSection" aria-label="AI gambar">
       <h3>AI gambar (Beat Spot Ganti Outfit)</h3>
       <p className="muted small">
-        Dipakai Beat Spot <b>Ganti Outfit</b> untuk membuat gambar (1 gambar per footage): OpenAI gpt-image, atau <b>beliapi.com</b> (Nano Banana, pilih penyedianya — key beliapi tidak bisa dikenali otomatis). Cukup tempel API key: penyedia dikenali dari key, model kosong = model gambar terbaru yang terbaca saat Tes koneksi. API key disimpan terenkripsi di server dan tidak pernah ditampilkan lagi.
+        Opsional. Beat Spot <b>Ganti Outfit</b> otomatis memakai mesin <b>GPT Image</b> dari Motion Transfer — Kunci API. Isi bagian ini hanya kalau Ganti Outfit mau memakai kunci lain (OpenAI atau apimart): cukup tempel API key, penyedia dikenali dari key, model kosong = model gambar terbaru yang terbaca saat Tes koneksi. API key disimpan terenkripsi di server dan tidak pernah ditampilkan lagi.
       </p>
+      {v?.provider === 'beliapi' && (
+        <div className="notice info small" role="status" data-beliapi-pensiun>
+          beliapi sudah tidak dipakai. Ganti Outfit sekarang memakai mesin GPT Image dari Motion Transfer, jadi bagian ini boleh dibiarkan. API key beliapi yang tersimpan boleh dihapus.
+        </div>
+      )}
       <ErrorNotice error={error} />
       {notice && (
         <div className="notice ok small" role="status">

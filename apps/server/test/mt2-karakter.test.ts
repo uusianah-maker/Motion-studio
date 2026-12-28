@@ -218,19 +218,19 @@ describe('MT2 karakter', () => {
     expect((await keputusan(t)).some((x) => x.apa === 'karakter.badan.ganti')).toBe(true);
   });
 
-  it('falls back to Nano Banana when GPT Image is not ready; refuses when no engine is ready', async () => {
+  it('falls back to Nano Banana 3 (9router) when GPT Image is not ready, never to beliapi; refuses when no engine is ready', async () => {
     const catatan: Panggilan[] = [];
-    const nano = mesinWajah(catatan, { status: async () => ({ gpt_image: false, nano_9router: false, nano_banana: true, omni: false, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }) });
+    const nano = mesinWajah(catatan, { status: async () => ({ gpt_image: false, nano_9router: true, nano_banana: true, omni: false, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }) });
     const t = await siapkanMt2({ mesin: nano });
     const { karakter_id: id } = await buatKarakter(t);
     await unggahFoto(t, id);
     const h = await setuju(t, id, { bagian: 'muka', sudut: ['depan'] });
-    expect(h.perkiraan).toMatchObject({ mesin: 'nano_banana', biaya: 300 });
+    expect(h.perkiraan).toMatchObject({ mesin: 'nano_9router' });
     await t.diam();
-    expect(catatan[0]!.mesin).toBe('nano_banana');
-    expect((await ambil(t, id)).muka.depan).toMatchObject({ mesin: 'nano_banana', model: 'nano-banana-2.1' });
+    expect(catatan[0]!.mesin).toBe('nano_9router');
+    expect((await ambil(t, id)).muka.depan).toMatchObject({ mesin: 'nano_9router' });
 
-    const mati = await siapkanMt2({ mesin: mesinPalsu({ status: async () => ({ gpt_image: false, nano_9router: false, nano_banana: false, omni: false, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }) }) });
+    const mati = await siapkanMt2({ mesin: mesinPalsu({ status: async () => ({ gpt_image: false, nano_9router: false, nano_banana: true, omni: false, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } }) }) });
     const k = await buatKarakter(mati);
     await unggahFoto(mati, k.karakter_id);
     await expect(mati.panggil('POST', `${B}/${k.karakter_id}/perkiraan`, { bagian: 'muka' })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/kunci/i) });

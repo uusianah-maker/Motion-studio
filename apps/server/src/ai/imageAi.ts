@@ -91,7 +91,7 @@ export async function openImageAiStore(stateDir: string, secretKeyEnv: string | 
       key_saved: !!data.sealed_key,
       key_hint: data.key_hint,
       last_test: data.last_test,
-      providers: Object.entries(IMAGE_PROVIDERS).map(([id, p]) => ({ id, label: p.label, model_hint: p.model_hint, needs_endpoint: !p.base })),
+      providers: Object.entries(IMAGE_PROVIDERS).filter(([id]) => id !== 'beliapi').map(([id, p]) => ({ id, label: p.label, model_hint: p.model_hint, needs_endpoint: !p.base })),
     }),
     raw: () => data,
     async setConfig(c: Pick<FileShape, 'provider' | 'endpoint' | 'model' | 'budget'> & Partial<Pick<FileShape, 'harga_per_gambar'>>) {
@@ -260,6 +260,17 @@ export function imageAiRoutes(store: ImageAiStore, fetchImpl: typeof fetch = fet
   ];
 }
 
+
+/**
+ * Does "AI gambar" hold a key this server still uses for Ganti Outfit? beliapi was retired by the owner
+ * (25 Des 2026) and Gemini was never supported there: both go to Motion Transfer's GPT Image instead.
+ */
+export async function kunciGambarSendiri(store: ImageAiStore): Promise<boolean> {
+  const d = store.raw();
+  if (!d.sealed_key) return false;
+  const p = d.provider ?? providerFromKey((await store.keyOf()) ?? '');
+  return p === 'openai' || p === 'apimart' || p === 'lainnya';
+}
 
 export interface ImageEditInput {
   /** Image 1 = the picture to edit, then the reference pictures (catalog photos). PNG / JPEG / WEBP. */

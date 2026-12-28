@@ -188,11 +188,10 @@ export const karakterRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
     if (!k.persetujuan_talent) throw bad('Talent belum setuju wajahnya dipakai. Centang persetujuan talent dulu.');
   };
 
-  /** Picture engine: GPT Image when ready, else Nano Banana (backup). */
+  /** Picture engine: GPT Image when ready, else Nano Banana 3 through 9router (beliapi retired 25 Des). */
   const pilihMesin = async (): Promise<Mt2MesinGambar> => {
     const s = await deps.mesin.status();
     if (s.gpt_image) return 'gpt_image';
-    if (s.nano_banana) return 'nano_banana';
     if (s.nano_9router) return 'nano_9router';
     throw bad('Belum ada kunci AI gambar yang siap. Isi di menu AI → Motion Transfer — Kunci API.');
   };

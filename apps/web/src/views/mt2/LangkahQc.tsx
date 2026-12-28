@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { MT2_MESIN_GERAK_LABEL, MT2_MESIN_GERAK_PILIHAN } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Mt2ItemAdegan, Mt2Potongan } from '../../mt2Api';
-import { DaftarTugas, Kaki, PerkiraanBox, SkorQc, TombolBerkas, VideoPutar } from './pieces';
+import { DaftarTugas, Kaki, MesinPensiun, PerkiraanBox, SkorQc, TombolBerkas, VideoPutar } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { KEPUTUSAN_TEKS, nomorVariasi, potonganUsang, tugasUlangPotongan } from './helpers';
 
@@ -8,6 +9,8 @@ import { KEPUTUSAN_TEKS, nomorVariasi, potonganUsang, tugasUlangPotongan } from 
 export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
   const { mt2, readOnly, busy, jalankan, proyek, transfer, frames } = ctx;
   const pid = ctx.projectId;
+  const mesinGerak = proyek.inti?.mesin_gerak ?? 'omni';
+  const pensiun = !MT2_MESIN_GERAK_PILIHAN.includes(mesinGerak);
   const aktifIds = proyek.variasi.filter((v) => v.aktif).map((v) => v.variasi_id);
   const [saring, setSaring] = useState('semua');
   const [ulang, setUlang] = useState<(Mt2ItemAdegan & { dulu: Mt2Potongan['keputusan'] }) | null>(null);
@@ -138,7 +141,10 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
           </div>
         ))}
       </div>
-      {ulang && !readOnly && (
+      {ulang && !readOnly && pensiun && (
+        <MesinPensiun lama={MT2_MESIN_GERAK_LABEL[mesinGerak]} baru="Motion Control" disabled={busy} onGanti={() => void jalankan(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, mesin_gerak: 'motion_control' })).then((p) => p && ctx.setProyek(p))} />
+      )}
+      {ulang && !readOnly && !pensiun && (
         <PerkiraanBox
           otomatis
           judul={`Gerakkan ulang ${nomorVariasi(ulang.variasi_id)} · potongan ${ulang.kunci.slice(1)}`}

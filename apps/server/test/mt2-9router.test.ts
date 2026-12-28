@@ -99,6 +99,19 @@ describe('MT2 GPT Image lewat 9router (fetch palsu, tanpa biaya)', () => {
     expect(e.message).toContain('Nama model "cx/salah" tidak dikenali 9router');
   });
 
+  it('403 dari akun AI di belakang 9router tidak disebut "kunci ditolak" (kejadian 25 Des)', async () => {
+    const google = '[antigravity/gemini-3.1-flash-image] [403]: { "error": { "code": 403, "message": "This service has been disabled in this account for violation of Terms of Service. Please submit an appeal to continue using this product.", "status": "PERMISSION_DENIED" } }';
+    const pesan = async (isi: string, status: number) => {
+      const { mesin } = await siapkan(fetchPalsu(() => jawabJson({ error: { message: isi } }, status)).fetch);
+      return ((await mesin.buatGambar({ mesin: 'gpt_image', prompt: 'p', acuan: [], ukuran: '1024x1024' }).then(() => new Error('tidak gagal'), (x: unknown) => x)) as Error).message;
+    };
+    const a = await pesan(google, 403);
+    expect(a).toContain('Akun Google di 9router dinonaktifkan');
+    expect(a).not.toMatch(/Kunci|Terms/);
+    expect(await pesan('[codex/gpt-image-2] [401]: token expired', 401)).toMatch(/^Akun ChatGPT di 9router ditolak penyedianya \(HTTP 401\)/);
+    expect(await pesan('API key required for remote API access', 401)).toMatch(/^Kunci 9router ditolak/);
+  });
+
   it('kunci ditolak → pesan Indonesia tanpa kunci', async () => {
     const f = fetchPalsu(() => jawabJson({ error: { message: `Invalid API key ${KUNCI}` } }, 401));
     const { mesin } = await siapkan(f.fetch);

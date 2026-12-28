@@ -120,6 +120,19 @@ interface MintaGambar {
   signal?: AbortSignal;
 }
 
+/**
+ * 401 / 403 from 9router has two very different causes. 9router puts "[provider/model] [status]" in front of an
+ * answer that came from the AI account behind it; without that prefix the 9router key itself is refused.
+ * Seen live 25 Des: Google disabled the account ("violation of Terms of Service") and the team read "Kunci ditolak".
+ */
+export function tolakan9router(status: number, asli: string, msg: string): string {
+  const penyedia = /^\s*\[([a-z0-9_-]+)\/[^\]]+\]/i.exec(asli)?.[1]?.toLowerCase();
+  if (!penyedia) return `Kunci 9router ditolak (${msg})`;
+  const akun = penyedia === 'antigravity' || penyedia === 'ag' || penyedia.startsWith('gemini') ? 'Akun Google' : penyedia === 'codex' || penyedia === 'cx' || penyedia === 'openai' ? 'Akun ChatGPT' : 'Akun AI';
+  if (/TOS_VIOLATION|terms of service|disabled in this account|suspended|deactivated/i.test(asli)) return `${akun} di 9router dinonaktifkan penyedianya karena dianggap melanggar aturan. Pilih mesin gambar lain dan hubungi owner`;
+  return `${akun} di 9router ditolak penyedianya (HTTP ${status}). Kunci 9router tidak bermasalah. Pilih mesin gambar lain dan hubungi owner untuk mengecek akunnya`;
+}
+
 export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStore; aiStore: AiStore; fetchImpl?: typeof fetch; devEndpoints?: boolean; sleep?: (ms: number) => Promise<void> }): Mt2MesinAi {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const dev = deps.devEndpoints === true;
@@ -196,7 +209,7 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
       const err = typeof body?.error === 'string' ? body.error : body?.error?.message;
       const mentah = (typeof err === 'string' ? err : `HTTP ${r.status}`).replaceAll(m.kunci || '\0', '…').replace(/\s+/g, ' ').slice(0, 140);
       const msg = terjemahDetail(mentah) ?? `HTTP ${r.status}`;
-      if (r.status === 401 || r.status === 403) throw new Mt2MesinError(`Kunci 9router ditolak (${msg})`, 'key');
+      if (r.status === 401 || r.status === 403) throw new Mt2MesinError(tolakan9router(r.status, typeof err === 'string' ? err : '', msg), 'key');
       if (r.status === 402 || r.status === 429) throw new Mt2MesinError(`Kuota / batas kecepatan 9router tercapai (${msg})`, 'quota');
       if (google && /no credentials|no active credentials/i.test(mentah)) throw new Mt2MesinError('Akun Google belum tersambung di 9router. Sambungkan di halaman 9router, atau pilih mesin gambar lain', 'config');
       if (/no credentials|model not found|missing model|not supported|unknown model/i.test(mentah)) throw new Mt2MesinError(`Nama model "${model}" tidak dikenali 9router. ${google ? 'Cek nama model Google di halaman 9router' : `Pakai model Codex, misalnya ${MODEL_9ROUTER}`}`, 'config');

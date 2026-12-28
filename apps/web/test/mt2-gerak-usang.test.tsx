@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MT2_MESIN_GAMBAR_PILIHAN, MT2_SLOT_TAMPIL } from '../../../packages/core/dist/storage/mt2.js';
 import { LangkahGerak } from '../src/views/mt2/LangkahGerak';
 import type { Mt2Ctx } from '../src/views/mt2/konteks';
 
@@ -34,5 +35,29 @@ describe('langkah 6: catatan tiap potongan', () => {
     expect(html).toContain('data-catatan-potongan="v1/a1"');
     expect(html).toContain('data-catatan-potongan="v1/a2"');
     expect(html).toContain('Terhenti karena server mulai ulang.');
+  });
+});
+
+describe('beliapi pensiun (25 Des)', () => {
+  const buka = (mesin_gerak?: string) => {
+    const c = ctxDengan(1, 1) as unknown as { readOnly: boolean; proyek: Record<string, unknown> };
+    c.readOnly = false;
+    c.proyek.inti = { revision: 1, ...(mesin_gerak ? { mesin_gerak } : {}) };
+    return renderToStaticMarkup(<LangkahGerak ctx={c as unknown as Mt2Ctx} />);
+  };
+  it('proyek lama (Omni Flash): ditawari pindah, tidak ada tombol gerakkan', () => {
+    const html = buka();
+    expect(html).toContain('data-mesin-pensiun');
+    expect(html).toContain('Pakai Motion Control');
+    expect(html).not.toContain('Setuju, gerakkan');
+  });
+  it('proyek Motion Control: tidak ada peringatan', () => {
+    const html = buka('motion_control');
+    expect(html).not.toContain('data-mesin-pensiun');
+    expect(html).not.toContain('Omni Flash');
+  });
+  it('pilihan mesin gambar dan slot kunci tidak menawarkan beliapi', () => {
+    expect(MT2_MESIN_GAMBAR_PILIHAN).not.toContain('nano_banana');
+    expect(MT2_SLOT_TAMPIL).toEqual(['gpt_image', 'nano_9router', 'motion_control', 'penilai']);
   });
 });

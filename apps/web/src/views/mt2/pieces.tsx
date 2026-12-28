@@ -419,3 +419,15 @@ export function useBerkala(fn: () => void | Promise<unknown>, aktif: boolean, ms
     return () => clearInterval(t);
   }, [aktif, ms]);
 }
+
+/** Project still set to a retired engine (beliapi, 25 Des): nothing new is made with it, one click moves on. */
+export function MesinPensiun({ lama, baru, disabled, onGanti }: { lama: string; baru: string; disabled: boolean; onGanti: () => void }) {
+  return (
+    <div className="notice warn" role="status" data-mesin-pensiun>
+      Proyek ini masih memakai {lama}, yang sudah tidak dipakai lagi. Hasil yang sudah jadi tetap aman.{' '}
+      <button className="btn small primary" disabled={disabled} onClick={onGanti}>
+        Pakai {baru}
+      </button>
+    </div>
+  );
+}

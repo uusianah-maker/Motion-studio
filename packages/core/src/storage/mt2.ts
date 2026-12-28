@@ -41,6 +41,8 @@ export type Mt2Ref = { media_id: string; version_id: string };
 /** Picture engines. gpt_image = GPT Image via OpenAI / apimart (main); nano_banana = beliapi (backup); nano_9router = Google's Nano Banana through 9router (22 Des). */
 export type Mt2MesinGambar = 'gpt_image' | 'nano_9router' | 'nano_banana';
 export const MT2_MESIN_GAMBAR_LABEL: Record<Mt2MesinGambar, string> = { gpt_image: 'GPT Image (Codex)', nano_9router: 'Nano Banana 3 (9router)', nano_banana: 'Nano Banana (beliapi)' };
+/** Offered on screen. beliapi (nano_banana, omni) retired by the owner 25 Des 2026: old pictures / clips keep their label, nothing new uses it. */
+export const MT2_MESIN_GAMBAR_PILIHAN: readonly Mt2MesinGambar[] = ['gpt_image', 'nano_9router'];
 
 /**
  * Motion engines (step 6). omni = Omni Flash 1.2 (picture + motion sentence); motion_control = the scene
@@ -53,6 +55,7 @@ export type Mt2MesinGerak = 'omni' | 'motion_control';
  */
 export type Mt2Wajah = 'pakai' | 'tanpa';
 export const MT2_MESIN_GERAK_LABEL: Record<Mt2MesinGerak, string> = { omni: 'Omni Flash 1.2', motion_control: 'Motion Control (gerak persis video contoh)' };
+export const MT2_MESIN_GERAK_PILIHAN: readonly Mt2MesinGerak[] = ['motion_control'];
 
 /** Where a picture / clip came from: made by the engine or put in by hand (hybrid rule). */
 export type Mt2Sumber = 'mesin' | 'manual';
@@ -81,6 +84,8 @@ export const MT2_GAMBAR_KOSONG: Mt2Gambar = { status: 'kosong', sumber: null, me
 /** PRD §7: four separate slots, each "tempel kunci, otomatis dites". */
 export const MT2_SLOT = ['gpt_image', 'nano_9router', 'nano_banana', 'omni', 'motion_control', 'penilai'] as const;
 export type Mt2SlotId = (typeof MT2_SLOT)[number];
+/** Slots still offered on screen (beliapi slots retired 25 Des 2026). */
+export const MT2_SLOT_TAMPIL: readonly Mt2SlotId[] = ['gpt_image', 'nano_9router', 'motion_control', 'penilai'];
 export const MT2_SLOT_LABEL: Record<Mt2SlotId, { judul: string; guna: string }> = {
   gpt_image: { judul: 'Gambar — GPT Image (Codex)', guna: 'Utama: muka, badan, lokasi, gambar adegan' },
   nano_9router: { judul: 'Gambar — Nano Banana 3 (9router)', guna: 'Pilihan gambar adegan (akun Google di 9router)' },

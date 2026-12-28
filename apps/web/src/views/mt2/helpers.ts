@@ -77,8 +77,6 @@ export function pilMesin(m: Mt2MesinStatus | null): { id: string; teks: string; 
   const baris: [string, string, boolean][] = [
     ['gpt_image', 'GPT Image', x.gpt_image],
     ['nano_9router', 'Nano Banana 3', x.nano_9router],
-    ['nano_banana', 'Nano Banana', x.nano_banana],
-    ['omni', 'Omni Flash 1.2', x.omni],
     ['motion_control', 'Motion Control', x.motion_control],
     ['penilai', 'Penilai mutu', x.penilai],
   ];

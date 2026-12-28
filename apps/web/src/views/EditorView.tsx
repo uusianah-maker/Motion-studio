@@ -1,7 +1,7 @@
 import { CopilotPanel } from './CopilotPanel';
 import { KeyframeDiamonds } from './KeyframeDiamonds';
 import { SfxPicker } from './SfxPicker';
-import { VideoAiDialog, jobLabel, useVideoAi } from './VideoAi';
+import { VIDEO_AI_AKTIF, VideoAiDialog, jobLabel, useVideoAi } from './VideoAi';
 import { DepanPanel } from './DepanPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1050,7 +1050,7 @@ export function EditorView({
               aset={brand?.library?.aset ?? brand?.kit.aset ?? []}
               selectedClip={sel}
               edit={(ops) => edit(ops)}
-              videoAi={videoAi.start}
+              {...(VIDEO_AI_AKTIF ? { videoAi: videoAi.start } : {})}
             />
           )}
         </div>
@@ -1073,9 +1073,11 @@ export function EditorView({
           <button className="smallbtn" aria-label="Tambah SFX di playhead" disabled={locked || !project} onClick={() => setSfxOpen(true)} title="Tambah sound effect di playhead: dari Aset brand (cari tag, dengar dulu) atau upload file sendiri">
             ＋ SFX
           </button>
-          <button className="smallbtn" aria-label="Buat Video AI" disabled={locked || !project} onClick={() => setVideoAiOpen(true)} title={videoAi.active ? `Video AI: ${videoAi.jobs.filter((j) => j.state === 'antre' || j.state === 'membuat').map(jobLabel).join(', ')}` : 'Buat klip video baru dari prompt (OMNI FLASH 1.2 lewat beliapi.com), masuk ke B-roll di playhead'}>
-            {videoAi.active ? '⏳ Video AI' : '＋ Video AI'}
-          </button>
+          {VIDEO_AI_AKTIF && (
+            <button className="smallbtn" aria-label="Buat Video AI" disabled={locked || !project} onClick={() => setVideoAiOpen(true)} title={videoAi.active ? `Video AI: ${videoAi.jobs.filter((j) => j.state === 'antre' || j.state === 'membuat').map(jobLabel).join(', ')}` : 'Buat klip video baru dari prompt (OMNI FLASH 1.2 lewat beliapi.com), masuk ke B-roll di playhead'}>
+              {videoAi.active ? '⏳ Video AI' : '＋ Video AI'}
+            </button>
+          )}
           <button className="smallbtn" disabled={locked || !project} onClick={() => setPenutupOpen(true)} title="Tambah video penutup (end card) sesudah klip video terakhir">
             ＋ Penutup
           </button>

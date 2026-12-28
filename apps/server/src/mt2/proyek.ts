@@ -124,6 +124,7 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           karakter_id: null,
           lokasi_ids: [],
           mesin_gambar: 'gpt_image',
+          mesin_gerak: 'motion_control',
           created_at: now,
           updated_at: now,
         };

@@ -31,7 +31,7 @@ import { createOutfit } from './outfit.js';
 import { createPola } from './pola.js';
 import { batchTemplateRoutes } from './batchTemplate.js';
 import { createPolaAi } from './ai/polaAi.js';
-import { createMt2 } from './mt2/index.js';
+import { type Mt2, createMt2 } from './mt2/index.js';
 import { reviewRoutes } from './review.js';
 import { parseRoleLists, roleResolver, teamRoleResolver } from './roles.js';
 import { type TeamStore, envMembers, openTeamStore, teamRoutes } from './team.js';
@@ -152,13 +152,16 @@ export async function start(env: NodeJS.ProcessEnv = process.env, out: (s: strin
   // 25 Nov: Video AI (beliapi OMNI FLASH) with the AI gambar key.
   const videoAi = createVideoAi(ws, { imageAi, tmpRoot: renderTmp, onError: (e) => process.stderr.write(`[server] video AI: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}
 `) });
-  const outfit = createOutfit(ws, { engine, imageAi, stateDir, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] ganti outfit: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
+  // Ganti Outfit without its own picture key uses Motion Transfer's GPT Image (e.g. 9router); mt2 is created just below.
+  let gambarMt: Mt2['gambar'] | null = null;
+  const outfit = createOutfit(ws, { engine, imageAi, stateDir, gambarMt: { siap: async () => (await gambarMt?.siap()) ?? false, buat: (i) => (gambarMt ? gambarMt.buat(i) : Promise.reject(new Error('Mesin gambar belum siap, coba lagi'))) }, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] ganti outfit: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
   outfitSettled = outfit.onSettled;
   // Beat Spot ikut video contoh: mesin membaca video contoh, lalu AI pemeriksa (kunci Copilot) memeriksanya.
   const pola = createPola(ws, { engine: { enqueue: engine.enqueue, tersedia: !!engineCfg }, ai: createPolaAi(aiStore, aiRouter), onError: (e) => process.stderr.write(`[server] pola: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
   polaSettled = pola.onSettled;
   // Motion Transfer v2 (docs/motion-transfer-v2/DESAIN-TEKNIS.md): own key slots, queue (max 2 AI calls), cost confirmation.
   const mt2 = await createMt2(ws, { stateDir, tmpDir: renderTmp, secretKeyEnv: env.MOTION_SECRET_KEY, publicOrigin: publicUrl, imageAi, aiStore, devEndpoints: env.MOTION_AI_DEV_ENDPOINTS === '1', onError: (e) => process.stderr.write(`[server] motion transfer v2: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`) });
+  gambarMt = mt2.gambar;
   void engine.sweepOrphans().catch((e: unknown) => process.stderr.write(`[server] mesin (job yatim): ${String(e)}\n`));
   const app = createApp({
     ws,

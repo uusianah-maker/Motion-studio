@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { type ImageAiStore, ImageGenError, generateImageEdit } from './ai/imageAi.js';
+import { type ImageAiStore, type ImageEditInput, ImageGenError, generateImageEdit, kunciGambarSendiri } from './ai/imageAi.js';
 import type { Route } from './app.js';
 import {
   type EngineStatus,
@@ -51,6 +51,8 @@ import { sendBytes } from './stream.js';
 export interface OutfitDeps {
   engine: { enqueue: (projectId: string, prepare: () => Promise<EngineStatus>) => Promise<EngineStatus>; isActive: (projectId: string, jobId: string) => boolean };
   imageAi: ImageAiStore;
+  /** Motion Transfer's "GPT Image" engine: used when "AI gambar" has no usable key of its own (beliapi retired 25 Des). */
+  gambarMt?: { siap: () => Promise<boolean>; buat: (input: ImageEditInput) => Promise<{ bytes: Buffer; model: string }> };
   stateDir: string;
   fetchImpl?: typeof fetch;
   devEndpoints?: boolean;
@@ -104,6 +106,11 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     const ini = (await readLedger()).filter((x) => monthOf(x.at) === bulan && x.ok);
     const cfg = deps.imageAi.raw();
     return { bulan, gambar: ini.length, biaya: ini.reduce((a, x) => a + (x.biaya ?? 0), 0), batas: cfg.budget.amount, mata_uang: cfg.budget.currency, harga_per_gambar: cfg.harga_per_gambar };
+  };
+  /** A picture engine must be ready before anything is queued: the own "AI gambar" key, else Motion Transfer's GPT Image. */
+  const harusSiap = async () => {
+    if (deps.gambarMt ? (await kunciGambarSendiri(deps.imageAi)) || (await deps.gambarMt.siap()) : !!deps.imageAi.raw().sealed_key) return;
+    throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → Motion Transfer — Kunci API, baris GPT Image)');
   };
   /** Budget gate before every picture (blocks, never bills past the limit). */
   const checkBudget = async (role?: Role) => {
@@ -176,7 +183,8 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
     try {
       await checkBudget();
       const req = await outfitRequest(ws, p, j, fid);
-      const r = await generateImageEdit(deps.imageAi, { images: req.images, prompt: req.prompt, size: req.size }, deps.fetchImpl ?? fetch, { devEndpoints: deps.devEndpoints === true });
+      const minta = { images: req.images, prompt: req.prompt, size: req.size };
+      const r = deps.gambarMt && !(await kunciGambarSendiri(deps.imageAi)) ? await deps.gambarMt.buat(minta) : await generateImageEdit(deps.imageAi, minta, deps.fetchImpl ?? fetch, { devEndpoints: deps.devEndpoints === true });
       model = r.model;
       await fsp.writeFile(req.hasil, r.bytes);
       await appendLedger({ at: now(), project_id: p, job_id: j, footage: fid, model, ok: true, biaya: cfg.harga_per_gambar, mata_uang: cfg.budget.currency });
@@ -378,7 +386,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         const input = validateEngineJob({ mode: 'outfit', project_id: params.project_id, sources, outfit });
         const tahan = input.outfit?.mulai_gambar === false;
         // Gambar belum dimulai (langkah 3): kunci AI baru dicek di "Buat gambar".
-        if (!tahan && !deps.imageAi.raw().sealed_key) throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → AI gambar)');
+        if (!tahan) await harusSiap();
         const job = await deps.engine.enqueue(input.project_id, () =>
           prepareEngineJob(ws, input).then(async (s) => {
             if (tahan) {
@@ -511,7 +519,7 @@ export function createOutfit(ws: Workspace, deps: OutfitDeps) {
         sedangMulai.add(kunciMulai);
         try {
           if ((await readOutfitState(ws, p, j)).diganti_oleh) throw new ApiError(409, 'BUSY', 'Gambar sudah dimulai di job baru, muat ulang halaman');
-          if (!deps.imageAi.raw().sealed_key) throw new ApiError(409, 'NOT_READY', 'API key AI gambar belum disimpan owner (menu AI → AI gambar)');
+          await harusSiap();
           const input = await outfitChangeInput(ws, p, j, { ...body, mulai_gambar: true });
           const jumlah = (await readSiapkanDoc(ws, p, j))?.items.filter((i) => i.perlu_gambar !== false).length ?? 0;
           try {

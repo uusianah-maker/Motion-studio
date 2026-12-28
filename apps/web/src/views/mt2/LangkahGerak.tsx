@@ -1,5 +1,5 @@
-import { MT2_MESIN_GERAK_LABEL, type Mt2MesinGerak } from '../../../../../packages/core/dist/storage/mt2.js';
-import { DaftarTugas, Kaki, PerkiraanBox } from './pieces';
+import { MT2_MESIN_GERAK_LABEL, MT2_MESIN_GERAK_PILIHAN, type Mt2MesinGerak } from '../../../../../packages/core/dist/storage/mt2.js';
+import { DaftarTugas, Kaki, MesinPensiun, PerkiraanBox } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { nomorVariasi, potonganUsang, ringkasGerak } from './helpers';
 
@@ -14,12 +14,13 @@ export function lamaMenunggu(mulai: number, kini: number): string {
   return j ? `${j} jam${m % 60 ? ` ${m % 60} menit` : ''}` : `${m} menit`;
 }
 
-/** Step 6: Omni Flash or Motion Control moves each approved scene picture. Estimate first, progress with ■ Batalkan. */
+/** Step 6: Motion Control moves each approved scene picture. Estimate first, progress with ■ Batalkan. */
 export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const { mt2, readOnly, busy, proyek, jalankan } = ctx;
   const pid = ctx.projectId;
   const mesinGerak: Mt2MesinGerak = proyek.inti?.mesin_gerak ?? 'omni';
   const mc = mesinGerak === 'motion_control';
+  const pensiun = !MT2_MESIN_GERAK_PILIHAN.includes(mesinGerak);
   const mcSiap = ctx.mesin?.motion_control === true;
   const gantiMesin = (m: Mt2MesinGerak) => void jalankan(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, mesin_gerak: m })).then((p) => p && ctx.setProyek(p));
   const menungguMc = proyek.potongan.filter((p) => p.status === 'membuat' && (p.proses || p.luar));
@@ -40,18 +41,9 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
     <>
       <h2>6. Gerakkan</h2>
       <p className="lead">
-        {mc
-          ? 'Motion Control membuat gambar adegan bergerak persis seperti orang di video contoh (gerakan, gaya, ekspresi), tinggal ganti baju.'
-          : 'Omni Flash 1.2 menggerakkan tiap gambar mengikuti gerakan adegan di video contoh.'}
+        Motion Control membuat gambar adegan bergerak persis seperti orang di video contoh (gerakan, gaya, ekspresi), tinggal ganti baju.
       </p>
-      <div className="row wrap mt2Gap" role="radiogroup" aria-label="Mesin gerak" style={{ gap: 6 }}>
-        {(['omni', 'motion_control'] as Mt2MesinGerak[]).map((m) => (
-          <button key={m} role="radio" aria-checked={mesinGerak === m} className={`btn small${mesinGerak === m ? ' primary' : ''}`} disabled={busy || readOnly || mesinGerak === m} onClick={() => gantiMesin(m)}>
-            {mesinGerak === m ? '● ' : '○ '}
-            {MT2_MESIN_GERAK_LABEL[m]}
-          </button>
-        ))}
-      </div>
+      {pensiun && !readOnly && <MesinPensiun lama={MT2_MESIN_GERAK_LABEL[mesinGerak]} baru="Motion Control" disabled={busy} onGanti={() => gantiMesin('motion_control')} />}
       {mc && !mcSiap && (
         <div className="notice warn" role="status" data-mc-belum>
           Kunci Motion Control belum dipasang atau belum berhasil dites. Tempel kuncinya di menu AI → Motion Transfer — Kunci API (baris "Video — Motion Control").
@@ -84,7 +76,8 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
           </button>
         </div>
       ) : (
-        !readOnly && (
+        !readOnly &&
+        !pensiun && (
           <PerkiraanBox
             otomatis
             kunci={kunci}

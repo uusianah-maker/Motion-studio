@@ -827,7 +827,7 @@ export function createDemoMt2(): Mt2Api {
       const p = getP(id);
       const l = lingkupGerak(p, pil);
       const v = new Set(l.map((x) => x.split('/')[0])).size;
-      return perkiraan('gerak', l, pil.item ? `${l.length} potongan dibuat ulang` : `${l.length} potongan video (${v} variasi)`, 'potongan', p.inti.mesin_gerak ?? 'omni', 0);
+      return perkiraan('gerak', l, pil.item ? `${l.length} potongan dibuat ulang` : `${l.length} potongan video (${v} variasi)`, 'potongan', p.inti.mesin_gerak ?? 'motion_control', 0);
     },
     gerakBuat: async (id, pil, token) => {
       const p = getP(id);

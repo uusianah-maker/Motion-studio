@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ClipboardEvent } from 'react';
-import { MT2_SLOT_LABEL } from '../../../../../packages/core/dist/storage/mt2.js';
+import { MT2_SLOT_LABEL, MT2_SLOT_TAMPIL } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Api } from '../../api';
-import type { Mt2SlotAtur, Mt2SlotDaftar, Mt2SlotId, Mt2SlotView } from '../../mt2Api';
+import type { Mt2SlotAtur, Mt2SlotDaftar, Mt2SlotView } from '../../mt2Api';
 import { Galat } from './pieces';
 
 export const SLOT_STATUS: Record<Mt2SlotView['status'], { teks: string; kelas: string }> = {
@@ -174,7 +174,7 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
       {d && (
         <>
           <div>
-            {(['gpt_image', 'nano_9router', 'nano_banana', 'omni', 'motion_control', 'penilai'] as Mt2SlotId[]).map((id) => {
+            {MT2_SLOT_TAMPIL.map((id) => {
               const s = d.slot.find((x) => x.slot === id);
               return s ? <SlotBaris key={id} api={api} s={s} onGanti={ganti} readOnly={readOnly} /> : null;
             })}
@@ -183,7 +183,7 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
             <summary className="small">Pengaturan lanjutan (model)</summary>
             <div className="mt2AdvBody">
               {d.slot
-                .filter((s) => s.slot !== 'penilai' && s.slot !== 'motion_control' && s.slot !== 'nano_9router')
+                .filter((s) => MT2_SLOT_TAMPIL.includes(s.slot) && s.slot !== 'penilai' && s.slot !== 'motion_control' && s.slot !== 'nano_9router')
                 .map((s) => (
                   <ModelBaris key={s.slot} s={s} readOnly={readOnly} onSimpan={(model) => void api.mt2.slotAtur(s.slot, { model }).then(ganti, setError)} />
                 ))}

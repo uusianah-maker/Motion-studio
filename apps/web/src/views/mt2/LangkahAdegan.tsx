@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { MT2_MAKS_PERBAIKI, MT2_MAKS_PERINTAH, MT2_MAKS_TAMBAHAN, MT2_MESIN_GAMBAR_LABEL, kunciAdegan } from '../../../../../packages/core/dist/storage/mt2.js';
+import { MT2_MAKS_PERBAIKI, MT2_MAKS_PERINTAH, MT2_MAKS_TAMBAHAN, MT2_MESIN_GAMBAR_LABEL, MT2_MESIN_GAMBAR_PILIHAN, kunciAdegan } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Mt2GambarAdegan, Mt2ItemAdegan, Mt2MesinGambar } from '../../mt2Api';
-import { DaftarTugas, GambarBlob, Kaki, PerkiraanBox, TombolBerkas, salinTeks } from './pieces';
+import { DaftarTugas, GambarBlob, Kaki, MesinPensiun, PerkiraanBox, TombolBerkas, salinTeks } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { detik, jumlahAktif, nomorVariasi, statusAdegan } from './helpers';
 
@@ -41,6 +41,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
       }
     });
   const mesin = proyek.inti.mesin_gambar;
+  const pensiun = !MT2_MESIN_GAMBAR_PILIHAN.includes(mesin);
   const belumSiap = proyek.adegan.filter((a) => a.gambar.status !== 'siap').length;
   const kunciEstimasi = `${mesin}:${aktifV.map((v) => v.variasi_id).join(',')}:${proyek.adegan.filter((a) => a.gambar.status === 'siap').length}:${transfer?.adegan.length ?? 0}`;
   const adegan = proyek.adegan.filter((a) => a.variasi_id === vid);
@@ -48,6 +49,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
     ? transfer.adegan.map((s) => ({ id: s.id, kunci: kunciAdegan(s.id), frame: frames[s.gambar_no], dari: s.dari, sampai: s.sampai }))
     : [...new Map(adegan.map((a) => [a.kunci, { id: a.adegan_id, kunci: a.kunci, frame: undefined as string | undefined, dari: 0, sampai: 0 }])).values()];
   const ganti = (m: Mt2MesinGambar) => void jalankan(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, mesin_gambar: m })).then((p) => p && ctx.setProyek(p));
+  const gantiPensiun = <MesinPensiun lama={MT2_MESIN_GAMBAR_LABEL[mesin]} baru={MT2_MESIN_GAMBAR_LABEL.gpt_image} disabled={busy} onGanti={() => ganti('gpt_image')} />;
   const tugas = proyek.tugas.filter((t) => t.jenis === 'adegan');
   const v = proyek.variasi.find((x) => x.variasi_id === vid);
 
@@ -61,7 +63,10 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
       {aktifV.length === 0 ? (
         <div className="notice info">Belum ada variasi yang dicentang. Susun variasi dulu di langkah 4.</div>
       ) : (
-        !readOnly && (
+        !readOnly &&
+        (pensiun ? (
+          gantiPensiun
+        ) : (
           <PerkiraanBox
             otomatis
             kunci={kunciEstimasi}
@@ -74,7 +79,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
             disabled={busy || jumlahAktif(proyek.variasi) === 0}
           >
             <select aria-label="Mesin gambar" value={mesin} disabled={busy} onChange={(e) => ganti(e.target.value as Mt2MesinGambar)}>
-              {(Object.keys(MT2_MESIN_GAMBAR_LABEL) as Mt2MesinGambar[]).map((m) => (
+              {MT2_MESIN_GAMBAR_PILIHAN.map((m) => (
                 <option key={m} value={m}>
                   Mesin: {MT2_MESIN_GAMBAR_LABEL[m]}
                   {ctx.mesin && !ctx.mesin[m] ? ' · belum tersambung' : ''}
@@ -82,7 +87,7 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
               ))}
             </select>
           </PerkiraanBox>
-        )
+        ))
       )}
       {aktifV.length > 0 && (
         <div className="card mt2Gap" data-perintah-tambahan>
@@ -185,7 +190,8 @@ export function LangkahAdegan({ ctx }: { ctx: Mt2Ctx }) {
             })}
             {sceneList.length === 0 && <p className="mt2Meta">Adegan video contoh belum terbaca. Selesaikan langkah 1 dulu.</p>}
           </div>
-          {v && ulang && !readOnly && (() => {
+          {v && ulang && !readOnly && pensiun && gantiPensiun}
+          {v && ulang && !readOnly && !pensiun && (() => {
             const a = proyek.adegan.find((x) => x.variasi_id === ulang.variasi_id && x.kunci === ulang.kunci);
             const bisaPerbaiki = a?.gambar.status === 'siap';
             const awal = perintahAwal(a);

@@ -1,12 +1,12 @@
 import type { Route } from '../app.js';
 import type { Workspace } from '../core.js';
 import type { AiStore } from '../ai/store.js';
-import type { ImageAiStore } from '../ai/imageAi.js';
+import { type ImageAiStore, type ImageEditInput, ImageGenError } from '../ai/imageAi.js';
 import { ApiError } from '../errors.js';
 import { createMt2Antrean } from './antrean.js';
 import { createMt2Biaya } from './biaya.js';
 import { createMt2Konfirmasi } from './konfirmasi.js';
-import { type Mt2Deps, MT2_MAKS_GAMBAR_BYTES, type Mt2MesinAi } from './kontrak.js';
+import { type Mt2Deps, MT2_MAKS_GAMBAR_BYTES, type Mt2MesinAi, Mt2MesinError } from './kontrak.js';
 import { createMt2Mesin } from './mesin.js';
 import { mt2SlotRoutes, openMt2Slot } from './slot.js';
 import { karakterRoutes } from './karakter.js';
@@ -98,6 +98,18 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
     routes,
     deps,
     slots,
+    /** GPT Image for the rest of the app (Beat Spot Ganti Outfit), with its errors in that module's own type. */
+    gambar: {
+      siap: async () => !!(await slots.muat('gpt_image')),
+      buat: async (i: ImageEditInput) => {
+        try {
+          return await mesin.buatGambar({ mesin: 'gpt_image', prompt: i.prompt, acuan: i.images, ukuran: i.size === '1024x1024' ? '1024x1024' : '1024x1536', ...(i.signal ? { signal: i.signal } : {}) });
+        } catch (e) {
+          if (e instanceof Mt2MesinError) throw new ImageGenError(e.message, e.kind === 'batal' ? 'lain' : e.kind);
+          throw e;
+        }
+      },
+    },
     async stop() {
       await antrean.stopAll();
       await slots.flush();
