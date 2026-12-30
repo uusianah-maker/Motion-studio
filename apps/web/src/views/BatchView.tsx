@@ -6,6 +6,7 @@ import { readyJobShown } from '../lib';
 import { useBrandRev, useSessionState } from '../ui';
 import { SuaraPilihan } from './SuaraPilihan';
 import { TempatRender, useTempatRender } from './TempatRender';
+import { PILIHAN_UKURAN, type UkuranRender } from './ukuranRender';
 import { BatchTemplate, type PilihanTemplate } from './BatchTemplate';
 import { penutupOptions } from './PenutupPicker';
 import { TEMPLATE_LOGO_LABEL } from '../../../../packages/core/dist/storage/templateTeks.js';
@@ -681,11 +682,12 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
     setFase(null);
     setBusy(false);
   };
+  const [ukuran, setUkuran] = useState<UkuranRender>(1080);
   /** Tanya server varian mana yang belum dibuat videonya (cek_saja tidak memulai apa pun). */
   const periksaRender = useCallback(
     async (masterId: string) => {
       try {
-        const [vs, r] = await Promise.all([api.variants(masterId), api.renderVariants(masterId, { short_side: 1080, cek_saja: true })]);
+        const [vs, r] = await Promise.all([api.variants(masterId), api.renderVariants(masterId, { short_side: ukuran, cek_saja: true })]);
         setNamaVarian((m) => ({
           ...m,
           ...Object.fromEntries(vs.map((v) => [v.project_id, `Varian ${v.number}${v.label ? ` (${v.label})` : ''}`])),
@@ -706,7 +708,7 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
         setCekRender(null); // tombol memakai hitungan biasa; server tetap melewati yang sudah jadi
       }
     },
-    [api],
+    [api, ukuran],
   );
   useEffect(() => {
     if (current && table) void periksaRender(current.project_id);
@@ -731,7 +733,7 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
         if (!(await simpan())) return;
       }
       setFase('buat');
-      const r = await api.renderVariants(masterId, { short_side: 1080, ...(tempat.pakai ? { di_komputer: true } : {}) });
+      const r = await api.renderVariants(masterId, { short_side: ukuran, ...(tempat.pakai ? { di_komputer: true } : {}) });
       setRendered(r);
       // Tiap varian yang selesai langsung terunduh ke komputer ini (hanya yang dimulai dari browser ini).
       for (const j of r.jobs) tandaiMulaiDisini(j.job_id);
@@ -1109,6 +1111,12 @@ Batch ini pindah ke Sampah dan masih bisa dikembalikan. Video yang sudah dibuat 
               <button className="btn primary besar" disabled={!!alasanBuat} aria-describedby="alasanBuatAtas" onClick={() => void buatVideo()}>
                 {labelTombolBuat}
               </button>
+              <label className="row" style={{ gap: 6, alignItems: 'center' }}>
+                <span className="muted small">Ukuran video</span>
+                <select aria-label="Ukuran video batch" value={ukuran} onChange={(e) => setUkuran(Number(e.target.value) as UkuranRender)}>
+                  {PILIHAN_UKURAN}
+                </select>
+              </label>
               <button className="btn" onClick={pilihSemua}>
                 Pilih semua yang aman
               </button>

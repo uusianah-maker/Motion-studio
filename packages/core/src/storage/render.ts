@@ -45,7 +45,9 @@ export interface RenderSettings {
 }
 
 const PRESETS: readonly RenderSettings['preset'][] = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'];
-export const DEFAULT_RENDER: RenderSettings = { short_side: 1080, fps: 30, crf: 20, preset: 'veryfast' };
+/** Sisi pendek yang boleh dipilih tim: HD, Full HD, 2K, 4K. */
+export const RENDER_SHORT_SIDES = [720, 1080, 1440, 2160] as const;
+export const DEFAULT_RENDER: RenderSettings = { short_side: 1080, fps: 30, crf: 18, preset: 'veryfast' };
 const AUDIO_RATE = 48_000;
 
 const RATIO_PARTS: Record<CanvasRatio, [number, number]> = { '9:16': [9, 16], '3:4': [3, 4], '1:1': [1, 1], '16:9': [16, 9] };

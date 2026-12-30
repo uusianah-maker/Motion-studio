@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Api, Project, VariantRow } from '../api';
 import { ErrorNotice, Modal } from '../ui';
 import { TempatRender, useTempatRender } from './TempatRender';
+import { PILIHAN_UKURAN, type UkuranRender } from './ukuranRender';
 
 type Brief = { label: string; ratio: '' | '9:16' | '1:1' | '3:4' | '16:9'; hook: string; cta: string };
 const EMPTY: Brief = { label: '', ratio: '', hook: '', cta: '' };
@@ -21,7 +22,7 @@ const RENDER: Record<string, string> = { queued: 'Antre', running: 'Merender', c
 export function VariantsDialog({ api, project, onClose, onOpen, onCreated }: { api: Api; project: Project; onClose: () => void; onOpen: (id: string) => void; onCreated: () => void }) {
   const [briefs, setBriefs] = useState<Brief[]>([{ ...EMPTY }, { ...EMPTY }]);
   const [rows, setRows] = useState<VariantRow[] | null>(null);
-  const [short, setShort] = useState<720 | 1080>(1080);
+  const [short, setShort] = useState<UkuranRender>(1080);
   const tempat = useTempatRender(api);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -156,9 +157,8 @@ export function VariantsDialog({ api, project, onClose, onOpen, onCreated }: { a
 
       <TempatRender api={api} tempat={tempat} />
       <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-        <select aria-label="Resolusi render varian" value={short} onChange={(e) => setShort(Number(e.target.value) as 720 | 1080)}>
-          <option value={1080}>1080p</option>
-          <option value={720}>720p</option>
+        <select aria-label="Resolusi render varian" value={short} onChange={(e) => setShort(Number(e.target.value) as UkuranRender)}>
+          {PILIHAN_UKURAN}
         </select>
         <button className="btn primary" disabled={!!busy || approvedCount === 0 || tempat.tahan} onClick={() => void renderAll()}>
           {busy === 'render' ? 'Mengantre…' : `↧ Render yang disetujui (${approvedCount})`}

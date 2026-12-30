@@ -77,6 +77,10 @@ describe('X09 variants API', () => {
     expect((await s.call(`/api/projects/${v3.project_id}/variant-approval`, { expected_revision: 1, approved: 'ya' })).status).toBe(422);
     expect((await s.call('/api/projects/p1/variant-approval', { expected_revision: 1, approved: true })).status).toBe(422);
 
+    // 2K dan 4K boleh diminta; ukuran di luar daftar ditolak (cek saja: tidak merender).
+    for (const short_side of [1440, 2160]) expect((await s.call('/api/projects/p1/variants/render', { short_side, cek_saja: true })).status).toBe(200);
+    expect((await s.call('/api/projects/p1/variants/render', { short_side: 900, cek_saja: true })).status).toBe(400);
+
     const r = await s.call('/api/projects/p1/variants/render', { short_side: 720 });
     expect(r.status).toBe(200);
     expect(r.json.jobs.map((j: { project_id: string }) => j.project_id)).toEqual([v1.project_id]);

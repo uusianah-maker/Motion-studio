@@ -158,7 +158,7 @@ export function createMt2Api({ call, blob }: Mt2Transport) {
       call<P>('POST', `${pp(projectId)}/qc/${e(variasiId)}/${e(kunci)}/putuskan`, { json: { keputusan, ...(catatan ? { catatan } : {}) } }).then((r) => r.proyek),
 
     // ---- step 8: join + download
-    gabung: (projectId: string, variasi_ids?: string[]) => call<PT & { ditolak?: { variasi_id: string; alasan: string }[] }>('POST', `${pp(projectId)}/gabung`, { json: variasi_ids ? { variasi_ids } : {} }),
+    gabung: (projectId: string, variasi_ids?: string[], short_side?: number) => call<PT & { ditolak?: { variasi_id: string; alasan: string }[] }>('POST', `${pp(projectId)}/gabung`, { json: { ...(variasi_ids ? { variasi_ids } : {}), ...(short_side && short_side !== 1080 ? { short_side } : {}) } }),
     hasilUnduh: (projectId: string, variasiId: string) => blob(`${pp(projectId)}/hasil/${e(variasiId)}/unduh`),
     hasilPutar: (projectId: string, variasiId: string) => call<Mt2Putar>('GET', `${pp(projectId)}/hasil/${e(variasiId)}/putar`),
     hasilZip: (projectId: string) => blob(`${pp(projectId)}/hasil/zip`),

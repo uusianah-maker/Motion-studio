@@ -24,6 +24,7 @@ import {
   listOutputs,
   readAudit,
   DEFAULT_RENDER,
+  RENDER_SHORT_SIDES,
   historyCounts,
   listProjectIds,
   readKamusBelajar,
@@ -603,8 +604,8 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
         const body = await readJsonBody(req);
         onlyKeys(body, ['short_side', 'accept_brand_warnings', 'cek_saja', 'di_komputer']);
         const lokal = tempatLokal(body, user);
-        const short = body.short_side;
-        if (short !== undefined && short !== 720 && short !== 1080) throw bad('short_side wajib 720 atau 1080');
+        const short = body.short_side as (typeof RENDER_SHORT_SIDES)[number] | undefined;
+        if (short !== undefined && !(RENDER_SHORT_SIDES as readonly unknown[]).includes(short)) throw bad(`short_side wajib salah satu dari ${RENDER_SHORT_SIDES.join(', ')}`);
         if (body.accept_brand_warnings !== undefined && typeof body.accept_brand_warnings !== 'boolean') throw bad('accept_brand_warnings harus true/false');
         // Audit 4 Des: cek_saja = only report what a click would do (nothing is started).
         if (body.cek_saja !== undefined && typeof body.cek_saja !== 'boolean') throw bad('cek_saja harus true/false');
@@ -1086,8 +1087,8 @@ export function apiRoutes(upload: Partial<UploadOptions> = {}, signer: StreamSig
         if (project.variant && variantState(project) !== 'approved')
           throw new ApiError(409, 'NOT_APPROVED', `Varian ini ${variantState(project) === 'changed' ? 'diubah setelah disetujui' : 'belum disetujui'}. ${project.fitur === 'batch' ? 'Setujui dulu (di tabel Batch Remix atau dialog varian), baru render.' : 'Minta Owner / Reviewer menyetujuinya dulu, baru render.'}`);
         const raw = str(body, 'output_name', { optional: true, max: 120 });
-        const short = body.short_side;
-        if (short !== undefined && short !== 720 && short !== 1080) throw bad('short_side wajib 720 atau 1080');
+        const short = body.short_side as (typeof RENDER_SHORT_SIDES)[number] | undefined;
+        if (short !== undefined && !(RENDER_SHORT_SIDES as readonly unknown[]).includes(short)) throw bad(`short_side wajib salah satu dari ${RENDER_SHORT_SIDES.join(', ')}`);
         const j = jobsFor(ws);
         if (activeRenders(j) >= MAX_ACTIVE_RENDERS) throw new ApiError(409, 'BUSY', 'Antrean render penuh; tunggu yang berjalan selesai');
         const job = j.start({ project_id: project.project_id, output_name: renderOutputName(raw ?? project.name), actor, ...(short ? { settings: { short_side: short } } : {}), ...(body.accept_brand_warnings ? { accept_brand_warnings: true } : {}), lokal });

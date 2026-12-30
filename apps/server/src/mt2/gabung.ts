@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createReadStream } from 'node:fs';
 import type { Route } from '../app.js';
-import { StorageService, type Workspace, runFfmpeg } from '../core.js';
+import { RENDER_SHORT_SIDES, StorageService, type Workspace, runFfmpeg } from '../core.js';
 import { ApiError } from '../errors.js';
 import { sendBytes } from '../stream.js';
 import { probeFile } from '../../../../packages/core/dist/storage/probe.js';
@@ -36,8 +36,6 @@ import { susunProyekView } from './tampilan.js';
  * Download one, or every ready result as one ZIP (stored, no compression). Writes ONLY hasil.json + hasil/.
  */
 
-const LEBAR = 1080;
-const TINGGI = 1920;
 const FPS = 30;
 const FADE = 1;
 
@@ -170,8 +168,10 @@ export const panjangTarget = (inti: { durasi_target: number | null; durasi_conto
 /** Slow down / speed up clips only a little (±25%); what is still missing is a held last frame, what is too much is cut. */
 export const skalaKlip = (jumlahKlip: number, target: number | null): number => (target && jumlahKlip > 0 ? Math.min(1.25, Math.max(0.8, target / jumlahKlip)) : 1);
 
-/** ffmpeg arguments: every clip scaled / cropped to 1080x1920 30 fps, joined; the music (or silence) cut to the length. */
-export function argsGabung(o: { klip: string[]; musik: string | null; panjang: number; keluar: string; skala?: number }): string[] {
+/** ffmpeg arguments: every clip scaled / cropped to 9:16 (default 1080x1920) 30 fps, joined; the music (or silence) cut to the length. */
+export function argsGabung(o: { klip: string[]; musik: string | null; panjang: number; keluar: string; skala?: number; ukuran?: number }): string[] {
+  const LEBAR = o.ukuran ?? 1080;
+  const TINGGI = Math.round((LEBAR * 16) / 9 / 2) * 2;
   const n = o.klip.length;
   const L = o.panjang.toFixed(3);
   const args = ['-hide_banner', '-nostdin', '-v', 'error', '-y'];
@@ -184,7 +184,7 @@ export function argsGabung(o: { klip: string[]; musik: string | null; panjang: n
   const fade = Math.max(0, o.panjang - FADE);
   const suara = o.musik ? `[${n}:a]aresample=44100,atrim=0:${L},asetpts=PTS-STARTPTS,afade=t=out:st=${fade.toFixed(3)}:d=${FADE},apad=whole_dur=${L}[a]` : `[${n}:a]anull[a]`;
   args.push('-filter_complex', [...bagian, gabung, suara].join(';'), '-map', '[v]', '-map', '[a]');
-  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-threads', '2', '-r', String(FPS), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-t', L, '-movflags', '+faststart', '-map_metadata', '-1', o.keluar);
+  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-threads', '2', '-r', String(FPS), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-t', L, '-movflags', '+faststart', '-map_metadata', '-1', o.keluar);
   return args;
 }
 
@@ -198,7 +198,7 @@ export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
   void tandaiGabungSemua(ws, deps);
   const tampil = (projectId: string) => susunProyekView(ws, projectId, deps.antrean);
 
-  async function gabungkan(projectId: string, r: Extract<Rencana, { ok: true }>, signal: AbortSignal): Promise<void> {
+  async function gabungkan(projectId: string, r: Extract<Rencana, { ok: true }>, ukuran: number, signal: AbortSignal): Promise<void> {
     const kerja = await folderKerja(deps.tmpDir);
     try {
       await ubahHasil(ws, projectId, r.variasi_id, (h) => {
@@ -217,7 +217,7 @@ export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       const skala = skalaKlip(jumlah, target);
       const panjang = target ?? jumlah;
       const keluar = path.join(kerja.dir, 'hasil.mp4');
-      const jalankan = (musik: string | null) => runFfmpeg(argsGabung({ klip: r.klip.map((k) => k.file), musik, panjang, keluar, skala }), { cwd: kerja.dir, signal });
+      const jalankan = (musik: string | null) => runFfmpeg(argsGabung({ klip: r.klip.map((k) => k.file), musik, panjang, keluar, skala, ukuran }), { cwd: kerja.dir, signal });
       if (r.musik.pilihan === 'tanpa') await jalankan(null);
       else if (r.musik.pilihan === 'contoh') await jalankan(musikPath(ws, projectId));
       else await denganBerkasMedia(ws, r.musik.ref as Mt2Ref, (abs) => jalankan(abs));
@@ -250,6 +250,7 @@ export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         h.nama_file = nama;
         h.alasan = null;
         h.dibuat_at = deps.now();
+        h.ukuran = ukuran;
         h.klip_versi = Object.fromEntries(r.klip.map((k) => [k.kunci, k.versi]));
       });
     } catch (e) {
@@ -274,7 +275,10 @@ export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const projectId = params.project_id!;
         const inti = await wajibInti(ws, projectId);
         await tandaiGabungTerhenti(ws, deps, projectId);
-        const { variasi_ids } = pilihanDariBody(await bodyJson(req));
+        const body = await bodyJson(req);
+        const { variasi_ids } = pilihanDariBody(body);
+        const ukuran = body.short_side === undefined ? 1080 : Number(body.short_side);
+        if (!(RENDER_SHORT_SIDES as readonly number[]).includes(ukuran)) throw new ApiError(400, 'BAD_REQUEST', `Ukuran video wajib salah satu dari ${RENDER_SHORT_SIDES.join(', ')}`);
         const aktif = (await bacaVariasi(ws, projectId)).filter((v) => v.aktif).map((v) => v.variasi_id);
         for (const id of variasi_ids ?? []) if (!aktif.includes(id)) throw new ApiError(400, 'BAD_REQUEST', `Variasi ${id.toUpperCase()} tidak aktif`);
         const dipilih = (variasi_ids ?? aktif).filter((id) => aktif.includes(id));
@@ -305,7 +309,7 @@ export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
               brand_id: inti.brand_id,
               label: `${r.variasi_id.toUpperCase()} · gabung video`,
               sasaran: r.variasi_id,
-              jalan: (signal) => gabungkan(projectId, r, signal),
+              jalan: (signal) => gabungkan(projectId, r, ukuran, signal),
             }),
           );
         }

@@ -4,6 +4,7 @@ import type { Api, GuardIssue, Project, RenderJob, RenderOutputFile, RenderPhase
 import { formatBytes, formatDate, formatDuration } from '../lib';
 import { ErrorNotice, Modal } from '../ui';
 import { TempatRender, useTempatRender } from './TempatRender';
+import { PILIHAN_UKURAN, type UkuranRender } from './ukuranRender';
 
 const PHASE: Record<RenderPhase, string> = {
   preflight: 'Memeriksa media, versi & ruang disk…',
@@ -51,7 +52,7 @@ export function RenderDialog({ api, project, onClose }: { api: Api; project: Pro
   const [jobs, setJobs] = useState<RenderJob[]>([]);
   const [outputs, setOutputs] = useState<RenderOutputFile[]>([]);
   const [name, setName] = useState(project.name);
-  const [short, setShort] = useState<720 | 1080>(1080);
+  const [short, setShort] = useState<UkuranRender>(1080);
   const [error, setError] = useState<unknown>(null);
   const [starting, setStarting] = useState(false);
   const tempat = useTempatRender(api);
@@ -195,13 +196,13 @@ export function RenderDialog({ api, project, onClose }: { api: Api; project: Pro
         </label>
         <label>
           <span className="muted">Resolusi</span>
-          <select value={short} onChange={(e) => setShort(Number(e.target.value) as 720 | 1080)} aria-label="Resolusi render">
-            <option value={1080}>1080p</option>
-            <option value={720}>720p</option>
+          <select value={short} onChange={(e) => setShort(Number(e.target.value) as UkuranRender)} aria-label="Resolusi render">
+            {PILIHAN_UKURAN}
           </select>
         </label>
         <span className="muted renderSize">
           {ratio} · {size} · 30 fps · H.264/AAC
+          {short > 1080 && ' · lebih lama dibuat; footage 1080p tidak jadi lebih tajam'}
         </span>
         <button className="btn primary" onClick={() => void start()} disabled={starting || tempat.tahan || !!blockedTools || !tools || issues === null || blocking.length > 0 || (warnings.length > 0 && !acceptWarn)}>
           {running ? '＋ Antrekan render' : '↧ Mulai render'}

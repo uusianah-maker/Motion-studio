@@ -1452,7 +1452,7 @@ export function createApi(token: string | null, base = '') {
     setVariantApproval: (id: string, expected_revision: number, approved: boolean) =>
       call<{ project: Project }>('POST', `/api/projects/${encodeURIComponent(id)}/variant-approval`, { json: { expected_revision, approved } }).then((r) => r.project),
     /** Audit 4 Des: `cek_saja` only reports what a click would do (`belum` = not rendered yet), nothing starts. */
-    renderVariants: (id: string, opts: { short_side?: 720 | 1080; cek_saja?: boolean; di_komputer?: boolean }) =>
+    renderVariants: (id: string, opts: { short_side?: 720 | 1080 | 1440 | 2160; cek_saja?: boolean; di_komputer?: boolean }) =>
       call<{ jobs: RenderJob[]; skipped: { project_id: string; reason: string }[]; belum?: string[] }>('POST', `/api/projects/${encodeURIComponent(id)}/variants/render`, { json: opts }),
     analyzeMedia: (versionId: string, params: Partial<MediaAnalysis['params']>) =>
       call<{ analysis: MediaAnalysis }>('POST', `/api/media/${encodeURIComponent(versionId)}/analyze`, { json: { params } }).then((r) => r.analysis),
@@ -1468,7 +1468,7 @@ export function createApi(token: string | null, base = '') {
     // Render MP4 (W08)
     renderTools: () => call<RenderTools>('GET', '/api/render/tools'),
     brandCheck: (id: string) => call<{ today: string; issues: GuardIssue[] }>('GET', `/api/projects/${encodeURIComponent(id)}/brand-check`),
-    startRender: (id: string, opts: { output_name?: string; short_side?: 720 | 1080; accept_brand_warnings?: boolean; di_komputer?: boolean }) =>
+    startRender: (id: string, opts: { output_name?: string; short_side?: 720 | 1080 | 1440 | 2160; accept_brand_warnings?: boolean; di_komputer?: boolean }) =>
       call<{ job: RenderJob }>('POST', `/api/projects/${encodeURIComponent(id)}/render`, { json: opts }).then((r) => r.job),
     renders: (id: string) => call<{ jobs: RenderJob[]; outputs: RenderOutputFile[] }>('GET', `/api/projects/${encodeURIComponent(id)}/renders`),
     allOutputs: (o: { q?: string; master?: string; offset?: number; limit?: number } = {}) =>

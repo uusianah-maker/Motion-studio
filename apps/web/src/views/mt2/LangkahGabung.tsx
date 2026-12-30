@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DaftarTugas, Kaki, VideoPutar, simpanBerkas } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { detik, hambatanVariasi, hasilUsang, nomorVariasi, potonganUsang, skorRataVariasi } from './helpers';
+import { PILIHAN_UKURAN, type UkuranRender } from '../ukuranRender';
 
 const MUSIK_TEKS = { contoh: 'musik dari video contoh', upload: 'musik unggahan sendiri', pustaka: 'musik dari pustaka brand', tanpa: 'tanpa musik' } as const;
 
@@ -24,8 +25,13 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
       return !!p && p.status === 'siap' && p.keputusan === 'setuju' && !potonganUsang(p, a);
     });
   };
-  // Needs joining: no result yet, or the result was made from older clips.
-  const perluGabung = aktif.filter((v) => hasilDari(v.variasi_id)?.status !== 'siap' || usang(v.variasi_id));
+  // Ukuran video: mulai dari ukuran hasil yang sudah ada, supaya tidak dianggap perlu digabung ulang.
+  const [ukuranPilih, setUkuranPilih] = useState<UkuranRender | null>(null);
+  const ukuranHasil = aktif.map((v) => hasilDari(v.variasi_id)).filter((x) => x?.status === 'siap').map((x) => x!.ukuran ?? 1080);
+  const ukuran = ukuranPilih ?? ((ukuranHasil.length ? Math.max(...ukuranHasil) : 1080) as UkuranRender);
+  const bedaUkuran = (id: string) => hasilDari(id)?.status === 'siap' && (hasilDari(id)!.ukuran ?? 1080) !== ukuran;
+  // Needs joining: no result yet, made from older clips, or another size is chosen.
+  const perluGabung = aktif.filter((v) => hasilDari(v.variasi_id)?.status !== 'siap' || usang(v.variasi_id) || bedaUkuran(v.variasi_id));
   const siapDigabung = perluGabung.filter((v) => bisaGabung(v.variasi_id));
   const belumBisa = perluGabung.length - siapDigabung.length;
   // Why the others cannot be joined, by the first step that is still open (5 picture, 6 clip, 7 approval).
@@ -46,7 +52,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
   const klipLama = klip.filter((p) => potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)));
   const tugas = proyek.tugas.filter((t) => t.jenis === 'gabung');
   const skor = h?.skor_rata ?? skorRataVariasi(proyek.potongan, vid);
-  const gabung = (ids?: string[]) => void jalankan(() => mt2.gabung(pid, ids)).then((r) => {
+  const gabung = (ids?: string[]) => void jalankan(() => mt2.gabung(pid, ids, ukuran)).then((r) => {
     if (!r) return;
     ctx.setProyek(r.proyek);
     if (r.ditolak?.length) ctx.catat(r.ditolak.map((d) => `${nomorVariasi(d.variasi_id)}: ${d.alasan}`).join(' · '));
@@ -75,11 +81,17 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
               <button className="btn primary" disabled={busy || siapDigabung.length === 0} onClick={() => gabung(siapDigabung.map((v) => v.variasi_id))}>
                 {perluGabung.length === 0 ? `Semua variasi sudah digabung (${jadi.length} video siap diunduh)` : `Gabung semua variasi (${siapDigabung.length} siap digabung)`}
               </button>
-              {vid && (h?.status !== 'siap' || usangIni) && (
+              {vid && (h?.status !== 'siap' || usangIni || bedaUkuran(vid)) && (
                 <button className="btn small" disabled={busy || !bisaIni} onClick={() => gabung([vid])}>
-                  {usangIni ? `Gabung ulang ${nomorVariasi(vid)}` : `Gabung ${nomorVariasi(vid)} saja`}
+                  {usangIni || bedaUkuran(vid) ? `Gabung ulang ${nomorVariasi(vid)}` : `Gabung ${nomorVariasi(vid)} saja`}
                 </button>
               )}
+              <label className="row" style={{ gap: 6, alignItems: 'center' }}>
+                <span className="mt2Meta">Ukuran video</span>
+                <select aria-label="Ukuran video gabungan" value={ukuran} onChange={(e) => setUkuranPilih(Number(e.target.value) as UkuranRender)}>
+                  {PILIHAN_UKURAN}
+                </select>
+              </label>
               <span className="mt2Meta">Menggabung gratis, dikerjakan di PC ini.</span>
             </div>
           )}
