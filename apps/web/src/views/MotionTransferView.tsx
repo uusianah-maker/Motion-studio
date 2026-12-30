@@ -156,6 +156,10 @@ export function MotionTransferView({ api, role = 'owner', active = true, onProje
     await muat();
     await muatMesin();
   }, sibuk && active);
+  // Work just ended: a key may have been refused on the way.
+  useEffect(() => {
+    if (active && !sibuk) void muatMesin();
+  }, [active, sibuk, muatMesin]);
 
   const pindah = useCallback(
     (n: number) => {
@@ -180,7 +184,7 @@ export function MotionTransferView({ api, role = 'owner', active = true, onProje
         <span className="muted small hideNarrow">Tiru gerakan video contoh pakai karakter kita sendiri</span>
         <div className="spacer" />
         {pilMesin(mesin).map((p) => (
-          <span key={p.id} className={`mt2Pill${p.ok ? ' ok' : ''}`}>
+          <span key={p.id} className={`mt2Pill${p.ok ? ' ok' : p.rusak ? ' rusak' : ''}`}>
             {p.teks}
           </span>
         ))}

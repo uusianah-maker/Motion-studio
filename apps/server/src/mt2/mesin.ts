@@ -317,9 +317,11 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
         const v = await deps.slots.view(s);
         return v.asal_kunci !== 'tidak_ada' && v.status !== 'gagal';
       };
+      const bermasalah: NonNullable<Mt2MesinStatus['bermasalah']> = [];
+      for (const s of ['gpt_image', 'nano_9router', 'motion_control'] as const) if ((await deps.slots.view(s)).status === 'gagal') bermasalah.push(s);
       const h = await deps.slots.hariIni();
       const cadanganSiap = (await deps.slots.rantaiGambar()).some((m) => m.cadangan && !m.cadangan.gagal);
-      return { gpt_image: (await siap('gpt_image')) || cadanganSiap, nano_9router: (await deps.slots.view('nano_9router')).status === 'tersambung', nano_banana: await siap('nano_banana'), omni: await siap('omni'), motion_control: await siap('motion_control'), penilai: await siap('penilai'), biaya_hari_ini: { terpakai: h.terpakai, batas: h.batas, mata_uang: 'IDR' } };
+      return { gpt_image: (await siap('gpt_image')) || cadanganSiap, nano_9router: (await deps.slots.view('nano_9router')).status === 'tersambung', nano_banana: await siap('nano_banana'), omni: await siap('omni'), motion_control: await siap('motion_control'), penilai: await siap('penilai'), bermasalah, biaya_hari_ini: { terpakai: h.terpakai, batas: h.batas, mata_uang: 'IDR' } };
     },
 
     async harga() {
@@ -366,6 +368,7 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
         } catch (e) {
           const galat = ubahError(e, m.kunci, i.signal);
           if (!(galat instanceof KunciDitolak)) throw galat;
+          if (galat.kind === 'key' && !i.signal?.aborted) await deps.slots.cekDitolak(m, { fetchImpl, devEndpoints: dev });
           if (gpt && galat.istirahat) istirahat.set(sidik(m), now() + ISTIRAHAT_KUNCI_MS);
           if (n + 1 < antre.length) continue;
           if (n === 0) throw galat;
@@ -477,6 +480,7 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
           await tunggu(JEDA_CEK_MC_MS);
         }
       } catch (e) {
+        if (e instanceof Mt2MesinError && e.kind === 'key') await deps.slots.cekDitolak(m, { fetchImpl, devEndpoints: dev });
         throw ubahError(e, m.kunci, i.signal);
       }
     },

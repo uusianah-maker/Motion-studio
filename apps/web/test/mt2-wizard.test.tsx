@@ -92,6 +92,9 @@ describe('step list', () => {
     expect(p.map((x) => x.ok)).toEqual([true, false, false, false]);
     expect(p[0]?.teks).toBe('● GPT Image tersambung');
     expect(p[1]?.teks).toContain('belum tersambung');
+    const r = pilMesin({ gpt_image: true, nano_9router: false, nano_banana: false, omni: false, motion_control: false, penilai: false, bermasalah: ['gpt_image', 'nano_9router'], biaya_hari_ini: { terpakai: 0, batas: null, mata_uang: 'IDR' } });
+    expect(r.map((x) => x.rusak)).toEqual([false, true, false, false]);
+    expect(r[1]?.teks).toBe('✕ Nano Banana 3 bermasalah, cek kunci');
     expect(pilMesin(null).every((x) => !x.ok)).toBe(true);
   });
 });
