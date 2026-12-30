@@ -433,6 +433,8 @@ export function KunciApi({ api, readOnly = false, judulBesar = false, onUbah }: 
   const ganti = (v: Mt2SlotView) => {
     setD((cur) => (cur ? { ...cur, slot: cur.slot.map((x) => (x.slot === v.slot ? v : x)) } : cur));
     onUbah?.(); // tanda mesin di kepala halaman ikut diperbarui
+    // Nano Banana 3 may borrow this key, so its status can change along with it.
+    if (v.slot === 'gpt_image') void api.mt2.slot().then((r) => setD((cur) => (cur ? { ...cur, slot: cur.slot.map((x) => (x.slot === 'nano_9router' ? (r.slot.find((y) => y.slot === x.slot) ?? x) : x)) } : cur)), () => undefined);
   };
   // only the spare list is replaced, so typing in the slots above stays
   const gantiCadangan = (r: Mt2SlotDaftar) => {

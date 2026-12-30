@@ -129,6 +129,8 @@ export interface Mt2MesinStatus {
   omni: boolean;
   motion_control: boolean;
   penilai: boolean;
+  /** Engines that have a key whose last check failed (refused or broken): shown in red, not as "not filled in". */
+  bermasalah?: ('gpt_image' | 'nano_9router' | 'motion_control')[];
   /** Spend today (IDR) and the daily cap (null = none) for the confirm box. */
   biaya_hari_ini: { terpakai: number; batas: number | null; mata_uang: 'IDR' };
 }

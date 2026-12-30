@@ -87,6 +87,11 @@ export interface Mt2SlotStore {
   aturCadangan(id: string, a: Mt2CadanganAtur): Promise<boolean>;
   tesCadangan(id: string, opts?: { fetchImpl?: typeof fetch }): Promise<void>;
   hapusCadangan(id: string): Promise<void>;
+  /**
+   * A key was refused while making something: run the free test again and, if it is really refused, mark every slot and
+   * spare with that key as failed, so the screen stops saying "tersambung". Never throws.
+   */
+  cekDitolak(m: Mt2SlotMuat, opts?: { fetchImpl?: typeof fetch; devEndpoints?: boolean }): Promise<void>;
 }
 
 interface SlotData {
@@ -337,7 +342,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
     };
   };
 
-  async function jalankanTes(slot: Mt2SlotId, m: Mt2SlotMuat, fetchImpl: typeof fetch, dev: boolean): Promise<{ ok: boolean; message: string; model?: string }> {
+  async function jalankanTes(slot: Mt2SlotId, m: Mt2SlotMuat, fetchImpl: typeof fetch, dev: boolean): Promise<{ ok: boolean; message: string; model?: string; ditolak?: true }> {
     const timeout = () => AbortSignal.timeout(15_000);
     try {
       if (slot === 'penilai') {
@@ -348,7 +353,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       if (slot === 'motion_control') {
         // Free check: the credit balance (nothing is made).
         const r = await fetchImpl(`${m.alamat}/api/v1/balance`, { headers: { authorization: `Bearer ${m.kunci}` }, signal: timeout(), redirect: 'error' });
-        if (r.status === 401 || r.status === 403) return { ok: false, message: `Kunci Motion Control ditolak (HTTP ${r.status})` };
+        if (r.status === 401 || r.status === 403) return { ok: false, ditolak: true, message: `Kunci Motion Control ditolak (HTTP ${r.status})` };
         if (r.status === 404) return { ok: false, message: 'Alamat itu bukan server Motion Control (jalur saldo tidak ada)' };
         if (!r.ok) return { ok: false, message: `Server Motion Control menjawab HTTP ${r.status}` };
         const o = ((await r.json().catch(() => null)) ?? {}) as Record<string, unknown>;
@@ -359,7 +364,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
         // 9router lists models without a key, so check the key on the picture door with an empty request:
         // a wrong key is refused first (401/403); a right key gets "isi kurang" (400/422). Nothing is made.
         const r = await fetchImpl(`${m.alamat}/v1/images/generations`, { method: 'POST', headers: { authorization: `Bearer ${m.kunci}`, 'content-type': 'application/json' }, body: '{}', signal: timeout(), redirect: 'error' });
-        if (r.status === 401 || r.status === 403) return { ok: false, message: `Kunci ditolak 9router (HTTP ${r.status})` };
+        if (r.status === 401 || r.status === 403) return { ok: false, ditolak: true, message: `Kunci ditolak 9router (HTTP ${r.status})` };
         if (r.status === 404) return { ok: false, message: 'Alamat itu bukan 9router (jalur gambar tidak ada)' };
         if (r.status >= 500 && r.status !== 501) return { ok: false, message: `9router menjawab HTTP ${r.status}` };
         if (slot === 'nano_9router' || m.model?.startsWith('ag/')) {
@@ -373,7 +378,8 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       }
       const base = basisPenyedia(m.penyedia, m.endpoint_dev, dev);
       const r = await fetchImpl(`${base}/v1/models`, { headers: { authorization: `Bearer ${m.kunci}` }, signal: timeout(), redirect: 'error' });
-      if (!r.ok) return { ok: false, message: r.status === 401 || r.status === 403 ? `Kunci ditolak penyedia (HTTP ${r.status})` : `Penyedia menjawab HTTP ${r.status}` };
+      if (r.status === 401 || r.status === 403) return { ok: false, ditolak: true, message: `Kunci ditolak penyedia (HTTP ${r.status})` };
+      if (!r.ok) return { ok: false, message: `Penyedia menjawab HTTP ${r.status}` };
       const list = (await r.json().catch(() => null)) as { data?: { id?: unknown }[]; models?: unknown[] } | null;
       const ids = (list?.data ?? (Array.isArray(list?.models) ? (list!.models as { id?: unknown }[]) : [])).map((x) => (typeof x === 'string' ? x : typeof x?.id === 'string' ? x.id : '')).filter(Boolean);
       if (m.penyedia === 'beliapi') {
@@ -393,6 +399,11 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       return { ok: false, message: n.replaceAll(m.kunci || '\u0000', '…').slice(0, 200) };
     }
   }
+
+  /** Nano Banana 3 without its own key uses the one of GPT Image: its old test result says nothing about a new key. */
+  const lupakanPinjaman = () => {
+    if (!data.slots.nano_9router.sealed_key) data.slots.nano_9router.last_test = null;
+  };
 
   const cariCadangan = (id: string): CadanganData => {
     const c = data.cadangan.find((x) => x.id === id);
@@ -538,6 +549,31 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       data.cadangan.splice(data.cadangan.indexOf(cariCadangan(id)), 1);
       await save();
     },
+    async cekDitolak(m, o = {}) {
+      try {
+        const r = await jalankanTes(m.slot, m, o.fetchImpl ?? fetch, o.devEndpoints === true);
+        if (!r.ditolak) return;
+        const hasil = () => ({ at: now(), ok: false, message: r.message });
+        // Compared after the test: a key that was replaced meanwhile is left alone.
+        const box = await getBox();
+        let ubah = false;
+        for (const slot of ['gpt_image', 'nano_9router', 'nano_banana', 'omni', 'motion_control'] as const) {
+          const s = await muat(slot);
+          if (!s || s.kunci !== m.kunci || s.penyedia !== m.penyedia || (s.alamat ?? null) !== (m.alamat ?? null)) continue;
+          data.slots[slot].last_test = hasil();
+          ubah = true;
+        }
+        if (m.penyedia === '9router')
+          for (const c of data.cadangan) {
+            if (c.alamat !== m.alamat || box.open(c.sealed_key, aadCadangan(c.id)) !== m.kunci) continue;
+            c.last_test = hasil();
+            ubah = true;
+          }
+        if (ubah) await save();
+      } catch {
+        /* only a status light: the real error is already reported */
+      }
+    },
     batasHarian: async () => data.batas_harian,
     batasPermintaan: async () => data.batas_permintaan,
     hariIni: async () => ({ terpakai: await terpakaiHariIniFile(opts.stateDir, now), batas: data.batas_harian }),
@@ -557,6 +593,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
       s.last_test = null;
       s.model_terdeteksi = null;
       s.tujuan = null;
+      if (slot === 'gpt_image') lupakanPinjaman();
       await save();
     },
     async atur(slot, a) {
@@ -578,6 +615,7 @@ export async function openMt2Slot(opts: { stateDir: string; secretKeyEnv: string
         s.alamat = a.alamat;
         s.last_test = null;
       }
+      if (slot === 'gpt_image' && (a.penyedia !== undefined || a.alamat !== undefined)) lupakanPinjaman();
       await save();
     },
     async tes(slot, o = {}) {
@@ -741,7 +779,10 @@ export function mt2SlotRoutes(slots: Mt2SlotStore, deps: { fetchImpl?: typeof fe
         }
         await slots.setKunci(slot, kunciSah(k));
         // Paste → tested at once (light check, nothing is made or billed).
-        return { slot: await slots.tes(slot, { fetchImpl, devEndpoints: dev }) };
+        const hasil = await slots.tes(slot, { fetchImpl, devEndpoints: dev });
+        // Nano Banana 3 may use this same key: test it too, so it does not wait for a click.
+        if (slot === 'gpt_image' && (await slots.view('nano_9router')).asal_kunci === 'pinjam') await slots.tes('nano_9router', { fetchImpl, devEndpoints: dev });
+        return { slot: hasil };
       },
     },
     {

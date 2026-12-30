@@ -21,6 +21,7 @@ const minta = { mesin: 'gpt_image' as const, prompt: 'p', acuan: [], ukuran: '10
 const pakai = (p: Panggilan) => p.headers.authorization?.replace('Bearer ', '');
 const putus = (code: string) => Promise.reject(new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) }));
 
+const cekGratis = (p: Panggilan) => /\/v1\/models(\/image)?$/.test(p.url) || (p.method === 'POST' && !!p.json && Object.keys(p.json as object).length === 0);
 /** `jawab` decides per key; main key + spares A, B unless told otherwise. */
 async function siapkan(jawab: (kunci: string, p: Panggilan) => Response | Promise<Response>, opts: { utama?: boolean; cadangan?: string[] } = {}) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'msc-mt2-cd-'));
@@ -34,7 +35,8 @@ async function siapkan(jawab: (kunci: string, p: Panggilan) => Response | Promis
   const f = fetchPalsu((p) => jawab(pakai(p)!, p));
   const jam = { t: 1_000_000 };
   const mesin = createMt2Mesin({ slots, imageAi, aiStore, fetchImpl: f.fetch, now: () => jam.t });
-  const dicoba = () => f.calls.map(pakai);
+  // Without the free re-check that follows a refused key (empty request / model list): it makes no picture.
+  const dicoba = () => f.calls.filter((p) => !cekGratis(p)).map(pakai);
   return { dir, slots, mesin, f, jam, buka, dicoba };
 }
 const galat = (p: Promise<unknown>) => p.then(() => new Error('tidak gagal'), (e: unknown) => e as Error);
@@ -297,5 +299,62 @@ describe('MT2 kunci cadangan: kunci sama + akun Google (fetch palsu)', () => {
     expect(t.slots.cadangan()[0]).toMatchObject({ status: 'gagal', pesan: expect.stringContaining('akun Google (ag) belum tersambung') });
     await t.slots.tesCadangan(id, { fetchImpl: jawab(['ag/gemini-3.1-flash-image']) });
     expect(t.slots.cadangan()[0]!.status).toBe('tersambung');
+  });
+});
+
+describe('MT2 tanda sambungan: kunci yang ditolak saat dipakai langsung ditandai gagal', () => {
+  const status = async (t: Awaited<ReturnType<typeof siapkan>>) => ({ gpt: (await t.slots.view('gpt_image')).status, nano: (await t.slots.view('nano_9router')).status, serep: t.slots.cadangan().map((c) => c.status) });
+  const kosong = (p: Panggilan) => Object.keys((p.json as object) ?? {}).length === 0;
+  const lulus = { fetchImpl: fetchPalsu(() => gagal(400, 'missing prompt')).fetch };
+
+  it('semua tempat yang memakai kunci yang sama ikut gagal, kunci lain tidak; tersimpan', async () => {
+    const t = await siapkan((k) => (k === UTAMA ? gagal(401) : jadi()), { cadangan: [A] });
+    await t.slots.setKunci('nano_9router', UTAMA);
+    await t.slots.tes('gpt_image', lulus);
+    await t.slots.tes('nano_9router', lulus);
+    await t.slots.tesCadangan(t.slots.cadangan()[0]!.id, lulus);
+    expect(await status(t)).toEqual({ gpt: 'tersambung', nano: 'tersambung', serep: ['tersambung'] });
+    await t.mesin.buatGambar(minta);
+    expect(await status(t)).toEqual({ gpt: 'gagal', nano: 'gagal', serep: ['tersambung'] });
+    expect(await t.mesin.status()).toMatchObject({ gpt_image: true, nano_9router: false, bermasalah: ['gpt_image', 'nano_9router'] });
+    expect((await (await t.buka()).view('gpt_image')).pesan).toBe('Kunci ditolak 9router (HTTP 401)');
+  });
+
+  it('akun AI di balik 9router ditolak tapi kuncinya benar: tetap tersambung', async () => {
+    const t = await siapkan((_k, p) => (kosong(p) ? gagal(400, 'missing prompt') : gagal(403, '[codex/gpt-image-2] [403]: no')), { cadangan: [] });
+    await t.slots.tes('gpt_image', lulus);
+    await galat(t.mesin.buatGambar(minta));
+    expect((await status(t)).gpt).toBe('tersambung');
+  });
+
+  it('kuota habis atau tes ulang putus: tidak ditandai', async () => {
+    const kuota = await siapkan(() => gagal(429), { cadangan: [] });
+    await kuota.slots.tes('gpt_image', lulus);
+    await galat(kuota.mesin.buatGambar(minta));
+    expect((await status(kuota)).gpt).toBe('tersambung');
+    const t = await siapkan((_k, p) => (kosong(p) ? putus('ECONNRESET') : gagal(401)), { cadangan: [] });
+    await t.slots.tes('gpt_image', lulus);
+    expect((await galat(t.mesin.buatGambar(minta))).message).toContain('Kunci 9router ditolak');
+    expect((await status(t)).gpt).toBe('tersambung');
+  });
+
+  it('kunci sudah diganti saat tes ulang berjalan: kunci baru tidak ikut merah', async () => {
+    const t = await siapkan(async (_k, p) => {
+      if (kosong(p)) await t.slots.setKunci('gpt_image', B);
+      return gagal(401);
+    }, { cadangan: [] });
+    await galat(t.mesin.buatGambar(minta));
+    expect((await status(t)).gpt).toBe('belum_dites');
+  });
+
+  it('kunci GPT Image diganti: Nano Banana 3 yang meminjamnya langsung dites lagi', async () => {
+    const t = await siapkan((k) => (k === UTAMA ? gagal(401) : gagal(400, 'missing prompt')), { cadangan: [] });
+    await galat(t.mesin.buatGambar(minta));
+    expect(await status(t)).toMatchObject({ gpt: 'gagal', nano: 'gagal' });
+    const rute = mt2SlotRoutes(t.slots, { fetchImpl: t.f.fetch }).find((r) => r.path === '/api/ai/mt2-slot/:slot/kunci')!;
+    const { Readable } = await import('node:stream');
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ api_key: B }))]), { headers: { 'content-type': 'application/json' }, method: 'POST' });
+    await rute.handle({ req, params: { slot: 'gpt_image' } } as never);
+    expect(await status(t)).toMatchObject({ gpt: 'tersambung', nano: 'tersambung' });
   });
 });

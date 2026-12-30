@@ -186,7 +186,7 @@ describe('MT2 mesin AI (fetch palsu, tanpa biaya)', () => {
     await slots.atur('omni', { harga: 2500, catatan: 'Paket unlimited s/d 24 Des 2026' });
     await slots.setBatas(40000);
     expect(await mesin.harga()).toEqual({ per_gambar: { otomatis: 700, gpt_image: 700, nano_9router: 0, nano_banana: 300 }, per_potongan: 2500, per_potongan_mc: 0, batas_harian: 40000, catatan_video: 'Paket unlimited s/d 24 Des 2026' });
-    expect(await mesin.status()).toEqual({ gpt_image: true, nano_9router: false, nano_banana: true, omni: true, motion_control: false, penilai: false, biaya_hari_ini: { terpakai: 0, batas: 40000, mata_uang: 'IDR' } });
+    expect(await mesin.status()).toEqual({ gpt_image: true, nano_9router: false, nano_banana: true, omni: true, motion_control: false, penilai: false, bermasalah: [], biaya_hari_ini: { terpakai: 0, batas: 40000, mata_uang: 'IDR' } });
     await slots.setKunci('gpt_image', null);
     expect((await mesin.status()).gpt_image).toBe(false);
   });
