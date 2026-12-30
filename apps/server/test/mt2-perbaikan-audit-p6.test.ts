@@ -20,7 +20,7 @@ describe('MT2 audit putaran 6: gambar adegan dibuat ulang tapi belum disetujui',
     x.keputusan = 'belum';
     await tulisJson(fileProyek(t.ws, PROYEK, 'adegan'), a as Mt2GambarAdegan[]);
     const e = await t.panggil('POST', `${U}/gerak/perkiraan`, {}).catch((y: Error & { status?: number }) => y);
-    expect(e).toMatchObject({ status: 409, message: expect.stringContaining('langkah 5') });
+    expect(e).toMatchObject({ status: 409, message: expect.stringContaining('langkah 3') });
     expect((e as Error).message).not.toContain('Semua potongan sudah selesai');
   }, 60_000);
 });

@@ -109,14 +109,17 @@ const SCENE_ASLI: TransferScene[] = [
 let sceneNow: TransferScene[] = clone(SCENE_ASLI);
 let sceneVersi = 1;
 let sceneDiubah = false;
+let sceneUtuh = false;
 const jobDemo = (projectId: string): EngineJob => ({ job_id: DEMO_JOB_ID, project_id: projectId, mode: 'transfer', state: 'siap', tahap: 'selesai', persen: 100, pesan: '', created_at: now() - 60_000, started_at: now() - 59_000, finished_at: now() - 5_000, exit_code: 0, alasan: null });
-const viewDemo = (): TransferView => ({ job_id: DEMO_JOB_ID, referensi: 'video-contoh-lebaran.mp4', durasi: 14.2, produk: 'Set Kulot', catatan: '', adegan: clone(sceneNow), jumlah_mesin: SCENE_ASLI.length, diubah: sceneDiubah, versi: sceneVersi });
+const viewDemo = (): TransferView => ({ job_id: DEMO_JOB_ID, referensi: 'video-contoh-lebaran.mp4', durasi: 14.2, produk: 'Set Kulot', catatan: '', adegan: clone(sceneNow), jumlah_mesin: SCENE_ASLI.length, diubah: sceneDiubah, versi: sceneVersi, ...(sceneUtuh ? { utuh: true, ganti_adegan: false } : {}) });
 
 /** Pieces of the OLD transfer API that the wizard's step 1 calls (mockApi.ts wires them). */
 export const demoTransfer = {
   job: async (projectId: string) => ({ job: jobDemo(projectId), log: 'Demo: video contoh sudah dipecah jadi 5 adegan.' }),
   start: async (projectId: string): Promise<EngineJob> => {
-    sceneNow = clone(SCENE_ASLI);
+    // The video is used whole: one scene (the seeded project keeps its older five).
+    sceneNow = [{ ...clone(SCENE_ASLI[0]!), sampai: 14.2, durasi: 14.2 }];
+    sceneUtuh = true;
     sceneDiubah = false;
     sceneVersi++;
     return jobDemo(projectId);
@@ -815,9 +818,9 @@ export function createDemoMt2(): Mt2Api {
       const kar0 = p.inti.karakter_id;
       const atasan = p.produk.filter((x) => x.jenis === 'atasan');
       const bawahan = p.produk.filter((x) => x.jenis === 'bawahan');
-      if (!kar0 || !p.inti.lokasi_ids.length || !atasan.length || !bawahan.length) throw new ApiError(422, 'VALIDATION', 'Perlu karakter, minimal satu lokasi, satu atasan dan satu bawahan.');
+      if (!kar0 || !p.inti.lokasi_ids.length || !(atasan.length || bawahan.length)) throw new ApiError(422, 'VALIDATION', 'Perlu karakter, minimal satu lokasi, dan satu atasan atau bawahan.');
       const semua: Mt2VariasiInput[] = [];
-      for (const a of atasan) for (const b of bawahan) for (const l of p.inti.lokasi_ids) semua.push({ karakter_id: kar0, atasan_id: a.produk_id, bawahan_id: b.produk_id, lain_id: null, lokasi_id: l, aktif: true });
+      for (const a of atasan.length ? atasan : [null]) for (const b of bawahan.length ? bawahan : [null]) for (const l of p.inti.lokasi_ids) semua.push({ karakter_id: kar0, atasan_id: a?.produk_id ?? null, bawahan_id: b?.produk_id ?? null, lain_id: null, lokasi_id: l, aktif: true });
       const seed = String(opts.acak ?? 0);
       semua.sort((x, y) => hash(seed + JSON.stringify(x)) - hash(seed + JSON.stringify(y)));
       const n = Math.max(1, Math.min(MT2_MAKS_VARIASI, opts.jumlah ?? 6, semua.length));
@@ -927,6 +930,10 @@ export function createDemoMt2(): Mt2Api {
             x.proses = null;
             x.luar = null;
             Object.assign(x, { status: 'siap', sumber: 'mesin', model: p.inti.mesin_gerak === 'mc_cepat' ? 'vidref-to-video' : p.inti.mesin_gerak === 'motion_control' ? 'motion-control' : 'omni-1.2', versi: sebelum.versi + 1, adegan_versi: p.adegan.find((q) => q.variasi_id === vid && q.kunci === kunci)?.gambar.versi ?? null, durasi: sc?.durasi ?? 3, qc: nilaiQc(vid, kunci + x.versi, false), keputusan: 'belum', diubah_at: now() });
+            if (sceneUtuh) {
+              x.keputusan = 'setuju';
+              void api.gabung(id, [vid]);
+            }
           },
           batal: () => void Object.assign(x, sebelum, { status: sebelum.status === 'siap' ? 'siap' : 'batal' }),
         });

@@ -50,6 +50,10 @@ export interface TransferView {
   diubah: boolean;
   /** Edit counter (optimistic concurrency for two people editing at once). */
   versi: number;
+  /** The video is used whole (owner 30 Des): one picture and one clip per variation, no scene list to edit. */
+  utuh?: boolean;
+  /** `utuh` only: the reference video itself has hard cuts (one continuous take copies best). */
+  ganti_adegan?: boolean;
 }
 
 interface EngineScene {
@@ -66,6 +70,8 @@ interface TeamFile {
   versi: number;
   /** Groups of engine scene numbers, in order; a scene not listed was deleted. */
   grup: number[][];
+  /** Use the reference video whole instead of the engine's scenes. */
+  utuh?: boolean;
 }
 
 const bad = (msg: string): never => {
@@ -109,6 +115,43 @@ async function loadEngine(ws: Workspace, projectId: string, jobId: string) {
   };
 }
 
+/** Longest stretch one clip can cover: the motion engine takes 15 s, sped up / slowed back by at most 1.25x. */
+export const UTUH_MAKS_DETIK = 18.5;
+
+/** The whole reference video as one scene; only a video longer than UTUH_MAKS_DETIK becomes 2 or more equal parts. */
+function buildUtuh(scenes: EngineScene[], durasi: number): TransferScene[] {
+  const total = durasi > 0 ? durasi : (scenes[scenes.length - 1]?.sampai ?? 0);
+  if (!scenes.length || !(total > 0)) return [];
+  const n = Math.max(1, Math.ceil(total / UTUH_MAKS_DETIK));
+  return Array.from({ length: n }, (_, i) => {
+    const dari = round2((total * i) / n);
+    const sampai = round2((total * (i + 1)) / n);
+    const isi = scenes.filter((s) => (s.dari + s.sampai) / 2 >= dari && (s.dari + s.sampai) / 2 < sampai);
+    const first = isi[0] ?? [...scenes].reverse().find((s) => s.dari <= dari) ?? scenes[0]!;
+    return {
+      id: String(i + 1),
+      nos: (isi.length ? isi : [first]).map((s) => s.no),
+      dari,
+      sampai,
+      durasi: round2(sampai - dari),
+      gambar_no: first.no,
+      prompt_gambar: first.prompt_gambar,
+      prompt_gerak: `Gerakkan gambar ini selama ${sec(sampai - dari)} detik meniru gerakan video referensi (gerakan kamera dan gerakan orang sama dengan referensi). Produk harus tetap sama persis bentuk, warna, dan motifnya. Tanpa teks.`,
+      sumber: 'mesin' as const,
+    };
+  });
+}
+
+/** The engine cuts a take without hard cuts into equal parts, so unequal parts mean the video itself changes scene. */
+const adaGantiAdegan = (scenes: EngineScene[]) => scenes.length > 1 && Math.max(...scenes.map((s) => s.durasi)) - Math.min(...scenes.map((s) => s.durasi)) > 0.1;
+
+/** Mark a transfer job (also one still running) as "use the video whole". */
+export async function tandaiTransferUtuh(ws: Workspace, projectId: string, jobId: string): Promise<void> {
+  const s = await readEngineStatus(ws, projectId, jobId);
+  if (s.mode !== 'transfer') bad('Job ini bukan Motion Transfer');
+  await withWorkspaceLock(ws, 'transfer.edit', () => writeJsonAtomic(teamPath(engineJobDir(ws, projectId, jobId)), { schema: 'transfer-tim/1', versi: 0, grup: [], utuh: true } satisfies TeamFile));
+}
+
 const teamPath = (dir: string) => path.join(dir, 'transfer-tim.json');
 
 async function loadTeam(dir: string, scenes: EngineScene[]): Promise<TeamFile | null> {
@@ -120,7 +163,7 @@ async function loadTeam(dir: string, scenes: EngineScene[]): Promise<TeamFile | 
   const grup = t.grup
     .map((g) => (Array.isArray(g) ? g.filter((n): n is number => typeof n === 'number' && known.has(n) && !seen.has(n) && !!seen.add(n)) : []))
     .filter((g) => g.length > 0);
-  return { schema: 'transfer-tim/1', versi: Number.isInteger(t.versi) && t.versi >= 0 ? t.versi : 0, grup };
+  return { schema: 'transfer-tim/1', versi: Number.isInteger(t.versi) && t.versi >= 0 ? t.versi : 0, grup, ...(t.utuh === true ? { utuh: true } : {}) };
 }
 
 function mergedMotionPrompt(parts: EngineScene[], total: number): string {
@@ -162,6 +205,7 @@ export async function readTransferView(ws: Workspace, projectId: string, jobId: 
   const { dir, scenes, meta } = await loadEngine(ws, projectId, jobId);
   meta.referensi = (await uploadedName(ws, dir)) ?? meta.referensi;
   const team = await loadTeam(dir, scenes);
+  if (team?.utuh) return { job_id: jobId, ...meta, adegan: buildUtuh(scenes, meta.durasi), jumlah_mesin: scenes.length, diubah: false, versi: team.versi, utuh: true, ganti_adegan: adaGantiAdegan(scenes) };
   const original = scenes.map((s) => [s.no]);
   const grup = team?.grup ?? original;
   return {
@@ -184,6 +228,7 @@ export async function editTransfer(ws: Workspace, input: { project_id: string; j
   const view = await withWorkspaceLock(ws, 'transfer.edit', async () => {
     const { dir, scenes } = await loadEngine(ws, input.project_id, input.job_id);
     const team = await loadTeam(dir, scenes);
+    if (team?.utuh) bad('Video contoh ini dipakai utuh, tidak ada adegan yang perlu diatur');
     const versi = team?.versi ?? 0;
     if (input.expected_versi !== versi) throw new StorageError('CONFLICT', 'Daftar adegan sudah diubah orang lain; muat ulang dulu', { expected: input.expected_versi, actual: versi });
     let grup = (team?.grup ?? scenes.map((s) => [s.no])).map((g) => [...g]);

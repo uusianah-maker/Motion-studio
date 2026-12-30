@@ -199,7 +199,7 @@ async function siapkanBahan(ws: Workspace, k: Konteks, variasi: Mt2Variasi): Pro
     // No face in the video: the face pictures are not sent at all; the body picture keeps build + skin the same.
     if (arah) calon.push({ grup: 'badan', label: `badan ${arah.replace('_', ' ')} (hanya untuk bentuk badan dan warna kulit)`, file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'badan', arah) });
     else if (karakter.foto_asli.status === 'siap') calon.push({ grup: 'badan', label: 'foto orang (hanya untuk bentuk badan dan warna kulit, wajahnya jangan ditampilkan)', file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'asli') });
-    if (!calon.length) throw pre(`${no}: karakter ${karakter.nama} belum punya gambar badan. Buat gambar badannya dulu di langkah 3`);
+    if (!calon.length) throw pre(`${no}: karakter ${karakter.nama} belum punya gambar badan. Buat gambar badannya dulu di langkah 2`);
   } else {
     const muka = (['depan', 'serong_kiri', 'serong_kanan'] as const).filter((s) => karakter.muka[s]?.status === 'siap');
     for (const s of muka) calon.push({ grup: 'muka', label: `muka ${s.replace('_', ' ')}`, file: gambarKarakterPath(ws, inti.brand_id, karakter.karakter_id, 'muka', s) });
@@ -367,7 +367,7 @@ export const adeganRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         await bahanUntuk(k, items);
         const nv = new Set(items.map((i) => i.variasi_id)).size;
         const na = new Set(items.map((i) => i.kunci)).size;
-        const rincian = nv * na === items.length ? `${nv} variasi × ${na} adegan = ${items.length} gambar` : `${items.length} gambar untuk ${nv} variasi`;
+        const rincian = k.adegan.length === 1 ? `${items.length} gambar (1 gambar tiap video)` : nv * na === items.length ? `${nv} variasi × ${na} adegan = ${items.length} gambar` : `${items.length} gambar untuk ${nv} variasi`;
         const mesin = pilihMesin(k, pilihan);
         return { perkiraan: await deps.konfirmasi.terbit({ jenis: 'adegan', lingkup: lingkupDari(items), jumlah: items.length, rincian, mesin }) };
       },

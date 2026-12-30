@@ -387,7 +387,7 @@ export async function salinTeks(text: string): Promise<void> {
 }
 
 /** Bottom bar of a step: "← Kembali · Langkah n dari 8 · Lanjut →". */
-export function Kaki({ nomor, pindah, lanjut, lanjutNonaktif }: { nomor: number; pindah: (n: number) => void; lanjut?: string; lanjutNonaktif?: boolean }) {
+export function Kaki({ nomor, pindah, lanjut, lanjutNonaktif, onLanjut, selesai }: { nomor: number; pindah: (n: number) => void; lanjut?: string; lanjutNonaktif?: boolean; onLanjut?: () => void; selesai?: boolean }) {
   return (
     <div className="mt2Foot">
       {nomor > 1 ? (
@@ -397,13 +397,13 @@ export function Kaki({ nomor, pindah, lanjut, lanjutNonaktif }: { nomor: number;
       ) : (
         <span />
       )}
-      <span className="mt2Meta">Langkah {nomor} dari 8</span>
+      <span className="mt2Meta">Langkah {nomor} dari 4</span>
       {lanjut ? (
-        <button className="btn primary" disabled={lanjutNonaktif} onClick={() => pindah(nomor + 1)}>
+        <button className="btn primary" disabled={lanjutNonaktif} onClick={onLanjut ?? (() => pindah(nomor + 1))}>
           {lanjut} →
         </button>
       ) : (
-        <span className="mt2Meta">Selesai 🎉</span>
+        <span className="mt2Meta">{selesai ? 'Selesai 🎉' : ''}</span>
       )}
     </div>
   );

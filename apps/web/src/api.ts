@@ -1019,6 +1019,10 @@ export interface TransferView {
   jumlah_mesin: number;
   diubah: boolean;
   versi: number;
+  /** The reference video is used whole (one picture + one clip per variation). */
+  utuh?: boolean;
+  /** `utuh` only: the video itself has hard cuts. */
+  ganti_adegan?: boolean;
 }
 /** Pisah Audio + Shot Library: the project's uploaded videos → one batch in the engine. */
 export interface EnginePisahStart {

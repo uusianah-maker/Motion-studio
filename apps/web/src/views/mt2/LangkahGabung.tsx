@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DaftarTugas, Kaki, VideoPutar, simpanBerkas } from './pieces';
+import { DaftarTugas, VideoPutar, simpanBerkas } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { detik, hambatanVariasi, hasilUsang, nomorVariasi, opsKeTimeline, potonganUsang, skorRataVariasi } from './helpers';
 import { PILIHAN_UKURAN, type UkuranRender } from '../ukuranRender';
@@ -7,7 +7,7 @@ import { PILIHAN_UKURAN, type UkuranRender } from '../ukuranRender';
 const MUSIK_TEKS = { contoh: 'musik dari video contoh', upload: 'musik unggahan sendiri', pustaka: 'musik dari pustaka brand', tanpa: 'tanpa musik' } as const;
 
 /** Step 8: join the approved clips + music into one 9:16 video per variation; download one / all (ZIP) / open in the Editor. */
-export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
+export function LangkahGabung({ ctx, onUlang }: { ctx: Mt2Ctx; onUlang?: () => void }) {
   const { mt2, readOnly, busy, jalankan, proyek } = ctx;
   const pid = ctx.projectId;
   const aktif = proyek.variasi.filter((v) => v.aktif);
@@ -38,9 +38,9 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
   const hambatan = perluGabung.filter((v) => !bisaGabung(v.variasi_id)).map((v) => hambatanVariasi(proyek.adegan, proyek.potongan, v.variasi_id).langkah);
   const jumlahDi = (n: 5 | 6 | 7) => hambatan.filter((x) => x === n).length;
   const alasanBelumBisa = [
-    jumlahDi(5) > 0 && `${jumlahDi(5)} di antaranya karena gambar adegannya belum semua disetujui (langkah 5, lalu digerakkan di langkah 6)`,
-    jumlahDi(6) > 0 && `${jumlahDi(6)} di antaranya karena potongannya belum digerakkan atau perlu digerakkan ulang (langkah 6)`,
-    jumlahDi(7) > 0 && `${jumlahDi(7)} di antaranya karena potongannya belum semua disetujui (langkah 7)`,
+    jumlahDi(5) > 0 && `${jumlahDi(5)} di antaranya karena gambar adegannya belum semua disetujui (langkah 3, lalu digerakkan di langkah 4)`,
+    jumlahDi(6) > 0 && `${jumlahDi(6)} di antaranya karena potongannya belum digerakkan atau perlu digerakkan ulang (langkah 4)`,
+    jumlahDi(7) > 0 && `${jumlahDi(7)} di antaranya karena potongannya belum semua disetujui (Cek mutu)`,
   ].filter((x): x is string => !!x);
   const usangIni = usang(vid);
   const klip = proyek.potongan.filter((p) => p.variasi_id === vid).sort((a, b) => Number(/\d+/.exec(a.kunci)?.[0] ?? 0) - Number(/\d+/.exec(b.kunci)?.[0] ?? 0));
@@ -86,10 +86,10 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
 
   return (
     <>
-      <h2>8. Gabung &amp; unduh</h2>
-      <p className="lead">Potongan yang disetujui disambung + musik, semua variasi jadi video 9:16.</p>
+      <h2>Video jadi</h2>
+      <p className="lead">Video 9:16 lengkap dengan musiknya, siap diunduh atau dibuka di Editor.</p>
       {aktif.length === 0 ? (
-        <div className="notice info">Belum ada variasi yang dicentang (langkah 4).</div>
+        <div className="notice info">Belum ada variasi yang dicentang (langkah 2).</div>
       ) : (
         <>
           {!readOnly && (
@@ -108,7 +108,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                   {PILIHAN_UKURAN}
                 </select>
               </label>
-              <span className="mt2Meta">Menggabung gratis, dikerjakan di PC ini.</span>
+              <span className="mt2Meta">Menggabung gratis.</span>
             </div>
           )}
           {!readOnly && belumBisa > 0 && (
@@ -136,8 +136,8 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                 </select>
               </label>
               <div style={{ height: 10 }} />
-              <b>Urutan potongan</b>
-              <div className="mt2Tl">
+              {(klip.length > 1 || klip.length === 0) && <b>Urutan potongan</b>}
+              <div className="mt2Tl" style={klip.length === 1 ? { display: 'none' } : undefined}>
                 {klip.map((p, i) => (
                   <span key={p.kunci} className={`mt2Klip ${p.keputusan === 'setuju' ? 'siap' : p.keputusan === 'belum' ? 'membuat' : 'gagal'}`} title={p.qc ? `skor ${p.qc.total}` : undefined}>
                     {i + 1}
@@ -147,12 +147,12 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
               </div>
               {hb.langkah === 5 && (
                 <p className="mt2Meta mt2Warn">
-                  {hb.gambar > 0 ? `${hb.gambar} gambar adegan variasi ini belum disetujui.` : 'Variasi ini belum punya gambar adegan.'} Setujui dulu di langkah 5, gerakkan di langkah 6, lalu setujui potongannya di langkah 7.
+                  {hb.gambar > 0 ? `${hb.gambar} gambar adegan variasi ini belum disetujui.` : 'Variasi ini belum punya gambar adegan.'} Setujui dulu di langkah 3, gerakkan di langkah 4, lalu setujui potongannya di Cek mutu.
                 </p>
               )}
-              {hb.gerak > 0 && hb.langkah !== 5 && <p className="mt2Meta mt2Warn">{hb.gerak} potongan variasi ini belum digerakkan atau belum jadi. Gerakkan di langkah 6, lalu setujui di langkah 7.</p>}
+              {hb.gerak > 0 && hb.langkah !== 5 && <p className="mt2Meta mt2Warn">{hb.gerak} potongan variasi ini belum digerakkan atau belum jadi. Gerakkan di langkah 4, lalu setujui di Cek mutu.</p>}
               {belumSetuju > 0 && (
-                <p className="mt2Meta mt2Warn">{belumSetuju} potongan belum disetujui di langkah 7. Video variasi ini baru bisa digabung kalau semua potongannya sudah disetujui.</p>
+                <p className="mt2Meta mt2Warn">{belumSetuju} potongan belum disetujui di Cek mutu. Video variasi ini baru bisa digabung kalau semua potongannya sudah disetujui.</p>
               )}
               <p className="mt2Meta">
                 {h?.durasi ? `${detik(h.durasi)} · ` : ''}
@@ -161,12 +161,12 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
               </p>
               {klipLama.length > 0 && (
                 <p className="mt2Meta mt2Warn">
-                  {klipLama.length} potongan dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6 (kalau gambar barunya belum disetujui, setujui dulu di langkah 5), lalu setujui lagi di langkah 7.
+                  {klipLama.length} potongan dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 4 (kalau gambar barunya belum disetujui, setujui dulu di langkah 3), lalu setujui lagi di Cek mutu.
                 </p>
               )}
               {usangIni && klipLama.length === 0 && (
                 <p className="mt2Meta mt2Warn">
-                  Potongan sudah diganti, diulang, atau ditolak sesudah video ini digabung, jadi video ini masih berisi potongan lama. Setujui potongan barunya di langkah 7, lalu tekan &quot;Gabung ulang {nomorVariasi(vid)}&quot;.
+                  Potongan sudah diganti, diulang, atau ditolak sesudah video ini digabung, jadi video ini masih berisi potongan lama. Setujui potongan barunya di Cek mutu, lalu tekan &quot;Gabung ulang {nomorVariasi(vid)}&quot;.
                 </p>
               )}
               {usangIni && klipLama.length > 0 && <p className="mt2Meta mt2Warn">Video ini juga masih berisi potongan lama, jadi sebaiknya jangan dipakai dulu.</p>}
@@ -182,12 +182,16 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                 <button className="btn" disabled={busy || h?.status !== 'siap'} title="Taruh video ini di timeline lalu buka di Edit" onClick={() => void bukaEditor()}>
                   ✎ Buka di Editor
                 </button>
+                {onUlang && !readOnly && (
+                  <button className="btn" disabled={busy} onClick={onUlang}>
+                    ↻ Kurang pas? Buat ulang
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </>
       )}
-      <Kaki nomor={8} pindah={ctx.pindah} />
     </>
   );
 }

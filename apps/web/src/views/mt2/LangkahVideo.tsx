@@ -78,11 +78,9 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
   const [nama, setNama] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState('');
-  const [produk, setProduk] = useState('');
   const [upload, setUpload] = useState<number | null>(null);
   const { job, view } = data;
   const baru = data.projectId === null;
-  const produkBrand = brand?.produk ?? [];
   const jobJalan = job?.state === 'menunggu' || job?.state === 'berjalan';
 
   const mulai = async () => {
@@ -103,13 +101,15 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
     setUpload(0);
     const up = file ? await api.importFile(file, { kind: 'project', project_id: pid }, setUpload) : await api.importDriveLink(link.trim(), { kind: 'project', project_id: pid });
     setUpload(null);
-    const j = await api.engineTransfer(pid, { mode: 'transfer', sources: [{ kunci: '$sumber', ref: { media_id: up.media_id, version_id: up.version.version_id } }], ...(produk ? { produk } : {}) });
-    const p2 = await mt2.proyekAtur(pid, { expected_revision: rev, transfer_job_id: j.job_id });
+    const j = await api.engineTransfer(pid, { mode: 'transfer', sources: [{ kunci: '$sumber', ref: { media_id: up.media_id, version_id: up.version.version_id } }] });
+    const p2 = await mt2.proyekAtur(pid, { expected_revision: rev, transfer_job_id: j.job_id, utuh: true });
     data.proyekBaru(p2);
     setFile(null);
     setLink('');
   };
   const klikMulai = async () => {
+    const p = ctx?.proyek;
+    if (p && (p.adegan.length || p.potongan.length) && !window.confirm('Ganti video contoh? Gambar dan video yang sudah dibuat di proyek ini akan diganti yang baru. Video jadi tetap ada di Media.')) return;
     try {
       await jalankan(mulai);
     } finally {
@@ -142,7 +142,7 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
     <>
       <h2>1. Video contoh</h2>
       <p className="lead">
-        Video yang gerakannya mau ditiru. Mesin memecahnya jadi adegan dan <b>mengambil musiknya</b> otomatis.
+        Upload video yang gerakannya mau ditiru. Videonya dipakai utuh dan <b>musiknya diambil</b> otomatis.
       </p>
       {data.installed === false && (
         <div className="notice warn">
@@ -185,7 +185,7 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
 
       {!readOnly && (
         <details className="mt2Gap" open={!job}>
-          <summary className="mt2Sum">{job ? 'Ganti video contoh (mesin membaca ulang)' : 'Bawa video contoh'}</summary>
+          <summary className="mt2Sum">{job ? 'Ganti video contoh' : 'Upload video contoh'}</summary>
           <div className="mt2Grid g2 mt2Gap">
             <div className="card">
               <div className="mt2Drop">
@@ -197,20 +197,9 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
               <input aria-label="Link Google Drive" type="text" value={link} placeholder="Link Google Drive (Siapa saja yang memiliki link)" onChange={(e) => setLink(e.target.value)} />
             </div>
             <div className="card">
-              {produkBrand.length > 0 && (
-                <label className="mt2Field">
-                  Produk untuk perintah salin (opsional)
-                  <select aria-label="Produk untuk perintah" value={produk} onChange={(e) => setProduk(e.target.value)}>
-                    <option value="">— tidak dipilih —</option>
-                    {produkBrand.map((p) => (
-                      <option key={p.nama}>{p.nama}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <p className="mt2Note">💡 Pilih video yang orangnya kelihatan jelas dari kepala sampai kaki.</p>
+              <p className="mt2Note">💡 Paling bagus: satu rekaman tanpa potongan, maksimal 18 detik, orangnya kelihatan jelas dari kepala sampai kaki.</p>
               <button className="btn primary" disabled={!bolehMulai} onClick={() => void klikMulai()}>
-                ⇄ Pecah jadi adegan
+                ⬆ Upload &amp; pakai video ini
               </button>
               {upload !== null && <span className="mt2Meta"> Mengunggah {Math.round(upload * 100)}%…</span>}
               {!brand && <span className="mt2Meta"> Buat brand dulu di menu Brand.</span>}
@@ -220,7 +209,7 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
       )}
       {readOnly && <div className="notice info">Peran Reviewer: bisa melihat. Menjalankan dan mengubah dilakukan Editor atau Owner.</div>}
 
-      {job && data.projectId && (
+      {job && data.projectId && job.state !== 'siap' && (
         <div className="card mt2Gap" aria-label="Proses mesin">
           <EngineProgress job={job} log={data.log} onCancel={readOnly ? undefined : () => void jalankan(() => api.engineCancel(data.projectId as string, job.job_id))} />
         </div>
@@ -228,12 +217,12 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
       <Galat error={data.jobError} />
 
       {view && (
-        <div className="card mt2Gap" aria-label="Hasil baca video contoh">
+        <div className="card mt2Gap" aria-label="Video contoh terpakai">
           <div className="mt2Qrow">
-            <b>Hasil baca video contoh</b>
+            <b>Video contoh siap</b>
             <span className="row wrap" style={{ gap: 6 }}>
               <span className="mt2Tag g">
-                ✓ {view.adegan.length} adegan · {detik(view.durasi)}
+                ✓ {view.utuh ? 'dipakai utuh' : `${view.adegan.length} adegan`} · {detik(view.durasi)}
               </span>
               {musik?.status === 'siap' && <span className="mt2Tag g">🎵 musik diambil · {detik(musik.durasi)}</span>}
               {musik?.status === 'mengambil' && <span className="mt2Tag">🎵 mengambil musik…</span>}
@@ -241,7 +230,8 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
             </span>
           </div>
           <p className="mt2Meta">
-            Referensi <b>{view.referensi}</b> · total adegan dipakai {detik(total)}
+            Referensi <b>{view.referensi}</b>
+            {!view.utuh && <> · total adegan dipakai {detik(total)}</>}
             {view.diubah && <> · diubah tim (mesin membuat {view.jumlah_mesin} adegan)</>}
           </p>
           {musik?.status === 'gagal' && ctx && !readOnly && (
@@ -257,14 +247,25 @@ export function LangkahVideo({ dasar, ctx, data }: { dasar: Mt2Dasar; ctx: Mt2Ct
               ↺ Kembalikan pecahan mesin
             </button>
           )}
-          <div className="shotGrid transferGrid">
+          {view.utuh && view.adegan.length > 1 && <p className="mt2Note">Video ini lebih dari 18 detik, jadi dibuat {view.adegan.length} bagian lalu disambung otomatis (tiap bagian 1 gambar dan 1 video).</p>}
+          {view.ganti_adegan && (
+            <div className="notice warn" role="status">
+              Video contoh ini kelihatannya berisi beberapa rekaman yang disambung. Mesin geraknya paling rapi meniru satu rekaman tanpa potongan, jadi hasil di titik pergantian bisa kurang mulus.
+            </div>
+          )}
+          {view.utuh && (
+            <div className="row wrap" style={{ gap: 8 }}>
+              {view.adegan.map((s) => data.frames[s.gambar_no] && <img key={s.id} src={data.frames[s.gambar_no]} alt="Cuplikan video contoh" style={{ height: 260, borderRadius: 10 }} />)}
+            </div>
+          )}
+          {!view.utuh && <div className="shotGrid transferGrid">
             {view.adegan.map((s, i) => (
               <KartuAdegan key={s.id} s={s} index={i} total={view.adegan.length} img={data.frames[s.gambar_no]} jobId={view.job_id} readOnly={readOnly} busy={busy} onCopy={salin} onDelete={() => void edit('hapus', s.id)} onMerge={() => void edit('gabung', s.id)} />
             ))}
-          </div>
+          </div>}
         </div>
       )}
-      <Kaki nomor={1} pindah={dasar.pindah} lanjut="Lanjut: Karakter" lanjutNonaktif={!ctx} />
+      <Kaki nomor={1} pindah={dasar.pindah} lanjut="Lanjut: Bahan" lanjutNonaktif={!ctx} />
     </>
   );
 }

@@ -23,6 +23,7 @@ import {
   VARIASI_ID_RE,
   potonganUsang,
 } from './kontrak.js';
+import { gabungOtomatis } from './gabung.js';
 import { antreQc } from './qc.js';
 import {
   bacaAdegan,
@@ -246,7 +247,7 @@ async function pilihItem(ws: Workspace, deps: Mt2Deps, projectId: string, piliha
     for (const it of pilihan.item) {
       const a = adegan.find((x) => x.variasi_id === it.variasi_id && x.kunci === it.kunci);
       if (!a || !aktif.has(a.variasi_id)) throw new ApiError(400, 'BAD_REQUEST', `${nama(it)} tidak ada di variasi yang aktif`);
-      if (!siap(a)) throw new ApiError(409, 'PRECONDITION', `Gambar ${nama(it)} belum disetujui, jadi belum bisa digerakkan. Setujui dulu gambarnya di langkah 5.`);
+      if (!siap(a)) throw new ApiError(409, 'PRECONDITION', `Gambar ${nama(it)} belum disetujui, jadi belum bisa digerakkan. Setujui dulu gambarnya di langkah 3.`);
       if (!hasil.includes(a)) hasil.push(a);
     }
   } else {
@@ -275,7 +276,7 @@ async function pesanKosong(ws: Workspace, deps: Mt2Deps, projectId: string, pili
   // A clip made from an old scene picture whose NEW picture is not approved yet: the user must approve it in step 5 first.
   const menungguBaru = adegan.filter((a) => belumSetuju(a) && !!klipDari(a) && potonganUsang(klipDari(a)!, a));
   const ada = adegan.filter((a) => diLingkup(a) && a.keputusan === 'setuju' && a.gambar.status === 'siap');
-  const pesanLangkah5 = 'Ada gambar adegan yang belum disetujui, jadi belum bisa digerakkan. Setujui gambarnya di langkah 5 dulu, lalu gerakkan di sini.';
+  const pesanLangkah5 = 'Ada gambar adegan yang belum disetujui, jadi belum bisa digerakkan. Setujui gambarnya di langkah 3 dulu, lalu gerakkan di sini.';
   if (menungguBaru.length) return pesanLangkah5;
   if (!ada.length) return 'Tidak ada gambar adegan yang disetujui dan siap digerakkan';
   if (ada.some((a) => sedangJalan(deps, projectId, 'gerak', sasaranItem(a.variasi_id, a.kunci)))) return 'Potongan yang tersisa sedang dibuat. Tunggu sampai selesai.';
@@ -307,12 +308,17 @@ export function durasiKlip(durasiAdegan: number, inti: Pick<Mt2ProyekInti, 'dura
 export const MC_MAKS_DETIK = 15;
 const MC_MAKS_BYTES = 10 * 1024 * 1024;
 
-/** FFmpeg args: one scene of the reference video → small H.264 MP4 (≤ 1280 px tall), sound kept. */
-export function argsPotongContoh(o: { masuk: string; dari: number; detik: number; keluar: string; crf: number }): string[] {
+/** A scene longer than the limit is sent faster (at most 1.25x); joining slows the clip back, so it stays in time with the music. */
+export const percepatanContoh = (span: number): number => Math.min(1.25, Math.max(1, span / MC_MAKS_DETIK));
+
+/** FFmpeg args: one scene of the reference video → small H.264 MP4 (≤ 1280 px tall), sound kept. `detik` = length of the output. */
+export function argsPotongContoh(o: { masuk: string; dari: number; detik: number; keluar: string; crf: number; cepat?: number }): string[] {
+  const x = o.cepat && o.cepat > 1 ? o.cepat.toFixed(4) : null;
   return [
     '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
     '-ss', o.dari.toFixed(3), '-i', o.masuk, '-t', o.detik.toFixed(3),
-    '-vf', "scale='min(720,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30",
+    '-vf', `${x ? `setpts=PTS/${x},` : ''}scale='min(720,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30`,
+    ...(x ? ['-af', `atempo=${x}`] : []),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(o.crf), '-maxrate', '4M', '-bufsize', '8M', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-movflags', '+faststart', o.keluar,
   ];
@@ -339,9 +345,11 @@ function jalankanFfmpeg(args: string[], signal: AbortSignal): Promise<void> {
 /** The scene of the reference video for Motion Control, cut once and kept in the project (mc/). */
 async function potongContoh(ws: Workspace, projectId: string, inti: Mt2ProyekInti, scene: { id: string; dari: number; sampai: number }, signal: AbortSignal): Promise<string> {
   if (!inti.referensi) throw new ApiError(409, 'PRECONDITION', 'Video contoh belum siap (langkah 1)');
-  const detik = Math.min(MC_MAKS_DETIK, Math.max(0.5, scene.sampai - scene.dari));
+  const span = Math.max(0.5, scene.sampai - scene.dari);
+  const cepat = percepatanContoh(span);
+  const detik = Math.min(MC_MAKS_DETIK, span);
   const dir = path.join(dirProyek(ws, projectId), 'mc');
-  const nama = `adegan-${scene.id.replace(/[^0-9+]/g, '').replace(/\+/g, '_')}-${Math.round(scene.dari * 1000)}-${Math.round(detik * 1000)}.mp4`;
+  const nama = `adegan-${scene.id.replace(/[^0-9+]/g, '').replace(/\+/g, '_')}-${Math.round(scene.dari * 1000)}-${Math.round(detik * 1000)}${cepat > 1 ? `-x${Math.round(cepat * 1000)}` : ''}.mp4`;
   const tujuan = path.join(dir, nama);
   const ada = await fsp.stat(tujuan).catch(() => null);
   if (ada?.isFile() && ada.size > 0 && ada.size <= MC_MAKS_BYTES) return tujuan;
@@ -352,7 +360,7 @@ async function potongContoh(ws: Workspace, projectId: string, inti: Mt2ProyekInt
     for (const crf of [26, 31, 36]) {
       const tmp = `${tujuan}.${randomBytes(4).toString('hex')}.tmp.mp4`;
       try {
-        await denganBerkasMedia(ws, inti.referensi!, (abs) => jalankanFfmpeg(argsPotongContoh({ masuk: abs, dari: scene.dari, detik, keluar: tmp, crf }), signal));
+        await denganBerkasMedia(ws, inti.referensi!, (abs) => jalankanFfmpeg(argsPotongContoh({ masuk: abs, dari: scene.dari, detik, keluar: tmp, crf, cepat }), signal));
         const st = await fsp.stat(tmp);
         if (st.size > 0 && st.size <= MC_MAKS_BYTES) {
           await fsp.rename(tmp, tujuan);
@@ -389,6 +397,23 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
   void tandaiTerhentiSemua(ws, deps, lanjutkan);
 
   const tampil = (projectId: string) => susunProyekView(ws, projectId, deps.antrean);
+  /**
+   * Video used whole: nothing to pick or put in order, so a finished clip is accepted and joined with the
+   * music right away. The team judges the finished video and can still redo it. Never fails the clip.
+   */
+  const terimaUtuh = async (projectId: string, inti: Mt2ProyekInti, it: Mt2ItemAdegan): Promise<void> => {
+    try {
+      if (!inti.transfer_job_id || !(await readTransferView(ws, projectId, inti.transfer_job_id)).utuh) return;
+      const versi = (await bacaPotongan(ws, projectId)).find((x) => x.variasi_id === it.variasi_id && x.kunci === it.kunci)?.versi;
+      if (versi === undefined) return;
+      await ubahJson<Mt2QcFile>(fileProyek(ws, projectId, 'qc'), {}, (f) => {
+        f[sasaranItem(it.variasi_id, it.kunci)] = { versi, qc: null, keputusan: 'setuju', catatan: null, diubah_at: deps.now() };
+      });
+      await gabungOtomatis(ws, deps, projectId, it.variasi_id);
+    } catch (e) {
+      deps.onError?.(e);
+    }
+  };
   const pesanAman = (e: unknown): string => (e instanceof Mt2MesinError || e instanceof ApiError ? e.message.slice(0, 300) : 'Gagal membuat potongan (kesalahan di server)');
 
   async function hitung(projectId: string, body: Record<string, unknown>) {
@@ -521,6 +546,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         p.luar = null;
         p.diubah_at = deps.now();
       });
+      await terimaUtuh(projectId, inti, it);
       antreQc(ws, deps, projectId, it.variasi_id, it.kunci, inti.brand_id);
     } catch (e) {
       const dibatalkan = signal.aborted || (e instanceof Mt2MesinError && e.kind === 'batal');
@@ -548,7 +574,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const variasiN = new Set(items.map((i) => i.variasi_id)).size;
         const inti = await wajibInti(ws, params.project_id!);
         const perkiraan = pakaiMc(inti)
-          ? await deps.konfirmasi.terbit({ jenis: 'gerak', lingkup, jumlah: items.length, rincian: `${variasiN} variasi, ${items.length} potongan video (${mesinDari(inti) === 'mc_cepat' ? 'Gerak cepat' : 'Motion Control'})`, mesin: mesinDari(inti), catatan: mesinDari(inti) === 'mc_cepat' ? 'Gerak cepat: tiap potongan biasanya 1–4 menit. Periksa wajah dan bajunya di langkah 7. Kalau gagal, kreditnya dikembalikan penyedia.' : 'Motion Control: gerak persis video contoh. Belakangan ini semua potongan jadi dalam 7–20 menit (bisa sampai 3 jam kalau server mereka ramai). Kalau gagal, kreditnya dikembalikan penyedia.' })
+          ? await deps.konfirmasi.terbit({ jenis: 'gerak', lingkup, jumlah: items.length, rincian: `${variasiN} variasi, ${items.length} potongan video (${mesinDari(inti) === 'mc_cepat' ? 'Gerak cepat' : 'Motion Control'})`, mesin: mesinDari(inti), catatan: mesinDari(inti) === 'mc_cepat' ? 'Gerak cepat: tiap potongan biasanya 1–4 menit. Periksa wajah dan bajunya di Cek mutu. Kalau gagal, kreditnya dikembalikan penyedia.' : 'Motion Control: gerak persis video contoh. Potongan pendek belakangan ini jadi dalam 7–20 menit, video utuh bisa lebih lama (sampai 3 jam kalau server mereka ramai). Kalau gagal, kreditnya dikembalikan penyedia.' })
           : await deps.konfirmasi.terbit({ jenis: 'gerak', lingkup, jumlah: items.length, rincian: `${variasiN} variasi, ${items.length} potongan video`, mesin: 'omni', catatan: (await deps.mesin.harga()).catatan_video });
         return { perkiraan };
       },
@@ -601,8 +627,8 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       handle: async ({ req, params }) => {
         const projectId = params.project_id!;
         await wajibInti(ws, projectId);
-        // `hanya_ulang`: batalkan HANYA pembuatan ulang potongan yang sudah pernah jadi (kotak di langkah 7);
-        // pembuatan pertama dari langkah 6 tidak disentuh.
+        // `hanya_ulang`: batalkan HANYA pembuatan ulang potongan yang sudah pernah jadi (kotak di Cek mutu);
+        // pembuatan pertama dari langkah 4 tidak disentuh.
         const hanyaUlang = (await bodyJson(req)).hanya_ulang === true;
         let sasaranUlang: Set<string> | null = null;
         if (hanyaUlang) {
@@ -682,6 +708,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
             jadi: { sumber: 'manual', versi: baru.versi },
             skor: null,
           });
+          await terimaUtuh(projectId, inti, { variasi_id, kunci });
           antreQc(ws, deps, projectId, variasi_id, kunci, inti.brand_id);
         } finally {
           await fsp.rm(up.file, { force: true }).catch(() => undefined);

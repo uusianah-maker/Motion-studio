@@ -5,7 +5,7 @@
 import { MT2_DURASI_MAX, MT2_DURASI_MIN, MT2_MAKS_VARIASI, MT2_LANGKAH, warnaSkor } from '../../../../../packages/core/dist/storage/mt2.js';
 import { potonganUsang } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { EditOp, Track } from '../../api';
-import type { JenisLokasi, Mt2GambarAdegan, Mt2Langkah, Mt2Lokasi, Mt2MesinStatus, Mt2Perkiraan, Mt2Potongan, Mt2StatusLangkah, Mt2Tugas, Mt2Variasi, Mt2VariasiInput } from '../../mt2Api';
+import type { JenisLokasi, Mt2GambarAdegan, Mt2Langkah, Mt2Lokasi, Mt2MesinStatus, Mt2Perkiraan, Mt2Potongan, Mt2ProyekView, Mt2StatusLangkah, Mt2Tugas, Mt2Variasi, Mt2VariasiInput } from '../../mt2Api';
 
 export { warnaSkor, MT2_MAKS_VARIASI, MT2_LANGKAH };
 
@@ -46,12 +46,32 @@ export function bolehSetuju(p: Mt2Perkiraan | null, now = Date.now()): { ok: boo
 
 // ------------------------------------------------------------------ wizard steps
 
-export const LANGKAH_NOMOR: Record<Mt2Langkah, number> = { video: 1, karakter: 2, lokasi: 3, produk: 4, adegan: 5, gerak: 6, qc: 7, gabung: 8 };
-export const KELOMPOK_LANGKAH: { nama: string; langkah: Mt2Langkah[] }[] = [
-  { nama: 'Bahan', langkah: ['video', 'karakter', 'lokasi', 'produk'] },
-  { nama: 'Proses', langkah: ['adegan', 'gerak', 'qc', 'gabung'] },
+/** The four steps the team sees (owner 30 Des); the server still keeps eight statuses underneath. */
+export const LANGKAH_TIM: { nomor: number; nama: string; dari: Mt2Langkah[] }[] = [
+  { nomor: 1, nama: 'Video contoh', dari: ['video'] },
+  { nomor: 2, nama: 'Bahan', dari: ['karakter', 'lokasi', 'produk'] },
+  { nomor: 3, nama: 'Generate gambar', dari: ['adegan'] },
+  { nomor: 4, nama: 'Generate video', dari: ['gerak', 'gabung'] },
 ];
-export const NAMA_LANGKAH: Record<Mt2Langkah, string> = { video: 'Video contoh', karakter: 'Karakter', lokasi: 'Lokasi', produk: 'Produk & variasi', adegan: 'Gambar adegan', gerak: 'Gerakkan', qc: 'Cek mutu', gabung: 'Gabung & unduh' };
+/** Screens opened from step 2 / the header, outside the four steps. */
+export const LAYAR = { karakter: 5, lokasi: 6, kunci: 9 } as const;
+
+/** One mark for a step made of several statuses: the most urgent one; done only when all are done. */
+export function statusLangkahTim(langkah: Mt2ProyekView['langkah'] | undefined, dari: Mt2Langkah[]): Mt2StatusLangkah {
+  const s = dari.map((k) => langkah?.[k] ?? 'belum');
+  for (const x of ['berjalan', 'gagal', 'perlu_dicek'] as const) if (s.includes(x)) return x;
+  return s.every((x) => x === 'selesai') ? 'selesai' : s.includes('selesai') ? 'perlu_dicek' : 'belum';
+}
+
+/** Does "Lanjut" still have to mix the products into videos? (a product, the chosen person or a chosen place no video uses yet) */
+export function perluSusun(p: Pick<Mt2ProyekView, 'inti' | 'produk' | 'variasi'>): boolean {
+  if (!p.variasi.some((v) => v.aktif)) return true;
+  const milik = p.variasi.filter((v) => v.karakter_id === p.inti.karakter_id);
+  const dipakai = new Set(milik.flatMap((v) => [v.atasan_id, v.bawahan_id, v.lain_id]));
+  if (!p.inti.lokasi_ids.every((l) => milik.some((v) => v.lokasi_id === l))) return true;
+  if (milik.some((v) => v.asal === 'mesin' && v.aktif && !p.inti.lokasi_ids.includes(v.lokasi_id))) return true;
+  return p.produk.some((x) => x.gambar.status === 'siap' && !dipakai.has(x.produk_id)) && jumlahAktif(p.variasi) < MT2_MAKS_VARIASI;
+}
 
 /** What the step list shows next to a step: the number, or a mark for its state. */
 export function tandaLangkah(status: Mt2StatusLangkah | undefined, nomor: number): { tanda: string; kelas: string; teks: string } {
@@ -274,7 +294,7 @@ export function hambatanVariasi(adegan: Mt2GambarAdegan[], potongan: Mt2Potongan
 }
 
 /**
- * Tugas gerak yang memang pembuatan ULANG potongan (langkah 7). Pembuatan pertama di langkah 6 tidak ikut:
+ * Tugas gerak yang memang pembuatan ULANG potongan (Cek mutu). Pembuatan pertama di langkah 4 tidak ikut:
  * kotaknya hanya ada selama ada tugas aktif untuk potongan yang sudah pernah jadi (versi > 0), dan yang
  * dihitung hanya tugas sejak tugas ulang paling awal yang masih berjalan.
  */

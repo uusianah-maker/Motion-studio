@@ -617,6 +617,8 @@ export interface Mt2ProyekRingkas {
 export interface Mt2AturProyek {
   expected_revision: number;
   transfer_job_id?: string | null;
+  /** With transfer_job_id: use the reference video whole (one picture + one clip per variation). */
+  utuh?: boolean;
   karakter_id?: string | null;
   lokasi_ids?: string[];
   mesin_gambar?: Mt2MesinGambar;

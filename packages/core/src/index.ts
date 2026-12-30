@@ -207,7 +207,7 @@ export {
   type BrandContext,
 } from './storage/copilot.js';
 export { type Workspace, type WorkspaceOptions, createProject, initWorkspace, listProjectIds, openWorkspace, readProject } from './storage/workspace.js';
-export { MAX_TRANSFER_SCENES, type TransferScene, type TransferView, editTransfer, readTransferImage, readTransferView } from './storage/transfer.js';
+export { MAX_TRANSFER_SCENES, type TransferScene, type TransferView, editTransfer, readTransferImage, readTransferView, tandaiTransferUtuh } from './storage/transfer.js';
 export { KATALOG_JENIS, KATALOG_LIMITS, type Katalog, type KatalogJenis, type KatalogProduk, type KatalogWarna, katalogId, readKatalog, saveKatalog, validateKatalogInput } from './storage/katalog.js';
 export { type AdeganTampil, POLA_ASAL, POLA_LAMA_444, POLA_LIMITS, type Pola, type PolaAdegan, type PolaAsal, type PolaSemu, type PolaUbah, type Tanda, adaUbah, polaDariBaca, polaDetik, polaKetukan, polaKeTanda, polaTampil, terapkanUbah, validatePola, validateUbah } from './storage/pola.js';
 export { BATCH_TEMPLATE_LIMITS, TEMPLATE_AWAL, TEMPLATE_BAWAAN, type SimpanTemplateInput, type TemplateFile, type TemplateItem, type TemplateTersimpan, daftarTemplate, hapusTemplate, ingatTemplateTerakhir, penutupMerek, readTemplateFile, simpanTemplate } from './storage/batchTemplate.js';

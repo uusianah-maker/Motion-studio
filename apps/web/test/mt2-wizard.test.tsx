@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createDemoMt2 } from '../src/demo/mockMt2';
 import { DaftarTugas, SkorQc } from '../src/views/mt2/pieces';
 import {
-  KELOMPOK_LANGKAH,
+  LANGKAH_TIM,
   MT2_MAKS_VARIASI,
   aturAktif,
   aturLokasiPakai,
@@ -11,6 +11,7 @@ import {
   bolehSetuju,
   durasiDariPilihan,
   jumlahAktif,
+  perluSusun,
   pilMesin,
   pilihanDurasi,
   ringkasGerak,
@@ -18,6 +19,7 @@ import {
   saringLokasi,
   skorRataVariasi,
   statusAdegan,
+  statusLangkahTim,
   tambahKombinasi,
   tandaLangkah,
   teksHariIni,
@@ -56,12 +58,26 @@ describe('rupiah + estimate text', () => {
 });
 
 describe('step list', () => {
-  it('has the Bahan 1-4 and Proses 5-8 groups', () => {
-    expect(KELOMPOK_LANGKAH.map((g) => [g.nama, g.langkah.length])).toEqual([
-      ['Bahan', 4],
-      ['Proses', 4],
-    ]);
-    expect(KELOMPOK_LANGKAH.flatMap((g) => g.langkah)).toEqual(['video', 'karakter', 'lokasi', 'produk', 'adegan', 'gerak', 'qc', 'gabung']);
+  it('has four steps; one mark covers the statuses underneath', () => {
+    expect(LANGKAH_TIM.map((l) => l.nama)).toEqual(['Video contoh', 'Bahan', 'Generate gambar', 'Generate video']);
+    const l = { video: 'selesai', karakter: 'selesai', lokasi: 'selesai', produk: 'belum', adegan: 'belum', gerak: 'selesai', qc: 'belum', gabung: 'berjalan' } as const;
+    expect(LANGKAH_TIM.map((x) => statusLangkahTim(l, x.dari))).toEqual(['selesai', 'perlu_dicek', 'belum', 'berjalan']);
+    expect(statusLangkahTim({ ...l, produk: 'selesai' }, ['karakter', 'lokasi', 'produk'])).toBe('selesai');
+    expect(statusLangkahTim(undefined, ['adegan'])).toBe('belum');
+  });
+  it('"Lanjut" mixes products into videos only when something is not used yet', () => {
+    const inti = { karakter_id: 'sinta', lokasi_ids: ['kafe'] };
+    const produk = [{ produk_id: 'a1', gambar: { status: 'siap' } }, { produk_id: 'b1', gambar: { status: 'siap' } }];
+    const p = (o: object) => perluSusun({ inti, produk, variasi: [vari(1)], ...o } as never);
+    expect(p({ variasi: [] })).toBe(true);
+    expect(p({})).toBe(false);
+    expect(p({ variasi: [vari(1), vari(2, false)] })).toBe(false); // an unticked video stays unticked
+    expect(p({ produk: [...produk, { produk_id: 'a9', gambar: { status: 'siap' } }] })).toBe(true);
+    expect(p({ inti: { ...inti, karakter_id: 'lain' } })).toBe(true);
+    expect(p({ inti: { ...inti, lokasi_ids: ['kafe', 'taman'] } })).toBe(true);
+    expect(p({ inti: { ...inti, lokasi_ids: ['taman'] } })).toBe(true);
+    // the team's own row at another place does not trigger a new mix each time
+    expect(p({ variasi: [vari(1), { ...vari(2), asal: 'manual', lokasi_id: 'pantai' }] })).toBe(false);
   });
   it('maps a server status to the mark in the list', () => {
     expect(tandaLangkah('selesai', 2)).toMatchObject({ tanda: '✓', kelas: 'done' });

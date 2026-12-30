@@ -1,5 +1,5 @@
-import { MT2_MESIN_GERAK_LABEL, MT2_MESIN_GERAK_PILIHAN, type Mt2MesinGerak } from '../../../../../packages/core/dist/storage/mt2.js';
-import { DaftarTugas, Kaki, MesinPensiun, PerkiraanBox } from './pieces';
+import { MT2_CEPAT_MAKS_DETIK, MT2_MESIN_GERAK_LABEL, MT2_MESIN_GERAK_PILIHAN, type Mt2MesinGerak } from '../../../../../packages/core/dist/storage/mt2.js';
+import { DaftarTugas, MesinPensiun, PerkiraanBox } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { nomorVariasi, potonganUsang, ringkasGerak } from './helpers';
 
@@ -21,6 +21,9 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const mesinGerak: Mt2MesinGerak = proyek.inti?.mesin_gerak ?? 'omni';
   const cepat = mesinGerak === 'mc_cepat';
   const mc = mesinGerak === 'motion_control' || cepat;
+  const satu = ctx.transfer?.utuh === true && ctx.transfer.adegan.length === 1;
+  /** The fast engine takes at most 10 seconds; a longer video is always made by Motion Control. */
+  const terlaluPanjang = !!ctx.transfer?.adegan.length && ctx.transfer.adegan.every((s) => s.durasi > MT2_CEPAT_MAKS_DETIK);
   const pensiun = !MT2_MESIN_GERAK_PILIHAN.includes(mesinGerak);
   const mcSiap = ctx.mesin?.motion_control === true;
   const gantiMesin = (m: Mt2MesinGerak) => void jalankan(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, mesin_gerak: m })).then((p) => p && ctx.setProyek(p));
@@ -40,9 +43,9 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const belumSetuju = usang.filter((p) => adeganBaru(p)?.keputusan !== 'setuju' || adeganBaru(p)?.gambar.status !== 'siap');
   return (
     <>
-      <h2>6. Gerakkan</h2>
+      <h2>4. Generate video</h2>
       <p className="lead">
-        Motion Control membuat gambar adegan bergerak persis seperti orang di video contoh (gerakan, gaya, ekspresi), tinggal ganti baju.
+        Gambar tadi dibuat bergerak persis seperti orang di video contoh. Begitu jadi, musiknya langsung digabung dan videonya siap diunduh.
       </p>
       {pensiun && !readOnly && <MesinPensiun lama={MT2_MESIN_GERAK_LABEL[mesinGerak]} baru="Motion Control" disabled={busy} onGanti={() => gantiMesin('motion_control')} />}
       {mc && !mcSiap && (
@@ -58,7 +61,7 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
               ['mc_cepat', 'Gerak cepat · 1–4 menit'],
             ] as const
           ).map(([m, teks]) => (
-            <button key={m} role="radio" aria-checked={mesinGerak === m} className={`btn${mesinGerak === m ? ' primary' : ''}`} disabled={busy || readOnly || mesinGerak === m} onClick={() => gantiMesin(m)}>
+            <button key={m} role="radio" aria-checked={mesinGerak === m} className={`btn${mesinGerak === m ? ' primary' : ''}`} disabled={busy || readOnly || mesinGerak === m || (m === 'mc_cepat' && terlaluPanjang)} onClick={() => gantiMesin(m)}>
               {teks}
             </button>
           ))}
@@ -66,31 +69,32 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
       )}
       {mc && (
         <p className="mt2Meta" data-mc-info>
-          {cepat
-            ? 'Tiap potongan biasanya jadi 1–4 menit, harganya sama. Coba satu variasi dulu, lalu periksa wajah dan bajunya di langkah 7. Adegan lebih dari 10 detik tetap memakai Motion Control.'
-            : 'Belakangan ini semua potongan jadi dalam 7–20 menit (bisa sampai 3 jam kalau server mereka ramai).'}{' '}
+          {terlaluPanjang && 'Gerak cepat hanya bisa untuk video contoh sampai 10 detik. '}
+          {cepat && !terlaluPanjang
+            ? 'Tiap potongan biasanya jadi 1–4 menit, harganya sama. Coba satu variasi dulu, lalu periksa wajah dan bajunya di Cek mutu. Bagian yang lebih dari 10 detik tetap memakai Motion Control.'
+            : 'Potongan pendek belakangan ini jadi dalam 7–20 menit, video utuh bisa lebih lama (sampai 3 jam kalau server mereka ramai).'}{' '}
           Halaman boleh ditutup, server tetap menunggu. Gagal = kredit kembali.
         </p>
       )}
       {usang.length > 0 && (
         <div className="notice warn" role="status">
           Gambar {usang.map((p) => `${nomorVariasi(p.variasi_id)} adegan ${p.kunci.slice(1).replace(/-/g, '+')}`).join(', ')} dibuat ulang sesudah potongannya jadi, jadi potongan itu masih menggerakkan gambar lama.{' '}
-          {belumSetuju.length > 0 ? 'Setujui gambar barunya di langkah 5 dulu, lalu gerakkan lagi di sini.' : 'Gambar barunya sudah disetujui, gerakkan lagi di sini.'}
+          {belumSetuju.length > 0 ? 'Setujui gambar barunya di langkah 3 dulu, lalu gerakkan lagi di sini.' : 'Gambar barunya sudah disetujui, gerakkan lagi di sini.'}
         </div>
       )}
       {variasiMenunggu.length > 0 && (
         <div className="notice warn" role="status" data-menunggu-gambar>
-          Gambar adegan {variasiMenunggu.map(nomorVariasi).join(', ')} belum disetujui, jadi belum bisa digerakkan. Setujui gambarnya dulu di langkah 5.{' '}
-          <button className="btn small" onClick={() => ctx.pindah(5)}>
-            ← Ke langkah 5
+          Gambar adegan {variasiMenunggu.map(nomorVariasi).join(', ')} belum disetujui, jadi belum bisa digerakkan. Setujui gambarnya dulu di langkah 3.{' '}
+          <button className="btn small" onClick={() => ctx.pindah(3)}>
+            ← Ke langkah 3
           </button>
         </div>
       )}
       {setuju === 0 && r.total === 0 ? (
         <div className="notice info">
-          Belum ada gambar adegan yang disetujui. Setujui gambarnya dulu di langkah 5.{' '}
-          <button className="btn small" onClick={() => ctx.pindah(5)}>
-            ← Ke langkah 5
+          Belum ada gambar adegan yang disetujui. Setujui gambarnya dulu di langkah 3.{' '}
+          <button className="btn small" onClick={() => ctx.pindah(3)}>
+            ← Ke langkah 3
           </button>
         </div>
       ) : (
@@ -104,14 +108,14 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
               const x = await mt2.gerakBuat(pid, {}, token);
               ctx.setProyek(x.proyek);
             }}
-            labelSetuju="Setuju, gerakkan"
+            labelSetuju="Setuju, buat video"
             disabled={busy}
           />
         )
       )}
       {!mc && (
         <p className="mt2Meta" style={{ marginTop: 6 }}>
-          Antre maksimal 2 potongan sekaligus supaya server tidak lambat.
+          Antre maksimal 2 video sekaligus supaya server tidak lambat.
         </p>
       )}
       {r.total > 0 && (
@@ -129,13 +133,26 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
           <div className="bar" style={{ height: 10 }} aria-label={`Progres ${r.persen}%`}>
             <span style={{ width: `${r.persen}%` }} />
           </div>
-          {aktif.map((v) => {
+          {satu && (
+            <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+              {aktif.map((v) => {
+                const p = proyek.potongan.find((q) => q.variasi_id === v.variasi_id);
+                const lama = !!p && potonganUsang(p, adeganBaru(p));
+                return (
+                  <span key={v.variasi_id} className={`mt2Klip ${!p || lama ? 'antre' : (WARNA_KLIP[p.status] ?? 'antre')}`} style={{ flex: 'none', padding: '4px 10px' }} title={lama ? 'Dibuat dari gambar lama, perlu dibuat ulang' : (p?.alasan ?? undefined)}>
+                    {nomorVariasi(v.variasi_id)} {!p ? '…' : lama ? '↻' : (TANDA_KLIP[p.status] ?? '…')}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          {!satu && aktif.map((v) => {
             const klip = proyek.potongan.filter((p) => p.variasi_id === v.variasi_id).sort((a, b) => order(a.kunci) - order(b.kunci));
             if (!klip.length) {
               return variasiMenunggu.includes(v.variasi_id) ? (
                 <div key={v.variasi_id}>
                   <div className="mt2Meta" style={{ marginTop: 8 }}>
-                    {nomorVariasi(v.variasi_id)} · belum digerakkan, gambar adegannya belum disetujui (langkah 5)
+                    {nomorVariasi(v.variasi_id)} · belum digerakkan, gambar adegannya belum disetujui (langkah 3)
                   </div>
                 </div>
               ) : null;
@@ -162,7 +179,7 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
             .sort((a, b) => a.variasi_id.localeCompare(b.variasi_id, undefined, { numeric: true }) || order(a.kunci) - order(b.kunci))
             .map((p) => (
               <p key={`mc-${p.variasi_id}/${p.kunci}`} className="mt2Meta" data-proses-potongan={`${p.variasi_id}/${p.kunci}`}>
-                ⏳ {nomorVariasi(p.variasi_id)} potongan {order(p.kunci)}: {p.proses ?? 'menunggu Motion Control'}
+                ⏳ {nomorVariasi(p.variasi_id)}{satu ? '' : ` potongan ${order(p.kunci)}`}: {p.proses ?? 'menunggu Motion Control'}
                 {p.luar ? ` · sudah ${lamaMenunggu(p.luar.mulai_at, Date.now())}` : ''}
               </p>
             ))}
@@ -177,7 +194,6 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
         </div>
       )}
       <DaftarTugas tugas={tugas} judul="Antrean gerak" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid)).then((x) => x && ctx.setProyek(x.proyek))} />
-      <Kaki nomor={6} pindah={ctx.pindah} lanjut="Lanjut: Cek mutu" />
     </>
   );
 }

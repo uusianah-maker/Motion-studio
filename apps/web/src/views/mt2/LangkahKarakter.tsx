@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ARAH_BADAN, ARAH_BADAN_LABEL, BENTUK_BADAN, MT2_ATRIBUT_BAWAAN, RAMBUT, SUDUT_MUKA, SUDUT_MUKA_LABEL } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Mt2AtributBadan, Mt2Karakter, Mt2KarakterPilihan, Mt2Tugas } from '../../mt2Api';
-import { DaftarTugas, GambarBlob, Kaki, PerkiraanBox, TombolBerkas, useBerkala } from './pieces';
+import { DaftarTugas, GambarBlob, PerkiraanBox, TombolBerkas, useBerkala } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { jumlahSiap, karakterSibuk, tugasAktif } from './helpers';
 
@@ -87,7 +87,7 @@ export function LangkahKarakter({ ctx }: { ctx: Mt2Ctx }) {
 
   return (
     <>
-      <h2>2. Kunci karakter</h2>
+      <h2>Karakter</h2>
       <div className="card mt2Gap" data-pilihan-wajah>
         <div className="mt2Qrow">
           <b>Wajah di video</b>
@@ -342,7 +342,11 @@ export function LangkahKarakter({ ctx }: { ctx: Mt2Ctx }) {
           )}
         </>
       )}
-      <Kaki nomor={2} pindah={ctx.pindah} lanjut="Lanjut: Lokasi" />
+      <div className="mt2Foot">
+        <button className="btn primary" onClick={() => ctx.pindah(2)}>
+          ← Selesai, kembali ke Bahan
+        </button>
+      </div>
     </>
   );
 }

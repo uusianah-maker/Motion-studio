@@ -32,7 +32,7 @@ describe('langkah 6: variasi baru yang gambarnya belum disetujui', () => {
     expect(html).toContain('data-menunggu-gambar');
     expect(html).toContain('V3');
     expect(html).toContain('belum disetujui, jadi belum bisa digerakkan');
-    expect(html).toContain('V3 · belum digerakkan, gambar adegannya belum disetujui (langkah 5)');
+    expect(html).toContain('V3 · belum digerakkan, gambar adegannya belum disetujui (langkah 3)');
   });
   it('semua gambar sudah disetujui: tidak ada catatan menunggu', () => {
     const html = renderToStaticMarkup(<LangkahGerak ctx={ctx({ ...proyekV3, adegan: proyekV3.adegan.map((a) => ({ ...a, keputusan: 'setuju' })) })} />);
@@ -74,16 +74,16 @@ describe('langkah 7: kotak membuat ulang hanya untuk potongan yang diulang', () 
 describe('langkah 8: arah yang benar untuk variasi yang belum bisa digabung', () => {
   it('gambar belum disetujui: menyuruh ke langkah 5, bukan langkah 7', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctx(proyekV3)} />);
-    expect(html).toContain('di antaranya karena gambar adegannya belum semua disetujui (langkah 5, lalu digerakkan di langkah 6)');
-    expect(html).not.toContain('potongannya belum semua disetujui (langkah 7)');
+    expect(html).toContain('di antaranya karena gambar adegannya belum semua disetujui (langkah 3, lalu digerakkan di langkah 4)');
+    expect(html).not.toContain('potongannya belum semua disetujui (Cek mutu)');
   });
   it('potongan belum disetujui: tetap menyuruh ke langkah 7', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctx({ variasi: [variasi('v1', null, null)], adegan: [adegan('v1', 'a1')], potongan: [klip('v1', 'a1', { keputusan: 'belum' })] })} />);
-    expect(html).toContain('di antaranya karena potongannya belum semua disetujui (langkah 7)');
+    expect(html).toContain('di antaranya karena potongannya belum semua disetujui (Cek mutu)');
   });
   it('potongan belum dibuat: menyuruh ke langkah 6', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctx({ variasi: [variasi('v1', null, null)], adegan: [adegan('v1', 'a1')], potongan: [] })} />);
-    expect(html).toContain('di antaranya karena potongannya belum digerakkan atau perlu digerakkan ulang (langkah 6)');
+    expect(html).toContain('di antaranya karena potongannya belum digerakkan atau perlu digerakkan ulang (langkah 4)');
   });
 });
 

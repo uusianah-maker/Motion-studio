@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { JenisLokasi, Mt2Lokasi, Mt2LokasiPilihan, Mt2Tugas } from '../../mt2Api';
-import { DaftarTugas, GambarBlob, Kaki, PerkiraanBox, TombolBerkas, useBerkala } from './pieces';
+import { DaftarTugas, GambarBlob, PerkiraanBox, TombolBerkas, useBerkala } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { TAB_LOKASI, aturLokasiPakai, lokasiSiap, pustakaSibuk, saringLokasi, tugasAktif } from './helpers';
 import type { TabLokasi } from './helpers';
@@ -63,7 +63,7 @@ export function LangkahLokasi({ ctx }: { ctx: Mt2Ctx }) {
 
   return (
     <>
-      <h2>3. Lokasi / latar</h2>
+      <h2>Lokasi / latar</h2>
       <p className="lead">Mesin menyiapkan pustaka lokasi sekali untuk brand ini. Centang yang mau dipakai, tiap lokasi jadi variasi video.</p>
       <div className="mt2Tabs" role="tablist" aria-label="Jenis lokasi">
         {TAB_LOKASI.map((t) => (
@@ -215,7 +215,11 @@ export function LangkahLokasi({ ctx }: { ctx: Mt2Ctx }) {
         />
       )}
       <DaftarTugas tugas={tugas} judul="Proses lokasi" readOnly={readOnly} onBatalSemua={() => void ubah(() => mt2.lokasiBatal(brandId))} />
-      <Kaki nomor={3} pindah={ctx.pindah} lanjut="Lanjut: Produk & variasi" />
+      <div className="mt2Foot">
+        <button className="btn primary" onClick={() => ctx.pindah(2)}>
+          ← Selesai, kembali ke Bahan
+        </button>
+      </div>
     </>
   );
 }

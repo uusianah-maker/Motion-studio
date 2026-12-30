@@ -23,7 +23,7 @@ describe('MT2 audit putaran 14: variasi baru yang gambarnya belum disetujui', ()
     const t = await siapkanMt2();
     await tambahV3(t);
     const e = await t.panggil('POST', `${U}/gerak/perkiraan`, {}).catch((x: Error & { status?: number }) => x);
-    expect(e).toMatchObject({ status: 409, message: expect.stringContaining('langkah 5') });
+    expect(e).toMatchObject({ status: 409, message: expect.stringContaining('langkah 3') });
     expect((e as Error).message).not.toContain('Semua potongan sudah selesai');
   }, 60_000);
 

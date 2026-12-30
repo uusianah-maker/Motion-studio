@@ -5,7 +5,7 @@ import { MT2_MAKS_PRODUK } from '../../../../../packages/core/dist/storage/mt2.j
 import { parseDecimal } from '../../lib';
 import { Galat, GambarBlob, Kaki, TombolBerkas, useBlobUrl } from './pieces';
 import type { Mt2Ctx } from './konteks';
-import { MT2_MAKS_VARIASI, aturAktif, detik, durasiDariPilihan, jumlahAktif, keInput, nomorVariasi, pilihanDurasi, tambahKombinasi } from './helpers';
+import { MT2_MAKS_VARIASI, LAYAR, aturAktif, aturLokasiPakai, detik, durasiDariPilihan, jumlahAktif, keInput, nomorVariasi, lokasiSiap, perluSusun, pilihanDurasi, tambahKombinasi } from './helpers';
 import type { PilihanDurasi } from './helpers';
 
 const JENIS_TEKS: Record<Mt2JenisProduk, string> = { atasan: 'atasan', bawahan: 'bawahan', terusan: 'terusan', lain: 'lain-lain' };
@@ -82,10 +82,22 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
   const lain = proyek.produk.filter((p) => p.jenis === 'terusan' || p.jenis === 'lain');
   const susun = () => {
     if (!proyek.inti.karakter_id) return setPesan('Pilih karakter dulu di langkah 2.');
-    if (!proyek.inti.lokasi_ids.length) return setPesan('Pilih minimal satu lokasi di langkah 3.');
+    if (!proyek.inti.lokasi_ids.length) return setPesan('Pilih minimal satu lokasi di langkah 2.');
     if (!proyek.produk.length) return setPesan('Tambah produk dulu.');
     void pakaiProyek(() => mt2.variasiSusun(pid, { jumlah, acak: Math.floor(Math.random() * 1_000_000) }));
   };
+  /** "Lanjut": mixes the products into videos by itself when needed, then goes to the pictures. */
+  const lanjut = async () => {
+    if (readOnly) return ctx.pindah(3);
+    if (!proyek.produk.length) return setPesan('Tambah atasan atau bawahannya dulu.');
+    if (!proyek.inti.karakter_id) return setPesan('Pilih karakternya dulu.');
+    if (!proyek.inti.lokasi_ids.length) return setPesan('Pilih lokasinya dulu.');
+    if (perluSusun(proyek) && !(await pakaiProyek(() => mt2.variasiSusun(pid, { jumlah: MT2_MAKS_VARIASI })))) return;
+    ctx.pindah(3);
+  };
+  const aturInti = (patch: { karakter_id?: string; lokasi_ids?: string[]; wajah?: 'pakai' | 'tanpa' }) => void pakaiProyek(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, ...patch }));
+  const wajah = proyek.inti.wajah ?? 'pakai';
+  const lokasiAda = (pustaka?.lokasi ?? []).filter(lokasiSiap);
   const tambah = () => {
     const kar = proyek.inti.karakter_id;
     if (!kar) return setPesan('Pilih karakter dulu di langkah 2.');
@@ -118,13 +130,13 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
 
   return (
     <>
-      <h2>4. Produk, musik &amp; variasi</h2>
-      <p className="lead">Upload produk, lalu mesin mencampur karakter × produk × lokasi jadi beberapa video.</p>
+      <h2>2. Bahan</h2>
+      <p className="lead">Masukkan atasan atau bawahan yang mau dipakai. Karakter dan lokasi sudah terisi dari proyek terakhir, ganti kalau perlu.</p>
       <Galat error={error} />
       <div className="mt2Grid g2">
         <div className="card">
           <div className="mt2Qrow">
-            <h3>👕 Produk</h3>
+            <h3>👕 Atasan / bawahan</h3>
             <span className="mt2Tag g">{proyek.produk.length} produk</span>
           </div>
           <div className="mt2Grid g3 mt2Gap" aria-label="Daftar produk">
@@ -165,7 +177,7 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
             })}
             {!readOnly && proyek.produk.length < MT2_MAKS_PRODUK && (
               <div className="mt2Tile mt2Sq mt2Upload">
-                <TombolBerkas teks="＋ Upload produk" kecil={false} disabled={busy} onPilih={(f) => void pakaiProyek(() => mt2.produkUnggah(pid, f))} />
+                <TombolBerkas teks="＋ Upload" aria="Upload produk" kecil={false} disabled={busy} onPilih={(f) => void pakaiProyek(() => mt2.produkUnggah(pid, f))} />
               </div>
             )}
           </div>
@@ -205,7 +217,67 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
             </div>
           )}
         </div>
-        <div className="card">
+        <div className="card" data-orang-lokasi>
+          <div className="mt2Qrow">
+            <h3>👤 Karakter</h3>
+            <button className="btn small" onClick={() => ctx.pindah(LAYAR.karakter)}>
+              {readOnly ? 'Lihat' : '＋ Baru / atur'}
+            </button>
+          </div>
+          <div className="row wrap" role="radiogroup" aria-label="Karakter" style={{ gap: 6 }}>
+            {ctx.karakter.map((k) => {
+              const on = k.karakter_id === proyek.inti.karakter_id;
+              return (
+                <button key={k.karakter_id} role="radio" aria-checked={on} className={`btn${on ? ' primary' : ''}`} disabled={busy || readOnly} onClick={() => !on && aturInti({ karakter_id: k.karakter_id })}>
+                  {k.nama}
+                </button>
+              );
+            })}
+            {ctx.karakter.length === 0 && <span className="mt2Meta">Belum ada karakter. Buat dulu sekali, nanti tinggal pilih.</span>}
+          </div>
+          <div className="row wrap" role="radiogroup" aria-label="Wajah di video" style={{ gap: 6, marginTop: 8 }}>
+            {(
+              [
+                ['pakai', 'Pakai muka'],
+                ['tanpa', 'Tanpa muka'],
+              ] as const
+            ).map(([w, teks]) => (
+              <button key={w} role="radio" aria-checked={wajah === w} className={`btn small${wajah === w ? ' primary' : ''}`} disabled={busy || readOnly} onClick={() => wajah !== w && aturInti({ wajah: w })}>
+                {teks}
+              </button>
+            ))}
+          </div>
+          <div className="mt2Qrow" style={{ marginTop: 16 }}>
+            <h3>📍 Lokasi</h3>
+            <button className="btn small" onClick={() => ctx.pindah(LAYAR.lokasi)}>
+              {readOnly ? 'Lihat' : '＋ Baru / atur'}
+            </button>
+          </div>
+          <div className="row wrap" role="group" aria-label="Lokasi" style={{ gap: 6 }}>
+            {lokasiAda.map((l) => {
+              const on = lokasiPakai.includes(l.lokasi_id);
+              return (
+                <button key={l.lokasi_id} aria-pressed={on} className={`btn${on ? ' primary' : ''}`} disabled={busy || readOnly} onClick={() => aturInti({ lokasi_ids: aturLokasiPakai(lokasiPakai, l.lokasi_id, !on) })}>
+                  {l.nama}
+                </button>
+              );
+            })}
+            {lokasiAda.length === 0 && <span className="mt2Meta">Belum ada lokasi yang siap. Buat dulu sekali, nanti tinggal pilih.</span>}
+          </div>
+          <p className="mt2Meta" style={{ marginTop: 8 }}>
+            Pilih lebih dari satu lokasi kalau mau tiap baju dibuat di beberapa tempat.
+          </p>
+        </div>
+      </div>
+
+      {pesan && (
+        <div className="notice warn" role="status">
+          {pesan}
+        </div>
+      )}
+      <details className="mt2Gap">
+        <summary className="mt2Sum">Musik &amp; durasi (sudah otomatis ikut video contoh)</summary>
+        <div className="card mt2Gap">
           <h3>🎵 Musik</h3>
           {(
             [
@@ -270,8 +342,10 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
             </div>
           )}
         </div>
-      </div>
+      </details>
 
+      <details className="mt2Gap">
+        <summary className="mt2Sum">Atur campuran video{aktif ? ` (${aktif} video)` : ' (otomatis)'}</summary>
       <div className="card mt2Gap">
         <div className="mt2Qrow">
           <div>
@@ -281,12 +355,7 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
             {aktif} dicentang · maks {MT2_MAKS_VARIASI}
           </span>
         </div>
-        {pesan && (
-          <div className="notice warn" role="status">
-            {pesan}
-          </div>
-        )}
-        {proyek.variasi.length === 0 && <p className="mt2Meta">Belum ada variasi. Pilih karakter, lokasi dan produk, lalu tekan &quot;Susun variasi&quot;.</p>}
+        {proyek.variasi.length === 0 && <p className="mt2Meta">Belum ada variasi. Pilih karakter, lokasi dan produk, lalu tekan Lanjut: campurannya disusun otomatis.</p>}
         <div className="mt2Grid g3 mt2Gap" aria-label="Daftar variasi">
           {proyek.variasi.map((v) => (
             <label key={v.variasi_id} className={`mt2Var card${v.aktif ? ' on' : ''}`} data-variasi={v.variasi_id}>
@@ -374,7 +443,8 @@ export function LangkahProduk({ ctx }: { ctx: Mt2Ctx }) {
           </div>
         )}
       </div>
-      <Kaki nomor={4} pindah={ctx.pindah} lanjut="Lanjut: Gambar adegan" />
+      </details>
+      <Kaki nomor={2} pindah={ctx.pindah} lanjut="Lanjut: Generate gambar" lanjutNonaktif={busy} onLanjut={() => void lanjut()} />
     </>
   );
 }

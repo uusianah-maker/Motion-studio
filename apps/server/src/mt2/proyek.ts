@@ -1,7 +1,7 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import type { Route } from '../app.js';
-import { type Workspace, createProject, engineJobDir, isJobId, listProjectIds, readEngineStatus, readProject, readTransferView } from '../core.js';
+import { type Workspace, createProject, engineJobDir, isJobId, listProjectIds, readEngineStatus, readProject, readTransferView, tandaiTransferUtuh } from '../core.js';
 import { ApiError } from '../errors.js';
 import { readJsonBody } from '../http.js';
 import { onlyKeys } from '../routes.js';
@@ -21,7 +21,7 @@ import { bacaRef, bungkusStorage, muatInti, olehDari, ringkasProyek, susunProyek
  */
 
 const MESIN: readonly Mt2MesinGambar[] = ['otomatis', 'gpt_image', 'nano_9router', 'nano_banana'];
-const ATUR_KEYS = ['expected_revision', 'transfer_job_id', 'karakter_id', 'lokasi_ids', 'mesin_gambar', 'mesin_gerak', 'wajah', 'perintah_tambahan', 'durasi_target'];
+const ATUR_KEYS = ['expected_revision', 'transfer_job_id', 'utuh', 'karakter_id', 'lokasi_ids', 'mesin_gambar', 'mesin_gerak', 'wajah', 'perintah_tambahan', 'durasi_target'];
 const bad = (m: string) => new ApiError(400, 'BAD_REQUEST', m);
 
 /** The reference video of an engine job (`$sumber` in refs.json), or null. */
@@ -59,6 +59,22 @@ export async function sinkronTransfer(ws: Workspace, deps: Mt2Deps, projectId: s
     cur.updated_at = deps.now();
   });
   await mulaiAmbilMusik(ws, deps, projectId);
+}
+
+/**
+ * The person, place and face choice of the brand's newest Motion Transfer project (only what still exists):
+ * a new project starts with them, so the team only brings the clothes. Everything stays changeable.
+ */
+async function bahanTerakhir(ws: Workspace, brandId: string): Promise<Pick<Mt2ProyekInti, 'karakter_id' | 'lokasi_ids' | 'wajah'> | null> {
+  let baru: Mt2ProyekInti | null = null;
+  for (const id of await listProjectIds(ws)) {
+    const inti = await bacaInti(ws, id).catch(() => null);
+    if (inti && inti.brand_id === brandId && inti.karakter_id && inti.updated_at >= (baru?.updated_at ?? 0)) baru = inti;
+  }
+  if (!baru?.karakter_id) return null;
+  const kar = await bacaKarakter(ws, brandId, baru.karakter_id).catch(() => null);
+  const siap = new Set((await bacaPustakaLokasi(ws, brandId)).lokasi.filter((l) => l.gambar.status === 'siap').map((l) => l.lokasi_id));
+  return { karakter_id: kar ? kar.karakter_id : null, lokasi_ids: baru.lokasi_ids.filter((l) => siap.has(l)), ...(baru.wajah ? { wajah: baru.wajah } : {}) };
 }
 
 const angka = (v: unknown, apa: string): number => {
@@ -112,6 +128,7 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const projectId = baruId('mt2', deps.now());
         await createProject(ws, { project_id: projectId, name: nama, fitur: 'transfer' });
         const now = deps.now();
+        const dulu = await bahanTerakhir(ws, brandId);
         const inti: Mt2ProyekInti = {
           schema: 'mt2-proyek/1',
           project_id: projectId,
@@ -121,8 +138,9 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           referensi: null,
           durasi_contoh: null,
           durasi_target: null,
-          karakter_id: null,
-          lokasi_ids: [],
+          karakter_id: dulu?.karakter_id ?? null,
+          lokasi_ids: dulu?.lokasi_ids ?? [],
+          ...(dulu?.wajah ? { wajah: dulu.wajah } : {}),
           mesin_gambar: 'gpt_image',
           mesin_gerak: 'motion_control',
           created_at: now,
@@ -144,6 +162,7 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         if (!Number.isInteger(atur.expected_revision)) throw bad('expected_revision wajib (angka bulat)');
         const inti = await muatInti(ws, pid);
         const ubah: Partial<Mt2ProyekInti> = {};
+        let gantiContoh = false;
         const log: Omit<Mt2CatatanKeputusan, 'at' | 'oleh' | 'project_id' | 'brand_id'>[] = [];
 
         if ('transfer_job_id' in body) {
@@ -154,6 +173,11 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
             const st = await bungkusStorage(() => readEngineStatus(ws, pid, j)); // 404 when the job does not exist
             if (st.mode !== 'transfer') throw new ApiError(422, 'EDIT_INVALID', 'Job ini bukan Motion Transfer');
             if (j !== inti.transfer_job_id) Object.assign(ubah, { transfer_job_id: j, referensi: null, durasi_contoh: null });
+            if (body.utuh === true && j !== inti.transfer_job_id) {
+              if (inti.transfer_job_id && deps.antrean.daftar({ project_id: pid }).some((t) => t.state === 'antre' || t.state === 'jalan')) throw new ApiError(409, 'BUSY', 'Gambar atau video proyek ini masih dibuat. Tunggu selesai atau batalkan dulu, baru ganti video contohnya.');
+              await bungkusStorage(() => tandaiTransferUtuh(ws, pid, j));
+              gantiContoh = inti.transfer_job_id !== null;
+            }
           }
         }
         if ('karakter_id' in body) {
@@ -217,6 +241,11 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           cur.revision += 1;
           cur.updated_at = deps.now();
         });
+        // Another reference video: pictures and clips made from the old one must not count as done (finished videos stay in Media).
+        if (gantiContoh) {
+          for (const n of ['adegan', 'potongan', 'hasil'] as const) await ubahJson<unknown[]>(fileProyek(ws, pid, n), [], () => []);
+          await ubahJson<Record<string, unknown>>(fileProyek(ws, pid, 'qc'), {}, () => ({}));
+        }
         for (const l of log) await catatKeputusan(ws, { ...l, oleh: olehDari(ctx), project_id: pid, brand_id: inti.brand_id });
         return { proyek: await muat(pid) };
       },

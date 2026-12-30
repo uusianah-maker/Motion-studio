@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { MT2_MESIN_GERAK_LABEL, MT2_MESIN_GERAK_PILIHAN } from '../../../../../packages/core/dist/storage/mt2.js';
 import type { Mt2ItemAdegan, Mt2Potongan } from '../../mt2Api';
-import { DaftarTugas, Kaki, MesinPensiun, PerkiraanBox, SkorQc, TombolBerkas, VideoPutar } from './pieces';
+import { DaftarTugas, MesinPensiun, PerkiraanBox, SkorQc, TombolBerkas, VideoPutar } from './pieces';
 import type { Mt2Ctx } from './konteks';
 import { KEPUTUSAN_TEKS, nomorVariasi, potonganUsang, tugasUlangPotongan } from './helpers';
 
@@ -36,7 +36,6 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
 
   return (
     <>
-      <h2>7. Cek mutu</h2>
       <p className="lead">Tiap potongan dapat skor. Tidak ada yang ditolak otomatis, kamu yang memutuskan.</p>
       <div className="row wrap mt2Gap">
         <label className="mt2Inline">
@@ -64,10 +63,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
       <DaftarTugas tugas={tugasUlangPotongan(proyek.tugas, proyek.potongan)} judul="Membuat ulang potongan" readOnly={readOnly} onBatalSemua={() => void jalankan(() => mt2.gerakBatal(pid, true)).then((x) => x && ctx.setProyek(x.proyek))} />
       {siap.length === 0 && sedangUlang.length === 0 && (
         <div className="notice info">
-          Belum ada potongan video yang jadi. Gerakkan gambarnya dulu di langkah 6.{' '}
-          <button className="btn small" onClick={() => ctx.pindah(6)}>
-            ← Ke langkah 6
-          </button>
+          Belum ada potongan video yang jadi. Buat videonya dulu di atas.
         </div>
       )}
       <div className="mt2Grid g3" aria-label="Kartu cek mutu">
@@ -91,7 +87,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
                 </div>
                 {p.qc ? <SkorQc qc={p.qc} /> : <p className="mt2Meta">Belum dinilai.</p>}
                 {potonganUsang(p, proyek.adegan.find((a) => a.variasi_id === p.variasi_id && a.kunci === p.kunci)) && (
-                  <p className="mt2Meta mt2Warn">Potongan ini dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 6 (kalau gambar barunya belum disetujui, setujui dulu di langkah 5).</p>
+                  <p className="mt2Meta mt2Warn">Potongan ini dibuat dari gambar adegan yang sudah diganti, jadi belum bisa digabung. Gerakkan ulang di langkah 4 (kalau gambar barunya belum disetujui, setujui dulu di langkah 3).</p>
                 )}
                 {p.alasan && <p className="mt2Meta mt2Warn">{p.alasan}</p>}
                 {p.sumber === 'manual' && <p className="mt2Meta">Video ini diganti manual.</p>}
@@ -136,7 +132,7 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
                 </b>
                 <span className="mt2Tag w">sedang dibuat ulang…</span>
               </div>
-              <p className="mt2Meta">{p.status === 'antre' ? 'Menunggu giliran dibuat ulang.' : 'Sedang dibuat ulang.'} Selama menunggu, potongan ini belum ikut digabung di langkah 8. Kalau pembuatan ulang dibatalkan (tombol Batalkan di atas) atau gagal, potongan yang lama dan keputusanmu kembali dipakai.</p>
+              <p className="mt2Meta">{p.status === 'antre' ? 'Menunggu giliran dibuat ulang.' : 'Sedang dibuat ulang.'} Selama menunggu, potongan ini belum ikut digabung di langkah 4. Kalau pembuatan ulang dibatalkan (tombol Batalkan di atas) atau gagal, potongan yang lama dan keputusanmu kembali dipakai.</p>
             </div>
           </div>
         ))}
@@ -174,7 +170,6 @@ export function LangkahQc({ ctx }: { ctx: Mt2Ctx }) {
           onBatal={() => setUlang(null)}
         />
       )}
-      <Kaki nomor={7} pindah={ctx.pindah} lanjut="Lanjut: Gabung" />
     </>
   );
 }

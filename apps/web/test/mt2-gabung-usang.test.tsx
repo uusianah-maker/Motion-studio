@@ -43,13 +43,13 @@ describe('langkah 8: hasil yang berisi potongan lama', () => {
     expect(html).toContain('perlu digabung ulang');
     // Server refuses the whole variation while one scene is unapproved: the button must not invite that, and the text must say so.
     expect(html).not.toContain('Server hanya menyambung');
-    expect(html).toContain('1 potongan belum disetujui di langkah 7');
+    expect(html).toContain('1 potongan belum disetujui di Cek mutu');
     expect(html).toContain('baru bisa digabung kalau semua potongannya sudah disetujui');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Gabung semua variasi \(0 siap digabung\)/);
   });
   it('potongan dari gambar adegan yang sudah diganti: peringatan di halaman 8', () => {
     const html = renderToStaticMarkup(<LangkahGabung ctx={ctxDengan({ a1: 1 }, 1, { adegan_versi: 1, gambarVersi: 2 })} />);
     expect(html).toContain('gambar adegan yang sudah diganti');
-    expect(html).toContain('Gerakkan ulang di langkah 6');
+    expect(html).toContain('Gerakkan ulang di langkah 4');
   });
 });

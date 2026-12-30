@@ -4,23 +4,21 @@ import type { Mt2Karakter, Mt2LokasiPreset, Mt2MesinStatus, Mt2ProyekRingkas, Mt
 import { useSessionState } from '../ui';
 import { KunciApi } from './mt2/KunciApi';
 import { LangkahAdegan } from './mt2/LangkahAdegan';
-import { LangkahGabung } from './mt2/LangkahGabung';
-import { LangkahGerak } from './mt2/LangkahGerak';
 import { LangkahKarakter } from './mt2/LangkahKarakter';
 import { LangkahLokasi } from './mt2/LangkahLokasi';
 import { LangkahProduk } from './mt2/LangkahProduk';
-import { LangkahQc } from './mt2/LangkahQc';
 import { LangkahVideo } from './mt2/LangkahVideo';
+import { LangkahVideoJadi } from './mt2/LangkahVideoJadi';
 import { Galat, useBerkala } from './mt2/pieces';
 import type { Mt2Ctx, Mt2Dasar } from './mt2/konteks';
-import { KELOMPOK_LANGKAH, LANGKAH_NOMOR, NAMA_LANGKAH, pilMesin, tandaLangkah, tugasAktif } from './mt2/helpers';
+import { LANGKAH_TIM, LAYAR, pilMesin, statusLangkahTim, tandaLangkah, tugasAktif } from './mt2/helpers';
 import { useTransferData } from './mt2/transfer';
 
 /**
- * Motion Transfer v2 (docs/motion-transfer-v2): an 8-step wizard. Bahan (1–4): video contoh, karakter,
- * lokasi, produk & variasi. Proses (5–8): gambar adegan, gerakkan, cek mutu, gabung & unduh.
- * Every step lets the team override the engine by hand, and every paid step shows an estimate first.
- * The old engine transfer (scenes + copyable prompts) is step 1.
+ * Motion Transfer v2, four steps (owner 30 Des): video contoh, bahan, generate gambar, generate video.
+ * The reference video is used whole = one picture and one clip per variation; the finished clip is joined with
+ * the music by the server. Karakter and lokasi have their own screens, opened from step 2.
+ * Every paid step shows an estimate first.
  */
 export function MotionTransferView({ api, role = 'owner', active = true, onProjectsChanged, onOpenProject }: { api: Api; role?: Role; projects?: ProjectSummary[]; active?: boolean; onProjectsChanged?: () => void; onOpenProject?: (projectId: string) => void }) {
   const readOnly = role === 'reviewer';
@@ -35,7 +33,7 @@ export function MotionTransferView({ api, role = 'owner', active = true, onProje
   const [karakter, setKarakter] = useState<Mt2Karakter[]>([]);
   const [pustaka, setPustaka] = useState<Mt2PustakaLokasi | null>(null);
   const [preset, setPreset] = useState<Mt2LokasiPreset[]>([]);
-  const [langkah, setLangkah] = useSessionState('mt2.langkah', 1);
+  const [langkah, setLangkah] = useSessionState('mt2.langkah4', 1);
   const [error, setError] = useState<unknown>(null);
   const [catatan, setCatatan] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -172,8 +170,8 @@ export function MotionTransferView({ api, role = 'owner', active = true, onProje
   const dasar: Mt2Dasar = { api, mt2, readOnly, brandId, brand, busy, jalankan, catat: setCatatan, pindah, bukaProyek: onOpenProject };
   const ctx: Mt2Ctx | null = proyek && projectId ? { ...dasar, projectId, proyek, mesin, karakter, pustaka, preset, transfer: transferData.view, frames: transferData.frames, muat, muatKarakter, muatLokasi, setProyek } : null;
 
-  const bukaKunci = langkah === 9;
-  const lang = bukaKunci ? 9 : Math.min(8, Math.max(1, langkah));
+  const bukaKunci = langkah === LAYAR.kunci;
+  const lang = bukaKunci ? LAYAR.kunci : Math.min(LAYAR.lokasi, Math.max(1, langkah));
 
   return (
     <>
@@ -195,21 +193,17 @@ export function MotionTransferView({ api, role = 'owner', active = true, onProje
       <div className="body mt2Page">
         <div className="mt2Wrap">
           <nav className="mt2Nav" aria-label="Langkah Motion Transfer">
-            {KELOMPOK_LANGKAH.map((g) => (
-              <div key={g.nama} className="mt2Group" role="group" aria-label={g.nama}>
-                <div className="mt2Grp">{g.nama}</div>
-                {g.langkah.map((k) => {
-                  const n = LANGKAH_NOMOR[k];
-                  const t = tandaLangkah(proyek?.langkah[k], n);
-                  return (
-                    <button key={k} className={`mt2Step ${t.kelas}${lang === n ? ' on' : ''}`} aria-current={lang === n ? 'step' : undefined} aria-label={`Langkah ${n}: ${NAMA_LANGKAH[k]} (${t.teks})`} data-status={proyek?.langkah[k] ?? 'belum'} onClick={() => pindah(n)}>
-                      <span className="mt2N">{t.tanda}</span>
-                      {NAMA_LANGKAH[k]}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
+            {LANGKAH_TIM.map(({ nomor, nama, dari }) => {
+              const status = statusLangkahTim(proyek?.langkah, dari);
+              const t = tandaLangkah(status, nomor);
+              const di = lang === nomor || (nomor === 2 && (lang === LAYAR.karakter || lang === LAYAR.lokasi));
+              return (
+                <button key={nomor} className={`mt2Step ${t.kelas}${di ? ' on' : ''}`} aria-current={di ? 'step' : undefined} aria-label={`Langkah ${nomor}: ${nama} (${t.teks})`} data-status={status} onClick={() => pindah(nomor)}>
+                  <span className="mt2N">{t.tanda}</span>
+                  {nama}
+                </button>
+              );
+            })}
           </nav>
           <main className="mt2Main">
             <Galat error={error} />
@@ -264,19 +258,15 @@ export function MotionTransferView({ api, role = 'owner', active = true, onProje
                 </button>
               </div>
             ) : lang === 2 ? (
-              <LangkahKarakter ctx={ctx} />
-            ) : lang === 3 ? (
-              <LangkahLokasi ctx={ctx} />
-            ) : lang === 4 ? (
               <LangkahProduk ctx={ctx} />
-            ) : lang === 5 ? (
+            ) : lang === 3 ? (
               <LangkahAdegan ctx={ctx} />
-            ) : lang === 6 ? (
-              <LangkahGerak ctx={ctx} />
-            ) : lang === 7 ? (
-              <LangkahQc ctx={ctx} />
+            ) : lang === LAYAR.karakter ? (
+              <LangkahKarakter ctx={ctx} />
+            ) : lang === LAYAR.lokasi ? (
+              <LangkahLokasi ctx={ctx} />
             ) : (
-              <LangkahGabung ctx={ctx} />
+              <LangkahVideoJadi ctx={ctx} />
             )}
           </main>
         </div>
