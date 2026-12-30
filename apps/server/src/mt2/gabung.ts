@@ -237,6 +237,13 @@ export const gabungRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const x = await svc.importMedia({ sourcePath: keluar, scope: { kind: 'project', project_id: projectId }, display_name: nama, actor: 'user' });
         ref = { media_id: x.media.media_id, version_id: x.version.version_id };
       }
+      // The Editor must not stream the full-size file (2K = 22 MB for 14 s): its light copy is made before the
+      // result shows as ready, waiting at most a minute (the queue is shared; it goes on in the background).
+      if (deps.salinanRingan) {
+        let jam: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([deps.salinanRingan(ref.version_id).catch((e) => deps.onError?.(e)), new Promise<void>((ok) => (jam = setTimeout(ok, 60_000)))]);
+        clearTimeout(jam);
+      }
       const tujuan = hasilPath(ws, projectId, r.variasi_id);
       await fsp.mkdir(path.dirname(tujuan), { recursive: true });
       await fsp.copyFile(keluar, `${tujuan}.tmp`);

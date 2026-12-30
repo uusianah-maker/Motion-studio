@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DaftarTugas, Kaki, VideoPutar, simpanBerkas } from './pieces';
 import type { Mt2Ctx } from './konteks';
-import { detik, hambatanVariasi, hasilUsang, nomorVariasi, potonganUsang, skorRataVariasi } from './helpers';
+import { detik, hambatanVariasi, hasilUsang, nomorVariasi, opsKeTimeline, potonganUsang, skorRataVariasi } from './helpers';
 import { PILIHAN_UKURAN, type UkuranRender } from '../ukuranRender';
 
 const MUSIK_TEKS = { contoh: 'musik dari video contoh', upload: 'musik unggahan sendiri', pustaka: 'musik dari pustaka brand', tanpa: 'tanpa musik' } as const;
@@ -57,6 +57,22 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
     ctx.setProyek(r.proyek);
     if (r.ditolak?.length) ctx.catat(r.ditolak.map((d) => `${nomorVariasi(d.variasi_id)}: ${d.alasan}`).join(' · '));
   });
+  /** Puts the video on the timeline first, so the team need not look it up in Media (or download and upload it again). */
+  const bukaEditor = async () => {
+    const buka = ctx.bukaProyek;
+    if (!buka) return ctx.catat(`Video sudah masuk Media proyek ini (${pid}). Buka proyek itu dari daftar di menu Edit.`);
+    const ref = h?.ref;
+    if (ref && !readOnly) {
+      // A failed placing never blocks opening: the video is in Media anyway.
+      await jalankan(async () => {
+        const [p, media] = await Promise.all([ctx.api.project(pid), ctx.api.media({ scope: 'project', project_id: pid })]);
+        const ms = media.find((m) => m.media_id === ref.media_id)?.versions.find((v) => v.version_id === ref.version_id)?.probe?.duration_ms ?? 0;
+        const ops = opsKeTimeline(p.timeline.tracks, ref, ms);
+        if (ops.length) await ctx.api.editProject(pid, p.revision, ops);
+      });
+    }
+    buka(pid);
+  };
   const unduh = () =>
     void jalankan(async () => {
       const b = await mt2.hasilUnduh(pid, vid);
@@ -163,7 +179,7 @@ export function LangkahGabung({ ctx }: { ctx: Mt2Ctx }) {
                 <button className="btn primary" disabled={busy || jadi.length === 0} onClick={unduhZip}>
                   ⬇ Unduh semua (ZIP, {jadi.length} video)
                 </button>
-                <button className="btn" disabled={h?.status !== 'siap'} title="Buka proyek ini di Edit" onClick={() => (ctx.bukaProyek ? ctx.bukaProyek(pid) : ctx.catat(`Video sudah masuk Media proyek ini (${pid}). Buka proyek itu dari daftar di menu Edit.`))}>
+                <button className="btn" disabled={busy || h?.status !== 'siap'} title="Taruh video ini di timeline lalu buka di Edit" onClick={() => void bukaEditor()}>
                   ✎ Buka di Editor
                 </button>
               </div>

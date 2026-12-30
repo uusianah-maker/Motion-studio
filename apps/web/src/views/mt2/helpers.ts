@@ -4,6 +4,7 @@
  */
 import { MT2_DURASI_MAX, MT2_DURASI_MIN, MT2_MAKS_VARIASI, MT2_LANGKAH, warnaSkor } from '../../../../../packages/core/dist/storage/mt2.js';
 import { potonganUsang } from '../../../../../packages/core/dist/storage/mt2.js';
+import type { EditOp, Track } from '../../api';
 import type { JenisLokasi, Mt2GambarAdegan, Mt2Langkah, Mt2Lokasi, Mt2MesinStatus, Mt2Perkiraan, Mt2Potongan, Mt2StatusLangkah, Mt2Tugas, Mt2Variasi, Mt2VariasiInput } from '../../mt2Api';
 
 export { warnaSkor, MT2_MAKS_VARIASI, MT2_LANGKAH };
@@ -284,4 +285,15 @@ export function tugasUlangPotongan(tugas: Mt2Tugas[], potongan: Mt2Potongan[]): 
   if (ulangAktif.length === 0) return [];
   const mulai = Math.min(...ulangAktif.map((t) => t.dibuat_at ?? 0));
   return gerak.filter((t) => (t.dibuat_at ?? 0) >= mulai && pernahJadi(t));
+}
+
+/**
+ * "Buka di Editor": what puts a finished video on the project's timeline. An empty timeline gets it as its first
+ * clip; an older version of the same video is swapped for the new one (the team's cuts and text stay); a timeline
+ * holding something else is left alone.
+ */
+export function opsKeTimeline(tracks: readonly Pick<Track, 'kind' | 'clips'>[], ref: { media_id: string; version_id: string }, durasiMs: number): EditOp[] {
+  const klip = tracks.flatMap((t) => t.clips);
+  if (!klip.length) return durasiMs > 0 ? [{ op: 'add_clip', track_kind: 'video', media: ref, start_ms: 0, duration_ms: durasiMs }] : [];
+  return klip.filter((c) => c.media?.media_id === ref.media_id && c.media.version_id !== ref.version_id).map((c) => ({ op: 'set_media', clip_id: c.clip_id, media: ref }));
 }

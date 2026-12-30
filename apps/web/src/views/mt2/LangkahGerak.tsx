@@ -19,7 +19,8 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
   const { mt2, readOnly, busy, proyek, jalankan } = ctx;
   const pid = ctx.projectId;
   const mesinGerak: Mt2MesinGerak = proyek.inti?.mesin_gerak ?? 'omni';
-  const mc = mesinGerak === 'motion_control';
+  const cepat = mesinGerak === 'mc_cepat';
+  const mc = mesinGerak === 'motion_control' || cepat;
   const pensiun = !MT2_MESIN_GERAK_PILIHAN.includes(mesinGerak);
   const mcSiap = ctx.mesin?.motion_control === true;
   const gantiMesin = (m: Mt2MesinGerak) => void jalankan(() => mt2.proyekAtur(pid, { expected_revision: proyek.inti.revision, mesin_gerak: m })).then((p) => p && ctx.setProyek(p));
@@ -49,9 +50,26 @@ export function LangkahGerak({ ctx }: { ctx: Mt2Ctx }) {
           Kunci Motion Control belum dipasang atau belum berhasil dites. Tempel kuncinya di menu AI → Motion Transfer — Kunci API (baris "Video — Motion Control").
         </div>
       )}
+      {!pensiun && (
+        <div className="row wrap mt2Gap" role="radiogroup" aria-label="Cara menggerakkan" style={{ gap: 6 }}>
+          {(
+            [
+              ['motion_control', 'Motion Control · paling persis'],
+              ['mc_cepat', 'Gerak cepat · 1–4 menit'],
+            ] as const
+          ).map(([m, teks]) => (
+            <button key={m} role="radio" aria-checked={mesinGerak === m} className={`btn${mesinGerak === m ? ' primary' : ''}`} disabled={busy || readOnly || mesinGerak === m} onClick={() => gantiMesin(m)}>
+              {teks}
+            </button>
+          ))}
+        </div>
+      )}
       {mc && (
         <p className="mt2Meta" data-mc-info>
-          Tiap potongan biasanya jadi 30–70 menit (bisa sampai 3 jam kalau server mereka ramai). Halaman boleh ditutup, server tetap menunggu. Gagal = kredit kembali.
+          {cepat
+            ? 'Tiap potongan biasanya jadi 1–4 menit, harganya sama. Coba satu variasi dulu, lalu periksa wajah dan bajunya di langkah 7. Adegan lebih dari 10 detik tetap memakai Motion Control.'
+            : 'Belakangan ini semua potongan jadi dalam 7–20 menit (bisa sampai 3 jam kalau server mereka ramai).'}{' '}
+          Halaman boleh ditutup, server tetap menunggu. Gagal = kredit kembali.
         </p>
       )}
       {usang.length > 0 && (

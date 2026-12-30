@@ -41,8 +41,9 @@ export interface Mt2MesinAi {
    * Motion Control (slot motion_control): the picture copies the exact movement of the video. Both go as
    * public links (the provider downloads them). `kunciUlang` = Idempotency-Key: sending it again returns the
    * same job (after a restart the wait resumes, nothing is paid twice). Waits up to ~3 hours.
+   * `cepat` = the provider's fast `vidref-to-video` model (1–4 minutes, video up to 10 s).
    */
-  gerakPersis(input: { gambarUrl: string; videoUrl: string; kunciUlang: string; signal?: AbortSignal; onStatus?: (teks: string) => void; onJob?: (jobId: string) => void }): Promise<{ bytes: Buffer; model: string }>;
+  gerakPersis(input: { gambarUrl: string; videoUrl: string; kunciUlang: string; cepat?: boolean; signal?: AbortSignal; onStatus?: (teks: string) => void; onJob?: (jobId: string) => void }): Promise<{ bytes: Buffer; model: string }>;
   /** Optional text-AI judge ("penilai" slot). null = slot empty / not able: QC stays local. */
   penilai(input: { frames: Mt2Berkas[]; konteks: string; signal?: AbortSignal }): Promise<{ skor: number; alasan: string } | null>;
 }
@@ -118,6 +119,8 @@ export interface Mt2Deps {
    * to download the scene picture and the reference clip. null = the site has no public address.
    */
   tautanPublik?: (file: string, mime: string) => Promise<string | null>;
+  /** Makes the light preview copy the Editor plays for one media version (background queue of the app). */
+  salinanRingan?: (versionId: string) => Promise<void>;
 }
 
 /** A module = a function giving its routes. */

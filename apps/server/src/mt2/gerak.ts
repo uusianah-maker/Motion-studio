@@ -11,6 +11,7 @@ import { ffmpegBin } from '../../../../packages/core/dist/storage/ffmpeg.js';
 import { lowerPriority } from '../../../../packages/core/dist/storage/priority.js';
 import {
   KUNCI_ADEGAN_RE,
+  MT2_CEPAT_MAKS_DETIK,
   MT2_MAKS_VIDEO_BYTES,
   type Mt2Deps,
   type Mt2GambarAdegan,
@@ -371,7 +372,9 @@ const KUNCI_TETAP = 'Pertahankan wajah dan rambut karakter, badan, pakaian, dan 
 
 export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
   const b = '/api/mt2/proyek/:project_id/gerak';
-  const pakaiMc = (inti: Mt2ProyekInti) => inti.mesin_gerak === 'motion_control';
+  /** The engine of this project. Both Motion Control ones use the same key, price and waiting lane. */
+  const mesinDari = (inti: Mt2ProyekInti) => (inti.mesin_gerak === 'motion_control' || inti.mesin_gerak === 'mc_cepat' ? inti.mesin_gerak : 'omni');
+  const pakaiMc = (inti: Mt2ProyekInti) => mesinDari(inti) !== 'omni';
   /** A Motion Control wait cut by a server restart: queue the wait again (same job, no new charge). */
   const lanjutkan = (projectId: string, p: Mt2Potongan) => {
     void (async () => {
@@ -417,9 +420,11 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       if (!gambarUrl || !videoUrl) throw new Mt2MesinError('Motion Control butuh alamat situs publik (https). Server ini belum punya, jadi pakai Omni Flash dulu.', 'config');
       kunciUlang = `mt2-${randomBytes(12).toString('hex')}`;
       const k = kunciUlang;
+      // The fast model takes at most 10 seconds: a longer scene still goes to Motion Control.
+      const cepat = inti.mesin_gerak === 'mc_cepat' && scene.sampai - scene.dari <= MT2_CEPAT_MAKS_DETIK;
       await ubahPotongan(ws, projectId, adegan, (p) => {
-        p.luar = { kunci: k, job_id: null, mulai_at: deps.now(), gambar_url: gambarUrl, video_url: videoUrl };
-        p.proses = 'mengirim ke Motion Control';
+        p.luar = { kunci: k, job_id: null, mulai_at: deps.now(), gambar_url: gambarUrl, video_url: videoUrl, ...(cepat ? { cepat } : {}) };
+        p.proses = cepat ? 'mengirim ke gerak cepat' : 'mengirim ke Motion Control';
       });
     }
     const simpan = (await bacaPotongan(ws, projectId)).find((x) => x.variasi_id === it.variasi_id && x.kunci === it.kunci)?.luar;
@@ -429,10 +434,11 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       gambarUrl: simpan.gambar_url,
       videoUrl: simpan.video_url,
       kunciUlang,
+      ...(simpan.cepat ? { cepat: true } : {}),
       signal,
       onJob: (jobId) => void ubahPotongan(ws, projectId, adegan, (p) => {
         if (p.luar) p.luar.job_id = jobId;
-        p.proses = 'dikirim, menunggu Motion Control (biasanya 30–70 menit)';
+        p.proses = p.luar?.cepat ? 'dikirim, menunggu gerak cepat (biasanya 1–4 menit)' : 'dikirim, menunggu Motion Control';
       }).catch(() => undefined),
       onStatus: (teks) => {
         if (teks === terakhir) return;
@@ -489,7 +495,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
       panggilan.catch(() => undefined);
       const out = await Promise.race([panggilan, batal]);
       if (signal.aborted) throw new Mt2MesinError('Dibatalkan', 'batal');
-      if (!sambung) await deps.biaya.catat({ jenis: 'gerak', project_id: projectId, brand_id: inti.brand_id, mesin: mc ? 'motion_control' : 'omni', model: out.model, ok: true, biaya: hargaPotongan }).catch((e) => deps.onError?.(e));
+      if (!sambung) await deps.biaya.catat({ jenis: 'gerak', project_id: projectId, brand_id: inti.brand_id, mesin: mc ? (mesinDari(inti) === 'mc_cepat' ? 'mc_cepat' : 'motion_control') : 'omni', model: out.model, ok: true, biaya: hargaPotongan }).catch((e) => deps.onError?.(e));
 
       const tujuan = klipPath(ws, projectId, it.variasi_id, it.kunci);
       // Probe a temp copy first so an unreadable result never destroys an older clip that is still in use.
@@ -519,7 +525,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
     } catch (e) {
       const dibatalkan = signal.aborted || (e instanceof Mt2MesinError && e.kind === 'batal');
       // A failed call costs nothing; it is written down only when the engine was actually asked.
-      if (dipanggil && !dibatalkan && !sambung) await deps.biaya.catat({ jenis: 'gerak', project_id: projectId, brand_id: inti.brand_id, mesin: pakaiMc(inti) ? 'motion_control' : 'omni', model: null, ok: false, biaya: 0 }).catch(() => undefined);
+      if (dipanggil && !dibatalkan && !sambung) await deps.biaya.catat({ jenis: 'gerak', project_id: projectId, brand_id: inti.brand_id, mesin: mesinDari(inti), model: null, ok: false, biaya: 0 }).catch(() => undefined);
       let adaKlipLama = false;
       await ubahPotongan(ws, projectId, adegan, (p) => {
         adaKlipLama = p.versi > 0;
@@ -542,7 +548,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
         const variasiN = new Set(items.map((i) => i.variasi_id)).size;
         const inti = await wajibInti(ws, params.project_id!);
         const perkiraan = pakaiMc(inti)
-          ? await deps.konfirmasi.terbit({ jenis: 'gerak', lingkup, jumlah: items.length, rincian: `${variasiN} variasi, ${items.length} potongan video (Motion Control)`, mesin: 'motion_control', catatan: 'Motion Control: gerak persis video contoh. Tiap potongan biasanya 30–70 menit (bisa sampai 3 jam kalau server mereka ramai). Kalau gagal, kreditnya dikembalikan penyedia.' })
+          ? await deps.konfirmasi.terbit({ jenis: 'gerak', lingkup, jumlah: items.length, rincian: `${variasiN} variasi, ${items.length} potongan video (${mesinDari(inti) === 'mc_cepat' ? 'Gerak cepat' : 'Motion Control'})`, mesin: mesinDari(inti), catatan: mesinDari(inti) === 'mc_cepat' ? 'Gerak cepat: tiap potongan biasanya 1–4 menit. Periksa wajah dan bajunya di langkah 7. Kalau gagal, kreditnya dikembalikan penyedia.' : 'Motion Control: gerak persis video contoh. Belakangan ini semua potongan jadi dalam 7–20 menit (bisa sampai 3 jam kalau server mereka ramai). Kalau gagal, kreditnya dikembalikan penyedia.' })
           : await deps.konfirmasi.terbit({ jenis: 'gerak', lingkup, jumlah: items.length, rincian: `${variasiN} variasi, ${items.length} potongan video`, mesin: 'omni', catatan: (await deps.mesin.harga()).catatan_video });
         return { perkiraan };
       },
@@ -561,7 +567,7 @@ export const gerakRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           await kunciBiaya(async () => {
             const disetujui = await deps.konfirmasi.pakai(body.token, 'gerak', lingkup);
             // The engine was switched after the estimate: its price and wait were not the ones approved.
-            if (disetujui.mesin !== (pakaiMc(inti) ? 'motion_control' : 'omni')) throw new ApiError(428, 'NOT_APPROVED', 'Mesin gerak diganti sesudah perkiraan biaya. Lihat perkiraan barunya dulu, lalu setujui lagi.');
+            if (disetujui.mesin !== mesinDari(inti)) throw new ApiError(428, 'NOT_APPROVED', 'Mesin gerak diganti sesudah perkiraan biaya. Lihat perkiraan barunya dulu, lalu setujui lagi.');
             const h = await deps.mesin.harga();
             const hargaPotongan = pakaiMc(inti) ? h.per_potongan_mc : h.per_potongan;
             for (const it of items) {

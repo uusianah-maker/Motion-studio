@@ -49,15 +49,18 @@ export const MT2_URUTAN_OTOMATIS = ['gpt_image', 'nano_9router'] as const;
 /**
  * Motion engines (step 6). omni = Omni Flash 1.2 (picture + motion sentence); motion_control = the scene
  * picture copies the exact movement of the reference video's scene (owner 15 Des, alatkreator / Aden Studio).
+ * mc_cepat = the same provider, key and price, but its `vidref-to-video` model (1–4 minutes, scenes up to 10 s; owner 30 Des).
  */
-export type Mt2MesinGerak = 'omni' | 'motion_control';
+export type Mt2MesinGerak = 'omni' | 'motion_control' | 'mc_cepat';
 /**
  * Face in the video (owner 16 Des): 'pakai' = the character's face shows; 'tanpa' = the head is cut off
  * above the frame (neck down), only body + outfit show.
  */
 export type Mt2Wajah = 'pakai' | 'tanpa';
-export const MT2_MESIN_GERAK_LABEL: Record<Mt2MesinGerak, string> = { omni: 'Omni Flash 1.2', motion_control: 'Motion Control (gerak persis video contoh)' };
-export const MT2_MESIN_GERAK_PILIHAN: readonly Mt2MesinGerak[] = ['motion_control'];
+export const MT2_MESIN_GERAK_LABEL: Record<Mt2MesinGerak, string> = { omni: 'Omni Flash 1.2', motion_control: 'Motion Control (gerak persis video contoh)', mc_cepat: 'Gerak cepat' };
+export const MT2_MESIN_GERAK_PILIHAN: readonly Mt2MesinGerak[] = ['motion_control', 'mc_cepat'];
+/** The longest scene the fast engine takes (provider limit); a longer one goes to Motion Control. */
+export const MT2_CEPAT_MAKS_DETIK = 10;
 
 /** Where a picture / clip came from: made by the engine or put in by hand (hybrid rule). */
 export type Mt2Sumber = 'mesin' | 'manual';
@@ -416,7 +419,7 @@ export interface Mt2Potongan {
    * Motion Control job in flight: the retry key (the provider returns the same job for it, never charges
    * twice) and its job id. Kept across a server restart so the wait resumes instead of paying again.
    */
-  luar?: { kunci: string; job_id: string | null; mulai_at: number; gambar_url?: string; video_url?: string } | null;
+  luar?: { kunci: string; job_id: string | null; mulai_at: number; gambar_url?: string; video_url?: string; /** sent to the fast model (its own status address) */ cepat?: boolean } | null;
 }
 
 /** True when the scene picture was redone after this clip was made (the clip still moves the OLD picture). Older clips without a recorded version are never called out of date. */

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadRegistry } from '../src/core.js';
+import { StorageService, loadRegistry } from '../src/core.js';
 import type { Mt2Hasil, Mt2ProyekView } from '../src/mt2/kontrak.js';
 import { crc32 } from '../src/mt2/lokal/zip.js';
 import { bacaHasil, bacaInti, bacaMusik, fileProyek, hasilPath, musikPath, tulisJson } from '../src/mt2/simpan.js';
@@ -54,6 +54,28 @@ function bacaZip(buf: Buffer) {
 }
 
 describe('MT2 gabung (langkah 8)', () => {
+  it('the light copy for the Editor is asked for before the result shows as ready; a failed copy does not fail the video', async () => {
+    const t = await siapkanMt2();
+    const lad = await semai(t, { variasi: 1, adegan: 2 });
+    await semaiKlip(t, lad, { setuju: true });
+    await setMusik(t, 'tanpa');
+    const dilihat: { vid: string; status: string | undefined }[] = [];
+    t.mt2.deps.salinanRingan = async (vid) => {
+      dilihat.push({ vid, status: (await bacaHasil(t.ws, PROYEK))[0]?.status });
+      throw new Error('ffmpeg');
+    };
+    await t.panggil('POST', `${U}/gabung`, {});
+    await t.diam();
+    const [h] = await bacaHasil(t.ws, PROYEK);
+    expect(h!.status).toBe('siap');
+    expect(dilihat).toEqual([{ vid: h!.ref!.version_id, status: 'menggabung' }]);
+    // "Buka di Editor": the empty timeline takes the video at its full measured length
+    const ms = (await loadRegistry(t.ws)).versions[h!.ref!.version_id]!.probe!.duration_ms;
+    const svc = new StorageService(t.ws);
+    const p = await svc.editTimeline({ project_id: PROYEK, expected_revision: 0, ops: [{ op: 'add_clip', track_kind: 'video', media: h!.ref!, start_ms: 0, duration_ms: ms }], actor: 'user' });
+    expect(p.result.timeline.tracks.flatMap((x) => x.clips)).toHaveLength(1);
+  }, 60_000);
+
   it('joins approved clips into a 1080x1920 30 fps H.264+AAC MP4 of the video length, music cut to it, imported as media', async () => {
     const t = await siapkanMt2();
     const lad = await semai(t, { variasi: 1, adegan: 2 });

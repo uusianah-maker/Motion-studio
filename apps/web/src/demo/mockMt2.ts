@@ -914,7 +914,10 @@ export function createDemoMt2(): Mt2Api {
           tugas: t,
           mulai: () => {
             x.status = 'membuat';
-            if (p.inti.mesin_gerak === 'motion_control') {
+            if (p.inti.mesin_gerak === 'mc_cepat') {
+              x.luar = { kunci: `demo-${s}`, job_id: 'i2v_demo', mulai_at: now(), cepat: true };
+              x.proses = 'sedang dibuat gerak cepat · ± 2 menit lagi';
+            } else if (p.inti.mesin_gerak === 'motion_control') {
               x.luar = { kunci: `demo-${s}`, job_id: 'mcj_demo', mulai_at: now() };
               x.proses = 'antre ke-2 di Motion Control · ± 45 menit lagi';
             }
@@ -923,7 +926,7 @@ export function createDemoMt2(): Mt2Api {
             const sc = sceneNow.find((q) => kunciAdegan(q.id) === kunci);
             x.proses = null;
             x.luar = null;
-            Object.assign(x, { status: 'siap', sumber: 'mesin', model: p.inti.mesin_gerak === 'motion_control' ? 'motion-control' : 'omni-1.2', versi: sebelum.versi + 1, adegan_versi: p.adegan.find((q) => q.variasi_id === vid && q.kunci === kunci)?.gambar.versi ?? null, durasi: sc?.durasi ?? 3, qc: nilaiQc(vid, kunci + x.versi, false), keputusan: 'belum', diubah_at: now() });
+            Object.assign(x, { status: 'siap', sumber: 'mesin', model: p.inti.mesin_gerak === 'mc_cepat' ? 'vidref-to-video' : p.inti.mesin_gerak === 'motion_control' ? 'motion-control' : 'omni-1.2', versi: sebelum.versi + 1, adegan_versi: p.adegan.find((q) => q.variasi_id === vid && q.kunci === kunci)?.gambar.versi ?? null, durasi: sc?.durasi ?? 3, qc: nilaiQc(vid, kunci + x.versi, false), keputusan: 'belum', diubah_at: now() });
           },
           batal: () => void Object.assign(x, sebelum, { status: sebelum.status === 'siap' ? 'siap' : 'batal' }),
         });

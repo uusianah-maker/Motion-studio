@@ -182,7 +182,7 @@ export const proyekRoutes = (ws: Workspace, deps: Mt2Deps): Route[] => {
           if (ubah.mesin_gambar !== inti.mesin_gambar) log.push({ apa: 'proyek.mesin_gambar', sasaran: 'proyek', dari: inti.mesin_gambar, jadi: ubah.mesin_gambar, skor: null });
         }
         if ('mesin_gerak' in body) {
-          if (body.mesin_gerak !== 'omni' && body.mesin_gerak !== 'motion_control') throw bad('mesin_gerak: omni atau motion_control');
+          if (body.mesin_gerak !== 'omni' && body.mesin_gerak !== 'motion_control' && body.mesin_gerak !== 'mc_cepat') throw bad('mesin_gerak: omni, motion_control, atau mc_cepat');
           ubah.mesin_gerak = body.mesin_gerak;
           const dulu = inti.mesin_gerak ?? 'omni';
           if (ubah.mesin_gerak !== dulu) log.push({ apa: 'proyek.mesin_gerak', sasaran: 'proyek', dari: dulu, jadi: ubah.mesin_gerak, skor: null });

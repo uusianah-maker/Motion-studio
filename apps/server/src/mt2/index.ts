@@ -41,6 +41,7 @@ export interface Mt2Options {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   onError?: (e: unknown) => void;
+  salinanRingan?: (versionId: string) => Promise<void>;
 }
 
 export async function createMt2(ws: Workspace, opts: Mt2Options) {
@@ -53,7 +54,7 @@ export async function createMt2(ws: Workspace, opts: Mt2Options) {
   const biaya = createMt2Biaya({ stateDir: opts.stateDir, batasHarian: () => slots.batasHarian(), batasPermintaan: () => slots.batasPermintaan(), menunggu: () => antrean.biayaAktif(), now });
   const konfirmasi = createMt2Konfirmasi({ mesin, biaya, now });
   const tautan = await createTautanPublik({ stateDir: opts.stateDir, publicOrigin: opts.publicOrigin ?? null, akar: [ws.root, opts.tmpDir], now });
-  const deps: Mt2Deps = { stateDir: opts.stateDir, tmpDir: opts.tmpDir, maxUploadBytes: MT2_MAKS_GAMBAR_BYTES, mesin, antrean, konfirmasi, biaya, now, tautanPublik: tautan.buat, ...(opts.onError ? { onError: opts.onError } : {}) };
+  const deps: Mt2Deps = { stateDir: opts.stateDir, tmpDir: opts.tmpDir, maxUploadBytes: MT2_MAKS_GAMBAR_BYTES, mesin, antrean, konfirmasi, biaya, now, tautanPublik: tautan.buat, ...(opts.salinanRingan ? { salinanRingan: opts.salinanRingan } : {}), ...(opts.onError ? { onError: opts.onError } : {}) };
 
   const umum: Route[] = [
     // Header pills for everyone: which engines are ready + spend today (no hints, no prices).

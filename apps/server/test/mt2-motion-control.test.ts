@@ -58,9 +58,32 @@ describe('Motion Control (alatkreator) — fetch palsu, tanpa biaya', () => {
     expect(kirim.headers['idempotency-key']).toBe('mt2-abc');
     expect(kirim.json).toEqual({ image_url: masukan.gambarUrl, video_url: masukan.videoUrl });
     expect(status).toEqual(['antre ke-3 di Motion Control · ± 40 menit lagi', 'sedang dibuat Motion Control · ± 10 menit lagi']);
-    expect(tidur.every((ms) => ms === 15_000)).toBe(true);
+    expect(tidur.every((ms) => ms === 10_000)).toBe(true);
     // the key never goes to the download host
     expect(f.calls.find((c) => c.url.startsWith('https://cdn.'))!.headers.authorization).toBeUndefined();
+  });
+
+  it('fast model: own address, full slots wait and resend the same key, progress text says gerak cepat', async () => {
+    let kirim = 0;
+    let cek = 0;
+    const f = fetchPalsu((p) => {
+      if (p.url.endsWith('/api/v1/video/generate')) return ++kirim <= 10 ? jawabJson({ error: 'at capacity' }, 503) : jawabJson({ job_id: 'i2v_1' }, 202);
+      if (p.url.endsWith('/api/v1/video/status/i2v_1')) return ++cek === 1 ? jawabJson({ status: 'processing', eta_seconds: 120 }) : jawabJson({ status: 'completed', result_url: 'https://cdn.contoh/hasil.mp4' });
+      if (p.url === 'https://cdn.contoh/hasil.mp4') return jawabBytes(MP4_UJI, 'video/mp4');
+      return jawabJson({}, 404);
+    });
+    const { mesin } = await siapkanMesin(f.fetch);
+    const status: string[] = [];
+    const r = await mesin.gerakPersis({ ...masukan, cepat: true, onStatus: (t) => status.push(t) });
+    expect(r.model).toBe('vidref-to-video');
+    const k = f.calls.filter((c) => c.url.endsWith('/generate'));
+    expect(k).toHaveLength(11);
+    expect(new Set(k.map((c) => c.headers['idempotency-key']))).toEqual(new Set(['mt2-abc']));
+    expect(k[0]!.json).toMatchObject({ model: 'vidref-to-video', image_url: masukan.gambarUrl, video_url: masukan.videoUrl, aspect_ratio: '9:16', resolution: 720 });
+    expect(status.at(-1)).toBe('sedang dibuat gerak cepat · ± 2 menit lagi');
+    // always full → stops with a clear message, never a job
+    const penuh = await siapkanMesin(fetchPalsu(() => jawabJson({}, 503)).fetch);
+    await expect(penuh.mesin.gerakPersis({ ...masukan, cepat: true })).rejects.toMatchObject({ message: expect.stringContaining('penuh') });
   });
 
   it('refusals become plain Indonesian; the key never shows', async () => {
@@ -232,6 +255,45 @@ describe('Langkah 6 memakai Motion Control', () => {
     expect(pot.every((p) => p.status === 'siap' && p.model === 'motion-control' && !p.luar && !p.proses)).toBe(true);
     const buku = (await fsp.readFile(path.join(t.stateDir, 'mt2-pakai.jsonl'), 'utf8')).trim().split('\n').map((l) => JSON.parse(l));
     expect(buku.every((b) => b.mesin === 'motion_control' && b.biaya === 1000)).toBe(true);
+  }, 60_000);
+
+  it('fast engine: same price and lane; a normal estimate cannot start it; a scene over 10 s goes to Motion Control', async () => {
+    const dapat: (boolean | undefined)[] = [];
+    const t = await siapkanMt2({
+      publicOrigin: 'https://situs.contoh',
+      mesin: mesinPalsu({
+        gerakPersis: async (i) => {
+          dapat.push(i.cepat);
+          return { bytes: lad.mp4, model: i.cepat ? 'vidref-to-video' : 'motion-control' };
+        },
+      }),
+    });
+    const lad = await semai(t, { variasi: 1, adegan: 2 });
+    // scene 2 becomes longer than the fast engine takes
+    const semua = await fsp.readdir(t.ws.root, { recursive: true });
+    const tj = path.join(t.ws.root, semua.find((x) => x.endsWith(path.join('out', 'transfer.json')))!);
+    const isi = JSON.parse(await fsp.readFile(tj, 'utf8')) as { adegan: { sampai: number }[] };
+    isi.adegan[1]!.sampai = 12;
+    await fsp.writeFile(tj, JSON.stringify(isi));
+    const atur = async (mesin_gerak: string) => {
+      const p = await t.panggil<{ proyek: { inti: { revision: number } } }>('GET', U);
+      await t.panggil('POST', `${U}/atur`, { expected_revision: p.proyek.inti.revision, mesin_gerak });
+    };
+    type P = { perkiraan: { token: string; biaya: number; mesin: string } };
+    await atur('motion_control');
+    const biasa = await t.panggil<P>('POST', `${U}/gerak/perkiraan`, {});
+    await atur('mc_cepat');
+    await expect(t.panggil('POST', `${U}/gerak/buat`, { token: biasa.perkiraan.token })).rejects.toMatchObject({ status: 428 });
+    const { perkiraan } = await t.panggil<P>('POST', `${U}/gerak/perkiraan`, {});
+    expect(perkiraan).toMatchObject({ mesin: 'mc_cepat', biaya: 2000 });
+    const r = await t.panggil<{ tugas: { jalur: string }[] }>('POST', `${U}/gerak/buat`, { token: perkiraan.token });
+    expect(r.tugas.every((x) => x.jalur === 'luar')).toBe(true);
+    await t.diam();
+    expect((await bacaPotongan(t.ws, PROYEK)).map((p) => [p.status, p.model])).toEqual([
+      ['siap', 'vidref-to-video'],
+      ['siap', 'motion-control'],
+    ]);
+    expect(dapat).toHaveLength(2);
   }, 60_000);
 
   it('an Omni estimate cannot start Motion Control (engine switched after approval)', async () => {

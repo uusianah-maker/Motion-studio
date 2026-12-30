@@ -38,7 +38,14 @@ const MAKS_TUNGGU_GAMBAR_MS = 15 * 60_000;
 const MAKS_TUNGGU_VIDEO_MS = 20 * 60_000;
 /** Motion Control: the provider stops a job after 180 minutes (and refunds it); wait a little longer. */
 const MAKS_TUNGGU_MC_MS = 190 * 60_000;
-const JEDA_CEK_MC_MS = 15_000;
+/** The provider asks for a check every 10 to 15 seconds. */
+const JEDA_CEK_MC_MS = 10_000;
+/** Fast model: 503 = all its slots are busy, nothing charged; ask again with the same key (about 30 minutes in all). */
+const JEDA_PENUH_MS = 45_000;
+const MAKS_COBA_PENUH = 40;
+const MODEL_CEPAT = 'vidref-to-video';
+const PERINTAH_CEPAT =
+  'The person, face, hair, body shape, outfit and background come exactly from the image and stay the same in every frame. From the reference video copy only the body movement, poses, timing, facial expression and camera movement. Never show the person, clothes or background of the reference video. One person only. No text, no logo, no cuts.';
 const MAKS_HASIL_MC_BYTES = 300 * 1024 * 1024;
 
 /** A key refused (401/402/403/429) is tried last for this long. */
@@ -85,12 +92,12 @@ export function alasanMc(err: string): string {
 }
 
 /** "antre ke-3 · ± 40 menit lagi" from one status answer; null when there is nothing to say. */
-export function teksProsesMc(j: { phase?: unknown; status?: unknown; queue_position?: unknown; eta_seconds?: unknown }): string | null {
+export function teksProsesMc(j: { phase?: unknown; status?: unknown; queue_position?: unknown; eta_seconds?: unknown }, nama = 'Motion Control'): string | null {
   const fase = typeof j.phase === 'string' ? j.phase : typeof j.status === 'string' ? j.status : '';
   const eta = typeof j.eta_seconds === 'number' && Number.isFinite(j.eta_seconds) && j.eta_seconds > 0 ? Math.max(1, Math.round(j.eta_seconds / 60)) : null;
   const sisa = eta ? ` · ± ${eta} menit lagi` : '';
-  if (fase === 'queued') return `antre${typeof j.queue_position === 'number' && j.queue_position > 0 ? ` ke-${j.queue_position}` : ''} di Motion Control${sisa}`;
-  if (fase === 'processing') return `sedang dibuat Motion Control${sisa}`;
+  if (fase === 'queued') return `antre${typeof j.queue_position === 'number' && j.queue_position > 0 ? ` ke-${j.queue_position}` : ''} di ${nama}${sisa}`;
+  if (fase === 'processing') return `sedang dibuat ${nama}${sisa}`;
   return null;
 }
 
@@ -409,14 +416,22 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
         }
       };
       try {
+        const pintu = `${base}/api/v1/${i.cepat ? 'video' : 'mc'}`;
+        const isi = i.cepat ? { model: MODEL_CEPAT, image_url: i.gambarUrl, video_url: i.videoUrl, prompt: PERINTAH_CEPAT, aspect_ratio: '9:16', resolution: 720 } : { image_url: i.gambarUrl, video_url: i.videoUrl };
         // 1. Submit (the same key again = the same job, never a second charge). 409 = still being registered.
         let jobId: string | null = null;
+        let penuh = 0;
         for (let coba = 0; coba < 8 && !jobId; coba++) {
-          const r = await panggil(`${base}/api/v1/mc/generate`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json', 'idempotency-key': i.kunciUlang }, body: JSON.stringify({ image_url: i.gambarUrl, video_url: i.videoUrl }) }, 60_000);
+          const r = await panggil(`${pintu}/generate`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json', 'idempotency-key': i.kunciUlang }, body: JSON.stringify(isi) }, 60_000);
           const o = await baca(r);
           if (r.status === 202 || r.status === 200) {
             jobId = typeof o.job_id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(o.job_id) ? o.job_id : null;
             if (!jobId) throw new Mt2MesinError('Server Motion Control tidak memberi nomor pekerjaan', 'lain');
+          } else if (i.cepat && r.status === 503) {
+            if (++penuh >= MAKS_COBA_PENUH) throw new Mt2MesinError('Gerak cepat sedang penuh terus. Coba lagi nanti, atau pilih Motion Control biasa.', 'lain');
+            coba--;
+            i.onStatus?.('gerak cepat sedang penuh, menunggu giliran');
+            await tunggu(JEDA_PENUH_MS);
           } else if (r.status === 409 || r.status >= 500) await tunggu(20_000);
           else if (r.status === 401 || r.status === 403) throw new Mt2MesinError('Kunci Motion Control ditolak. Periksa di menu AI → Motion Transfer — Kunci API.', 'key');
           else if (r.status === 402) throw new Mt2MesinError('Kredit Motion Control habis. Isi ulang kredit di penyedia, lalu coba lagi.', 'quota');
@@ -433,7 +448,7 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
           if (Date.now() - mulai > MAKS_TUNGGU_MC_MS) throw new Mt2MesinError('Motion Control kelamaan (lebih dari 3 jam). Coba lagi nanti.', 'lain');
           let r: Response;
           try {
-            r = await panggil(`${base}/api/v1/mc/status/${encodeURIComponent(jobId)}`, { headers: auth }, 30_000);
+            r = await panggil(`${pintu}/status/${encodeURIComponent(jobId)}`, { headers: auth }, 30_000);
           } catch (e) {
             if (e instanceof Mt2MesinError && e.kind === 'batal') throw e;
             if (++gagalJaringan > 20) throw e;
@@ -452,11 +467,11 @@ export function createMt2Mesin(deps: { slots: Mt2SlotStore; imageAi: ImageAiStor
             const bytes = Buffer.from(await g.arrayBuffer());
             if (bytes.length > MAKS_HASIL_MC_BYTES) throw new Mt2MesinError('Video hasil Motion Control terlalu besar', 'lain');
             if (bytes.length < 12 || bytes.toString('latin1', 4, 8) !== 'ftyp') throw new Mt2MesinError('Motion Control mengirim hasil yang bukan video MP4', 'lain');
-            return { bytes, model: m.model ?? 'motion-control' };
+            return { bytes, model: i.cepat ? MODEL_CEPAT : (m.model ?? 'motion-control') };
           }
           if (r.ok && o.status === 'failed') throw new Mt2MesinError(alasanMc(typeof o.error === 'string' ? o.error : ''), 'ditolak');
           if (r.ok) {
-            const t = teksProsesMc(o);
+            const t = teksProsesMc(o, i.cepat ? 'gerak cepat' : 'Motion Control');
             if (t) i.onStatus?.(t);
           }
           await tunggu(JEDA_CEK_MC_MS);
